@@ -1,5 +1,6 @@
 
 import streamlit as st
+from core.database import initialize_database, upgrade_database
 import requests
 
 from config.settings import (
@@ -41,6 +42,14 @@ st.set_page_config(
 )
 
 
+
+
+@st.cache_resource
+def initialize_app_database():
+    initialize_database()
+    upgrade_database()
+
+initialize_app_database()
 # ==================================================
 # ORINNCO DESIGN SYSTEM
 # ==================================================
@@ -350,6 +359,10 @@ elif page == "Literature Search":
             [5, 10, 20, 50]
         )
 
+    st.session_state.setdefault("papers", [])
+    st.session_state.setdefault("provider_status", {})
+    st.session_state.setdefault("literature_total", 0)
+
     if st.button("🔍 Search Scientific Literature"):
 
         if not query.strip():
@@ -357,7 +370,6 @@ elif page == "Literature Search":
 
         else:
             with st.spinner("Searching scientific databases..."):
-
                 try:
                     search_result = search_literature(
                         query=query,
@@ -366,74 +378,67 @@ elif page == "Literature Search":
                     )
 
                     st.session_state.papers = search_result["papers"]
-                    st.session_state.provider_status = (
-                        search_result["provider_status"]
-                    )
-
-                    st.session_state.literature_total = (
-                        search_result["total_results"]
-                    )
+                    st.session_state.provider_status = search_result["provider_status"]
+                    st.session_state.literature_total = search_result["total_results"]
 
                 except Exception as error:
                     st.error(f"Literature search failed: {error}")
                     st.session_state.papers = []
+                    st.session_state.provider_status = {}
+                    st.session_state.literature_total = 0
 
-            for provider, status in st.session_state.get(
-                "provider_status", {}
-            ).items():
-                st.caption(f"{provider}: {status}")
+    for provider, status in st.session_state.provider_status.items():
+        st.caption(f"{provider}: {status}")
 
-        results = st.session_state.papers
+    results = st.session_state.papers
 
-        if results:
+    if results:
+        st.success(f"Found {len(results)} research papers.")
 
-            st.success(f"Found {len(results)} research papers.")
+        for index, paper in enumerate(results):
 
-            for index, paper in enumerate(results):
+            with st.container(border=True):
+                st.subheader(paper.get("title", "Untitled"))
 
-                with st.container(border=True):
+                st.caption(
+                    f"{paper.get('authors', 'Unknown')} | "
+                    f"{paper.get('journal', 'Unknown')} | "
+                    f"{paper.get('year', 'Year unavailable')}"
+                )
 
-                    st.subheader(
-                        paper.get("title", "Untitled")
+                st.write(
+                    paper.get("abstract", "") or "Abstract unavailable"
+                )
+
+                classification = classify_research(
+                    title=paper.get("title", ""),
+                    abstract=paper.get("abstract", "")
+                )
+
+                st.write(
+                    "Research Field:",
+                    classification["primary_field"]
+                )
+
+                if paper.get("url"):
+                    st.markdown(
+                        f"[Open Original Research Paper]({paper['url']})"
                     )
 
-                    st.caption(
-                        f"{paper.get('authors', 'Unknown')} | "
-                        f"{paper.get('journal', 'Unknown')} | "
-                        f"{paper.get('year', 'Year unavailable')}"
-                    )
-
-                    st.write(
-                        paper.get("abstract", "")
-                        or "Abstract unavailable"
-                    )
-
-                    classification = classify_research(
-                        title=paper.get("title", ""),
-                        abstract=paper.get("abstract", "")
-                    )
-
-                    st.write(
-                        "Research Field:",
-                        classification["primary_field"]
-                    )
-
-                    if paper.get("url"):
-                        st.markdown(
-                            f"[Open Original Research Paper]({paper['url']})"
-                        )
-
-                    if st.button(
-                        "💾 Save Paper",
-                        key=f"save_{index}"
-                    ):
-
+                if st.button("💾 Save Paper", key=f"save_{index}"):
+                    try:
                         saved = save_paper(paper)
 
                         if saved:
                             st.success("Paper saved successfully!")
                         else:
-                            st.info("This paper may already be saved.")
+                            st.info("This paper is already in your Research Library.")
+
+                    except Exception as error:
+                        st.error(f"Could not save paper: {error}")
+
+    else:
+        st.info("Search for a scientific topic to view research papers.")
 
 
 # ==================================================

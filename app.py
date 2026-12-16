@@ -56,16 +56,12 @@ initialize_app_database()
 
 
 # SECURE FOUNDER ACCESS
-st.markdown("""
-<div style="padding:18px 0;">
-<h1>ORINNCO Research</h1>
-<p><strong>Scientific Research & Bioinformatics Platform</strong></p>
-<p>Explore DNA and RNA sequences, protein analysis, BLAST sequence similarity searches,
-biological databases, scientific literature and research projects.</p>
-<p>ORINNCO Research brings essential scientific exploration tools together
-in one accessible research workspace.</p>
-</div>
-""", unsafe_allow_html=True)
+st.header("Scientific Research & Bioinformatics Platform")
+st.text(
+    "ORINNCO Research provides online tools for DNA and RNA sequence analysis, "
+    "protein sequence exploration, NCBI BLAST searches, biological databases, "
+    "scientific literature discovery and research project management."
+)
 
 current_user = render_auth_page()
 

@@ -1,10 +1,22 @@
 import streamlit as st
 
-from core.auth import restore_session, sign_in, sign_out, sign_up
+from core.auth import restore_session, sign_in, sign_out, sign_up, exchange_auth_code
 
 
 def render_auth_page():
     """Render ORINNCO Research login and account creation UI."""
+    confirmation_code = st.query_params.get("code")
+
+    if confirmation_code:
+        try:
+            exchange_auth_code(confirmation_code)
+            st.query_params.clear()
+            st.success("Email confirmed. Your account is now signed in.")
+            st.rerun()
+        except Exception:
+            st.query_params.clear()
+            st.error("Email confirmation could not be completed. Please try signing in or request a new confirmation email.")
+
     user = restore_session()
 
     if user:

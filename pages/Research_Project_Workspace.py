@@ -1,80 +1,71 @@
-
 import streamlit as st
 import pandas as pd
 
-from core.database import get_connection, initialize_database
+from core.auth import get_authenticated_supabase_client
 
-st.set_page_config(
-    page_title="Research Project Workspace",
-    page_icon="📁",
-    layout="wide"
-)
 
-initialize_database()
+
+def get_user_context():
+    client = get_authenticated_supabase_client()
+    user = st.session_state.get("sb_user")
+
+    if not user or not user.get("id"):
+        raise RuntimeError("Please sign in again.")
+
+    return client, user["id"]
 
 
 def get_projects():
-    connection = get_connection()
-    try:
-        rows = connection.execute("""
-            SELECT * FROM research_projects
-            ORDER BY created_at DESC
-        """).fetchall()
-        return [dict(row) for row in rows]
-    finally:
-        connection.close()
+    client, user_id = get_user_context()
+    response = (
+        client.table("research_projects")
+        .select("*")
+        .eq("user_id", user_id)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return response.data or []
 
 
 def create_project(name, field, description):
-    connection = get_connection()
-    try:
-        connection.execute("""
-            INSERT INTO research_projects
-            (project_name, research_field, description)
-            VALUES (?, ?, ?)
-        """, (name, field, description))
-        connection.commit()
-    finally:
-        connection.close()
+    client, user_id = get_user_context()
+    client.table("research_projects").insert({
+        "user_id": user_id,
+        "project_name": name,
+        "research_field": field,
+        "description": description,
+        "status": "Active"
+    }).execute()
 
 
 def update_status(project_id, status):
-    connection = get_connection()
-    try:
-        connection.execute("""
-            UPDATE research_projects
-            SET status = ?
-            WHERE id = ?
-        """, (status, project_id))
-        connection.commit()
-    finally:
-        connection.close()
+    client, user_id = get_user_context()
+    client.table("research_projects").update({
+        "status": status
+    }).eq("id", project_id).eq("user_id", user_id).execute()
 
 
 def add_note(project_id, title, content):
-    connection = get_connection()
-    try:
-        connection.execute("""
-            INSERT INTO research_notes
-            (project_id, title, content)
-            VALUES (?, ?, ?)
-        """, (project_id, title, content))
-        connection.commit()
-    finally:
-        connection.close()
+    client, user_id = get_user_context()
+    client.table("research_notes").insert({
+        "user_id": user_id,
+        "project_id": project_id,
+        "title": title,
+        "content": content
+    }).execute()
 
 
 def get_notes(project_id):
-    connection = get_connection()
-    try:
-        rows = connection.execute("""
-            SELECT * FROM research_notes
-            WHERE project_id = ?
-            ORDER BY created_at DESC
-        """, (project_id,)).fetchall()
-        return [dict(row) for row in rows]
-    finally:
-        connection.close()
+    client, user_id = get_user_context()
+    response = (
+        client.table("research_notes")
+        .select("*")
+        .eq("project_id", project_id)
+        .eq("user_id", user_id)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return response.data or []
 
 
 st.markdown("""
@@ -94,7 +85,11 @@ st.markdown("""
 st.title("📁 Research Project Workspace")
 st.caption("Your personal scientific research management centre.")
 
-projects = get_projects()
+try:
+    projects = get_projects()
+except Exception:
+    st.error("Could not load your research projects. Please check your connection and sign in again.")
+    st.stop()
 
 total = len(projects)
 active = sum(p["status"] == "Active" for p in projects)
@@ -150,13 +145,16 @@ with create_tab:
             if not project_name.strip():
                 st.error("Please enter a project name.")
             else:
-                create_project(
-                    project_name.strip(),
-                    research_field,
-                    description.strip()
-                )
-                st.success("Research project created!")
-                st.rerun()
+                try:
+                    create_project(
+                        project_name.strip(),
+                        research_field,
+                        description.strip()
+                    )
+                    st.success("Research project created!")
+                    st.rerun()
+                except Exception:
+                    st.error("Project could not be created. Please try again.")
 
 with workspace_tab:
     st.subheader("Your Research Projects")
@@ -182,7 +180,6 @@ with workspace_tab:
         st.write("**Description:**", project["description"] or "Not provided")
 
         status_options = ["Active", "On Hold", "Completed"]
-
         current_status = (
             project["status"]
             if project["status"] in status_options
@@ -196,9 +193,12 @@ with workspace_tab:
         )
 
         if st.button("Update Project Status"):
-            update_status(selected_id, new_status)
-            st.success("Project status updated!")
-            st.rerun()
+            try:
+                update_status(selected_id, new_status)
+                st.success("Project status updated!")
+                st.rerun()
+            except Exception:
+                st.error("Project status could not be updated.")
 
         st.divider()
         st.subheader("📝 Research Notes")
@@ -224,15 +224,22 @@ with workspace_tab:
                 if not note_title.strip() or not note_content.strip():
                     st.error("Please enter both note title and content.")
                 else:
-                    add_note(
-                        selected_id,
-                        note_title.strip(),
-                        note_content.strip()
-                    )
-                    st.success("Research note saved!")
-                    st.rerun()
+                    try:
+                        add_note(
+                            selected_id,
+                            note_title.strip(),
+                            note_content.strip()
+                        )
+                        st.success("Research note saved!")
+                        st.rerun()
+                    except Exception:
+                        st.error("Research note could not be saved.")
 
-        notes = get_notes(selected_id)
+        try:
+            notes = get_notes(selected_id)
+        except Exception:
+            st.error("Could not load research notes.")
+            notes = []
 
         st.markdown(f"**Saved notes: {len(notes)}**")
 
@@ -254,4 +261,4 @@ with workspace_tab:
             st.info("No notes saved for this project yet.")
 
 st.divider()
-st.caption("BioResearch AI | Personal Research Workspace")
+st.caption("ORINNCO Research | Personal Research Workspace")

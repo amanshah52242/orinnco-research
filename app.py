@@ -1,6 +1,9 @@
 
 import streamlit as st
+import pandas as pd
 from core.database import initialize_database, upgrade_database
+from core.auth_ui import render_auth_page
+from core.auth import get_current_profile
 import requests
 
 from config.settings import (
@@ -50,6 +53,28 @@ def initialize_app_database():
     upgrade_database()
 
 initialize_app_database()
+
+
+# SECURE FOUNDER ACCESS
+current_user = render_auth_page()
+
+if not current_user:
+    st.stop()
+
+try:
+    current_profile = get_current_profile()
+except Exception:
+    st.error("Your account could not be verified. Please sign in again.")
+    st.stop()
+
+if not current_profile:
+    st.error("Your researcher profile could not be found.")
+    st.stop()
+
+if current_profile.get("role") != "founder":
+    st.warning("Researcher access is temporarily restricted while individual data ownership is implemented.")
+    st.stop()
+
 # ==================================================
 # ORINNCO DESIGN SYSTEM
 # ==================================================
@@ -192,7 +217,8 @@ page = st.sidebar.radio(
         "Scientific Fields",
         "Scientific Explorer",
         "Biological Database Explorer",
-        "AI Research Assistant"
+        "AI Research Assistant",
+        "Research Project Workspace"
     ]
 )
 
@@ -849,6 +875,166 @@ elif page == "AI Research Assistant":
 
             st.session_state.ai_history = []
             st.rerun()
+
+
+
+elif page == "Research Project Workspace":
+    from core.auth import get_authenticated_supabase_client
+
+    st.header("📁 Research Project Workspace")
+    st.caption("Your personal scientific research management centre.")
+
+    try:
+        client = get_authenticated_supabase_client()
+        user_id = st.session_state["sb_user"]["id"]
+
+        projects_response = (
+            client.table("research_projects")
+            .select("*")
+            .eq("user_id", user_id)
+            .order("created_at", desc=True)
+            .execute()
+        )
+        projects = projects_response.data or []
+
+        total = len(projects)
+        active = sum(p["status"] == "Active" for p in projects)
+        completed = sum(p["status"] == "Completed" for p in projects)
+
+        col1, col2, col3 = st.columns(3)
+        col1.metric("Total Projects", total)
+        col2.metric("Active Projects", active)
+        col3.metric("Completed Projects", completed)
+
+        create_tab, workspace_tab = st.tabs(
+            ["➕ Create Project", "📚 My Research Projects"]
+        )
+
+        with create_tab:
+            st.subheader("Create a New Research Project")
+
+            with st.form("create_project_form"):
+                project_name = st.text_input(
+                    "Project Name",
+                    placeholder="Example: Cellulase Production from Agricultural Waste"
+                )
+                research_field = st.selectbox(
+                    "Research Field",
+                    [
+                        "Biochemistry", "Microbiology", "Biotechnology",
+                        "Molecular Biology", "Bioinformatics", "Cell Biology",
+                        "Immunology", "Neuroscience", "Multidisciplinary"
+                    ]
+                )
+                description = st.text_area("Project Description")
+                submitted = st.form_submit_button(
+                    "Create Research Project", type="primary"
+                )
+
+                if submitted:
+                    if not project_name.strip():
+                        st.error("Please enter a project name.")
+                    else:
+                        client.table("research_projects").insert({
+                            "user_id": user_id,
+                            "project_name": project_name.strip(),
+                            "research_field": research_field,
+                            "description": description.strip(),
+                            "status": "Active"
+                        }).execute()
+                        st.success("Research project created!")
+                        st.rerun()
+
+        with workspace_tab:
+            st.subheader("Your Research Projects")
+
+            if not projects:
+                st.info("No projects yet. Create your first research project.")
+            else:
+                project_lookup = {
+                    p["id"]: p["project_name"] for p in projects
+                }
+                selected_id = st.selectbox(
+                    "Select a project",
+                    list(project_lookup),
+                    format_func=lambda project_id: project_lookup[project_id]
+                )
+                project = next(p for p in projects if p["id"] == selected_id)
+
+                st.markdown(f"### 🔬 {project['project_name']}")
+                st.write("**Research Field:**", project["research_field"])
+                st.write("**Description:**", project["description"] or "Not provided")
+
+                statuses = ["Active", "On Hold", "Completed"]
+                current_status = project["status"] if project["status"] in statuses else "Active"
+                new_status = st.selectbox(
+                    "Project Status",
+                    statuses,
+                    index=statuses.index(current_status)
+                )
+
+                if st.button("Update Project Status"):
+                    client.table("research_projects").update({
+                        "status": new_status
+                    }).eq("id", selected_id).eq("user_id", user_id).execute()
+                    st.success("Project status updated!")
+                    st.rerun()
+
+                st.divider()
+                st.subheader("📝 Research Notes")
+
+                with st.form("add_research_note"):
+                    note_title = st.text_input("Note Title")
+                    note_content = st.text_area(
+                        "Research Note", height=160
+                    )
+                    save_note = st.form_submit_button(
+                        "Save Research Note", type="primary"
+                    )
+
+                    if save_note:
+                        if not note_title.strip() or not note_content.strip():
+                            st.error("Please enter both note title and content.")
+                        else:
+                            client.table("research_notes").insert({
+                                "user_id": user_id,
+                                "project_id": selected_id,
+                                "title": note_title.strip(),
+                                "content": note_content.strip()
+                            }).execute()
+                            st.success("Research note saved!")
+                            st.rerun()
+
+                notes_response = (
+                    client.table("research_notes")
+                    .select("*")
+                    .eq("project_id", selected_id)
+                    .eq("user_id", user_id)
+                    .order("created_at", desc=True)
+                    .execute()
+                )
+                notes = notes_response.data or []
+
+                st.markdown(f"**Saved notes: {len(notes)}**")
+
+                for note in notes:
+                    with st.expander(note["title"]):
+                        st.write(note["content"])
+                        st.caption(f"Created: {note['created_at']}")
+
+                if notes:
+                    st.download_button(
+                        "⬇️ Export Project Notes (CSV)",
+                        data=pd.DataFrame(notes).to_csv(index=False).encode("utf-8"),
+                        file_name=f"project_{selected_id}_notes.csv",
+                        mime="text/csv"
+                    )
+
+    except Exception:
+        st.error(
+            "The Research Project Workspace could not load. "
+            "Please verify your sign-in and database connection."
+        )
 
 
 # ==================================================

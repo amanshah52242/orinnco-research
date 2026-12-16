@@ -71,9 +71,6 @@ if not current_profile:
     st.error("Your researcher profile could not be found.")
     st.stop()
 
-if current_profile.get("role") != "founder":
-    st.warning("Researcher access is temporarily restricted while individual data ownership is implemented.")
-    st.stop()
 
 # ==================================================
 # ORINNCO DESIGN SYSTEM

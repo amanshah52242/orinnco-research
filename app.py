@@ -56,12 +56,23 @@ initialize_app_database()
 
 
 # SECURE FOUNDER ACCESS
-st.header("Scientific Research & Bioinformatics Platform")
-st.text(
+st.title("ORINNCO Research")
+st.subheader("Scientific Research & Bioinformatics Platform")
+st.write(
     "ORINNCO Research provides online tools for DNA and RNA sequence analysis, "
-    "protein sequence exploration, NCBI BLAST searches, biological databases, "
+    "protein exploration, NCBI BLAST searches, biological databases, "
     "scientific literature discovery and research project management."
 )
+
+st.divider()
+st.subheader("About the Founder")
+st.markdown("**Aman Shah**")
+st.caption("Founder & Project Lead — ORINNCO Research")
+st.write(
+    "ORINNCO Research was founded by Aman Shah with a vision to build "
+    "a globally accessible scientific research and bioinformatics ecosystem."
+)
+st.caption("Research Beyond Boundaries.")
 
 current_user = render_auth_page()
 

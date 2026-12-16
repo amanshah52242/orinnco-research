@@ -1,116 +1,96 @@
+import streamlit as st
 
-from core.database import get_connection
+from core.auth import get_authenticated_supabase_client
 
 
-def initialize_blast_database():
-    connection = get_connection()
+def get_user_context():
+    """Return the authenticated Supabase client and current user's ID."""
+    user = st.session_state.get("sb_user")
 
-    try:
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS blast_results (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                request_id TEXT,
-                program TEXT,
-                database_name TEXT,
-                query_length INTEGER,
-                title TEXT,
-                accession TEXT,
-                identity REAL,
-                query_coverage REAL,
-                evalue TEXT,
-                bit_score REAL,
-                saved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(request_id, accession)
-            )
-        """)
+    if not user or not user.get("id"):
+        raise RuntimeError("Please sign in to access your BLAST history.")
 
-        connection.commit()
-
-    finally:
-        connection.close()
+    client = get_authenticated_supabase_client()
+    return client, user["id"]
 
 
 def save_blast_results(job, results):
-    initialize_blast_database()
+    """Save BLAST results securely under the current researcher's account."""
+    if not results:
+        return 0
 
-    connection = get_connection()
-    saved_count = 0
+    client, user_id = get_user_context()
+    records = []
 
-    try:
-        for result in results:
-            cursor = connection.execute("""
-                INSERT OR IGNORE INTO blast_results (
-                    request_id,
-                    program,
-                    database_name,
-                    query_length,
-                    title,
-                    accession,
-                    identity,
-                    query_coverage,
-                    evalue,
-                    bit_score
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                job.get("rid"),
-                job.get("program"),
-                job.get("database"),
-                job.get("sequence_length"),
-                result.get("title"),
-                result.get("accession"),
-                result.get("identity"),
-                result.get("query_coverage"),
-                str(result.get("evalue", "")),
-                float(result.get("bit_score") or 0)
-            ))
+    for result in results:
+        records.append({
+            "user_id": user_id,
+            "request_id": job.get("rid"),
+            "program": job.get("program"),
+            "database_name": job.get("database"),
+            "query_length": job.get("sequence_length"),
+            "title": result.get("title"),
+            "accession": result.get("accession"),
+            "identity": result.get("identity"),
+            "query_coverage": result.get("query_coverage"),
+            "evalue": str(result.get("evalue", "")),
+            "bit_score": float(result.get("bit_score") or 0),
+        })
 
-            if cursor.rowcount > 0:
-                saved_count += 1
+    response = (
+        client.table("blast_results")
+        .upsert(
+            records,
+            on_conflict="user_id,request_id,accession",
+            ignore_duplicates=True
+        )
+        .execute()
+    )
 
-        connection.commit()
-        return saved_count
-
-    finally:
-        connection.close()
+    return len(response.data or [])
 
 
 def get_saved_blast_results():
-    initialize_blast_database()
+    """Fetch only the current researcher's saved BLAST results."""
+    client, user_id = get_user_context()
 
-    connection = get_connection()
+    response = (
+        client.table("blast_results")
+        .select("*")
+        .eq("user_id", user_id)
+        .order("saved_at", desc=True)
+        .execute()
+    )
 
-    try:
-        rows = connection.execute("""
-            SELECT *
-            FROM blast_results
-            ORDER BY saved_at DESC
-        """).fetchall()
-
-        return [dict(row) for row in rows]
-
-    finally:
-        connection.close()
+    return response.data or []
 
 
 def search_saved_blast_results(keyword):
-    initialize_blast_database()
+    """Search only the current researcher's BLAST history."""
+    keyword = (keyword or "").strip()
 
-    connection = get_connection()
+    if not keyword:
+        return get_saved_blast_results()
 
-    try:
-        term = f"%{keyword}%"
+    client, user_id = get_user_context()
+    term = f"%{keyword}%"
+    results_by_id = {}
 
-        rows = connection.execute("""
-            SELECT *
-            FROM blast_results
-            WHERE title LIKE ?
-               OR accession LIKE ?
-               OR request_id LIKE ?
-            ORDER BY saved_at DESC
-        """, (term, term, term)).fetchall()
+    for column in ("title", "accession", "request_id"):
+        response = (
+            client.table("blast_results")
+            .select("*")
+            .eq("user_id", user_id)
+            .ilike(column, term)
+            .order("saved_at", desc=True)
+            .execute()
+        )
 
-        return [dict(row) for row in rows]
+        for record in response.data or []:
+            results_by_id[record["id"]] = record
 
-    finally:
-        connection.close()
+    return sorted(
+        results_by_id.values(),
+        key=lambda record: record.get("saved_at") or "",
+        reverse=True
+    )

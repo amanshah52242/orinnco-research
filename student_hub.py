@@ -39,6 +39,54 @@ GLOSSARY = {
     "UniProt": "Public database of protein sequences and functional information.",
 }
 
+from pathlib import Path
+
+GLOSSARY_EXAMPLES = {
+    "Allele": "The ABO blood group gene has A, B and O alleles.",
+    "Amino acid": "Glycine (G), Alanine (A) and Leucine (L) are amino acids.",
+    "BLAST": "Paste an unknown DNA sequence and BLAST tells you it matches E. coli lacZ.",
+    "Codon": "AUG codes for Methionine and is the start codon. UAA, UAG and UGA are stop codons.",
+    "DNA": "5'-ATGCGTAC-3' pairs with 3'-TACGCATG-5'.",
+    "E-value": "An E-value of 1e-50 is a very strong match; 5 is likely just chance.",
+    "Enzyme": "Amylase breaks starch into sugars in your saliva.",
+    "Exon": "The human beta-globin gene has 3 exons.",
+    "FASTA": ">my_gene\nATGCGTACGTTAG",
+    "GC content": "ATGCGC has 4 G/C out of 6 bases, so GC content = 66.7%.",
+    "Gene": "The INS gene carries the instructions to make insulin.",
+    "Genome": "The human genome has about 3.1 billion base pairs.",
+    "Intron": "Introns are spliced out of pre-mRNA before it leaves the nucleus.",
+    "Mutation": "Changing GAG to GTG in the beta-globin gene causes sickle cell disease.",
+    "ORF": "ATG AAA CCC GGG TAA is a short ORF: start, 3 codons, stop.",
+    "PCR": "Copying a COVID-19 gene region to detect the virus in a test.",
+    "PDB": "PDB ID 1HHO is the 3D structure of human haemoglobin.",
+    "Primer": "A 20-base primer like 5'-AGAGTTTGATCCTGGCTCAG-3' is used for 16S rRNA PCR.",
+    "Promoter": "The TATA box is a common promoter element about 25 bases before the start site.",
+    "Protein": "Haemoglobin is a protein that carries oxygen in blood.",
+    "Restriction enzyme": "EcoRI cuts DNA at the sequence GAATTC.",
+    "RNA": "DNA ATGC becomes RNA AUGC.",
+    "Sequence alignment": "ACGT-A and ACGTTA aligned show one gap.",
+    "Transcription": "DNA template TACG gives mRNA AUGC.",
+    "Translation": "mRNA AUG GCU UAA gives Met-Ala, then stop.",
+    "UniProt": "UniProt ID P69905 is human haemoglobin alpha.",
+}
+
+GLOSSARY_TOOLS = {
+    "BLAST": ("app_pages/BLAST_Explorer.py", "BLAST Explorer"),
+    "E-value": ("app_pages/BLAST_Explorer.py", "BLAST Explorer"),
+    "Sequence alignment": ("app_pages/BLAST_Explorer.py", "BLAST Explorer"),
+    "DNA": ("app_pages/DNA_RNA_Analyzer.py", "DNA / RNA Analyzer"),
+    "RNA": ("app_pages/DNA_RNA_Analyzer.py", "DNA / RNA Analyzer"),
+    "GC content": ("app_pages/DNA_RNA_Analyzer.py", "DNA / RNA Analyzer"),
+    "Codon": ("app_pages/DNA_RNA_Analyzer.py", "DNA / RNA Analyzer"),
+    "Transcription": ("app_pages/DNA_RNA_Analyzer.py", "DNA / RNA Analyzer"),
+    "Translation": ("app_pages/DNA_RNA_Analyzer.py", "DNA / RNA Analyzer"),
+    "ORF": ("app_pages/DNA_RNA_Analyzer.py", "DNA / RNA Analyzer"),
+    "Amino acid": ("app_pages/Amino_Acid_Explorer.py", "Amino Acid Explorer"),
+    "Protein": ("app_pages/Protein_Sequence_Explorer.py", "Protein Sequence Explorer"),
+    "UniProt": ("app_pages/Protein_Sequence_Explorer.py", "Protein Sequence Explorer"),
+    "PDB": ("app_pages/Protein_3D_Structure_Explorer.py", "Protein 3D Structure"),
+}
+
 with glossary_tab:
     term = st.text_input("Search a term", placeholder="Example: codon, BLAST, PCR")
     matches = {
@@ -46,10 +94,16 @@ with glossary_tab:
         if term.strip().lower() in k.lower() or term.strip().lower() in v.lower()
     }
     st.caption(f"{len(matches)} of {len(GLOSSARY)} terms")
+    # GLOSSARY_CLICK_BLOCK
     for name, meaning in sorted(matches.items()):
-        with st.container(border=True):
-            st.markdown(f"**{name}**")
+        with st.expander(f"**{name}**", expanded=bool(term.strip())):
             st.write(meaning)
+            example = GLOSSARY_EXAMPLES.get(name)
+            if example:
+                st.info(f"Example: {example}")
+            tool = GLOSSARY_TOOLS.get(name)
+            if tool and Path(tool[0]).exists():
+                st.page_link(tool[0], label=f"Try it: {tool[1]}")
 
 # --------------------------------------------------
 # PRACTICE SEQUENCES

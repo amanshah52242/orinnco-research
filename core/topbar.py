@@ -63,6 +63,7 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer
 .st-key-orinnco_topbar p.orinnco-email { margin: 0; color: #a9b9dd; font-size: 14px; }
 /* Keep page content from hiding under the bar */
 .block-container { padding-top: 80px !important; }
+.st-key-topbar_idea button,
 .st-key-topbar_student_hub button {
     color: #ffffff !important; background: transparent !important;
     border: 1px solid rgba(255,255,255,0.35) !important;
@@ -150,7 +151,7 @@ def menu_panel(login_page, menu_pages):
         st.caption("ORINNCO · SCIENCE • TECHNOLOGY • DISCOVERY")
 
 
-def render_topbar(login_page, menu_pages, student_page=None):
+def render_topbar(login_page, menu_pages, student_page=None, idea_page=None):
     """ORINNCO top bar with Login / Log out (Supabase auth)."""
     st.markdown(TOPBAR_CSS, unsafe_allow_html=True)
     user = st.session_state.get("sb_user")
@@ -167,6 +168,9 @@ def render_topbar(login_page, menu_pages, student_page=None):
         if student_page is not None:
             if st.button("🎓 Student Hub", key="topbar_student_hub"):
                 st.switch_page(student_page)
+        if idea_page is not None:
+            if st.button("💡 Submit Idea", key="topbar_idea"):
+                st.switch_page(idea_page)
         if user:
             st.markdown(f'<p class="orinnco-email">{user.get("email", "")}</p>',
                         unsafe_allow_html=True)

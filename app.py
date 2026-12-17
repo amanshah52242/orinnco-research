@@ -18,8 +18,9 @@ all_pages = [home] + other_pages
 
 # Pages are not listed in the sidebar. After login, everything is in the "Menu" button at the top.
 student_hub = st.Page("student_hub.py", title="Student Learning Hub", icon="🎓")
-pg = st.navigation(all_pages + [student_hub], position="hidden")
+idea_page = st.Page("idea_submission.py", title="Submit Your Idea", icon="💡")
+pg = st.navigation(all_pages + [student_hub, idea_page], position="hidden")
 
-render_topbar(home, all_pages, student_hub)
+render_topbar(home, all_pages, student_hub, idea_page)
 render_ai_button()
 pg.run()

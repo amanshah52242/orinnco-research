@@ -1,6 +1,6 @@
 import streamlit as st
 
-LANGUAGES = ["English", "हिन्दी (Hindi)"]
+LANGUAGES = ["English"]
 
 # Official ORINNCO YouTube channel (all tutorial videos)
 YOUTUBE_CHANNEL = "https://www.youtube.com/@heym.a.n"
@@ -269,7 +269,7 @@ def tutorials_dialog(home_page):
 
 def _tutorial_body(home_page):
     c1, c2 = st.columns([1, 2])
-    language = c1.selectbox("Language / भाषा", LANGUAGES, key="tutorial_language")
+    language = "English"  # ENGLISH_ONLY: Hindi guides are hidden
     tool = c2.selectbox("Tool", list(GUIDES), key="tutorial_tool")
     text = UI_TEXT[language]
     guide = GUIDES[tool]

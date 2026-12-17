@@ -87,4 +87,25 @@ def render_auth_page():
                     except Exception as exc:
                         st.error(f"Account creation failed: {exc}")
 
+        # ABOUT_FOUNDER_BLOCK
+        st.markdown(
+            """
+            <div style="margin-top:28px;padding:22px 24px;border:1px solid rgba(255,255,255,0.12);
+                        border-radius:12px;background:rgba(125,211,252,0.04);">
+                <div style="font-size:12px;letter-spacing:4px;color:#9fc8ff;margin-bottom:10px;">
+                    ABOUT THE FOUNDER
+                </div>
+                <div style="font-size:20px;font-weight:700;margin-bottom:2px;">Aman Shah</div>
+                <div style="color:#a9b9dd;font-size:14px;margin-bottom:12px;">
+                    Founder &amp; Project Lead, ORINNCO Research
+                </div>
+                <p style="margin:0;line-height:1.6;">
+                    ORINNCO Research was founded by Aman Shah with a vision to build a globally
+                    accessible scientific research and bioinformatics ecosystem.
+                </p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
     return None

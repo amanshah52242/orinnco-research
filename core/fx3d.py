@@ -29,7 +29,7 @@ div[data-testid="stMetric"]:hover, .research-card:hover {
     border: 1px solid rgba(255,255,255,0.35) !important;
 }
 /* The hidden sound helper must not take space */
-.st-key-orinnco_sound { display: none !important; }
+.st-key-orinnco_sound, .st-key-orinnco_dock { display: none !important; }
 </style>
 """
 
@@ -195,3 +195,70 @@ def sound_toggle_button():
                  help="Click sounds: on" if on else "Click sounds: off"):
         st.session_state["sound_on"] = not on
         st.rerun()
+
+
+DOCK_HTML = r"""
+<script>
+(function () {
+  const d = window.parent.document;
+  if (d.getElementById("orinnco-dock-js")) return;          // already running
+  const s = d.createElement("script");
+  s.id = "orinnco-dock-js";
+  s.textContent = `
+  (function () {
+    // Groups of buttons that magnify like the macOS Dock.
+    // axis "x" = a row of buttons, "y" = a column (the Menu drawer).
+    const GROUPS = [
+      {sel: ".st-key-orinnco_topbar, .st-key-orinnco_menu", axis: "x", origin: "center top", lift: 4, max: 0.28},
+      {sel: ".st-key-orinnco_menu_panel", axis: "y", origin: "left center", lift: 0, max: 0.10},
+      {sel: ".st-key-orinnco_footer", axis: "x", origin: "center bottom", lift: -4, max: 0.38},
+    ];
+    const RANGE = 210;                        // max extra size, reach in px
+    let active = [], pending = null;
+
+    function buttonsOf(g) {
+      return Array.from(document.querySelectorAll(g.sel)).flatMap(c => Array.from(c.querySelectorAll("button")));
+    }
+    function reset(list) {
+      list.forEach(b => { b.style.transform = ""; b.style.zIndex = ""; });
+    }
+    function update(x, y) {
+      pending = null;
+      const target = document.elementFromPoint(x, y);
+      const g = GROUPS.find(g => target && target.closest(g.sel));
+      const now = g ? buttonsOf(g) : [];
+      reset(active.filter(b => !now.includes(b)));
+      active = now;
+      if (!g) return;
+      now.forEach(b => {
+        const r = b.getBoundingClientRect();
+        if (!r.width) return;
+        const c = g.axis === "x" ? r.left + r.width / 2 : r.top + r.height / 2;
+        const dist = Math.abs((g.axis === "x" ? x : y) - c);
+        const k = Math.max(0, 1 - dist / RANGE);
+        const ease = k * k * (3 - 2 * k);                  // smooth falloff to the neighbours
+        const scale = 1 + g.max * ease;
+        b.style.transition = "transform 90ms ease-out";
+        b.style.transformOrigin = g.origin;
+        b.style.transform = "translateY(" + (g.lift * ease) + "px) scale(" + scale.toFixed(3) + ")";
+        b.style.zIndex = ease > 0.5 ? "5" : "";
+      });
+    }
+    document.addEventListener("mousemove", e => {
+      if (pending) return;
+      const x = e.clientX, y = e.clientY;
+      pending = requestAnimationFrame(() => update(x, y));
+    }, {passive: true});
+    document.addEventListener("mouseleave", () => { reset(active); active = []; });
+  })();
+  `;
+  d.head.appendChild(s);
+})();
+</script>
+"""
+
+
+def render_dock():
+    """macOS Dock-style magnification for the top bar, Menu drawer and footer buttons."""
+    with st.container(key="orinnco_dock"):
+        components.html(DOCK_HTML, height=0)

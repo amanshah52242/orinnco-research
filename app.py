@@ -4,7 +4,7 @@ import streamlit as st
 
 from core.ai_popup import render_ai_button
 from core.topbar import render_topbar
-from core.fx3d import render_background, render_sound
+from core.fx3d import render_background, render_dock, render_sound
 from core.footer import render_footer
 
 st.set_page_config(
@@ -34,6 +34,7 @@ else:
 render_topbar(home, all_pages, education, idea_page, profile_page)
 render_sound()
 render_background()
+render_dock()
 if logged_in:
     render_ai_button()
 # Footer with legal links. Drawn before the page so it also shows on the login page;

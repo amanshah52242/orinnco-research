@@ -64,15 +64,6 @@ st.write(
     "scientific literature discovery and research project management."
 )
 
-st.divider()
-st.subheader("About the Founder")
-st.markdown("**Aman Shah**")
-st.caption("Founder & Project Lead — ORINNCO Research")
-st.write(
-    "ORINNCO Research was founded by Aman Shah with a vision to build "
-    "a globally accessible scientific research and bioinformatics ecosystem."
-)
-st.caption("Research Beyond Boundaries.")
 
 current_user = render_auth_page()
 

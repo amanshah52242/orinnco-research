@@ -1,234 +1,136 @@
 import streamlit as st
 
-st.title("📚 Education Hub")
-st.caption(
-    "Everything a student needs in one place: what you study, the entrance exams, "
-    "trusted free learning resources and where each path can take you."
-)
+from core.edu_data import ALL_FIELDS, CATEGORIES, CONFIRM
 
-# Each field: about, branches (with key subjects), exams, free resources, careers
-MEDICAL = {
-    "MBBS (Doctor)": {
-        "about": "5.5 years including a 1-year internship. Trains you to diagnose and treat patients.",
-        "subjects": ["Anatomy", "Physiology", "Biochemistry", "Pathology", "Pharmacology", "Microbiology",
-                     "Forensic Medicine", "Community Medicine", "Medicine", "Surgery", "Paediatrics", "Obstetrics & Gynaecology"],
-        "exams": ["NEET-UG (admission)", "NEET-PG / NExT (post-graduation)", "USMLE / PLAB (abroad)"],
-        "careers": ["Physician", "Surgeon", "Specialist after MD/MS", "Public health officer", "Medical researcher"],
-    },
-    "BDS (Dentistry)": {
-        "about": "5 years including internship. Focuses on oral health, teeth and jaw.",
-        "subjects": ["Dental Anatomy", "Oral Pathology", "Prosthodontics", "Orthodontics", "Periodontics", "Oral Surgery"],
-        "exams": ["NEET-UG", "NEET-MDS"],
-        "careers": ["Dentist", "Orthodontist", "Oral surgeon", "Dental researcher"],
-    },
-    "AYUSH (BAMS, BHMS, BUMS)": {
-        "about": "Ayurveda, Homoeopathy and Unani medicine degrees, about 5.5 years.",
-        "subjects": ["Anatomy", "Physiology", "Dravyaguna / Materia Medica", "Pathology", "Clinical practice"],
-        "exams": ["NEET-UG", "AIAPGET (post-graduation)"],
-        "careers": ["AYUSH doctor", "Wellness centre", "Herbal product research", "Government AYUSH services"],
-    },
-    "Nursing": {
-        "about": "B.Sc Nursing is 4 years. Nurses deliver and coordinate patient care.",
-        "subjects": ["Anatomy & Physiology", "Nutrition", "Medical-Surgical Nursing", "Child Health Nursing", "Mental Health Nursing", "Community Health Nursing"],
-        "exams": ["NEET-UG or state / institute nursing entrance tests"],
-        "careers": ["Staff nurse", "ICU / critical care nurse", "Nurse educator", "Nursing abroad (NCLEX, OET)"],
-    },
-    "Pharmacy": {
-        "about": "B.Pharm is 4 years, Pharm.D is 6 years. Science of medicines.",
-        "subjects": ["Pharmaceutics", "Pharmaceutical Chemistry", "Pharmacology", "Pharmacognosy", "Clinical Pharmacy"],
-        "exams": ["State CETs / institute tests", "GPAT (M.Pharm)", "NIPER JEE"],
-        "careers": ["Pharmacist", "Drug development", "Quality control", "Regulatory affairs", "Clinical research"],
-    },
-    "Physiotherapy & Allied Health": {
-        "about": "BPT (4.5 years), Medical Lab Technology, Radiology, Optometry and more.",
-        "subjects": ["Anatomy", "Biomechanics", "Exercise Therapy", "Lab diagnostics", "Imaging techniques"],
-        "exams": ["State / university entrance tests", "Some via NEET-UG scores"],
-        "careers": ["Physiotherapist", "Lab technologist", "Radiographer", "Optometrist", "Sports rehab"],
-    },
+st.markdown("""
+<style>
+.st-key-edu_grid button {
+    min-height: 84px !important; white-space: normal !important;
+    border: 1px solid rgba(56,189,248,0.35) !important;
+    background: rgba(15,23,42,0.75) !important; color: #e2e8ff !important;
+    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
 }
-MEDICAL_RESOURCES = [
-    ("NEET-UG official site (NTA)", "https://neet.nta.nic.in"),
-    ("NCERT textbooks (Class 11-12 Biology, Chemistry, Physics)", "https://ncert.nic.in/textbook.php"),
-    ("Khan Academy: Health & Medicine", "https://www.khanacademy.org/science/health-and-medicine"),
-    ("NCBI Bookshelf: free medical textbooks", "https://www.ncbi.nlm.nih.gov/books/"),
-    ("PubMed: medical research papers", "https://pubmed.ncbi.nlm.nih.gov"),
-    ("WHO: health topics and guidelines", "https://www.who.int/health-topics"),
-    ("SWAYAM: free government courses", "https://swayam.gov.in"),
-]
-
-ENGINEERING = {
-    "Computer Science (CSE)": {
-        "about": "Programming, algorithms and how computers and software systems work.",
-        "subjects": ["Programming (C, Python, Java)", "Data Structures & Algorithms", "Operating Systems", "Databases",
-                     "Computer Networks", "Theory of Computation", "Software Engineering"],
-        "exams": ["JEE Main", "JEE Advanced (IITs)", "State CETs", "GATE (M.Tech / PSU jobs)"],
-        "careers": ["Software engineer", "Web / app developer", "Cybersecurity", "Cloud engineer", "Researcher"],
-    },
-    "AI & Data Science": {
-        "about": "Teaching computers to learn from data. One of the fastest-growing branches.",
-        "subjects": ["Linear Algebra", "Probability & Statistics", "Python", "Machine Learning", "Deep Learning", "Big Data"],
-        "exams": ["JEE Main", "State CETs", "GATE (DA paper)"],
-        "careers": ["Data scientist", "ML engineer", "AI researcher", "Data analyst"],
-    },
-    "Electronics & Communication (ECE)": {
-        "about": "Circuits, chips, signals and communication systems.",
-        "subjects": ["Analog & Digital Electronics", "Signals & Systems", "Microprocessors", "VLSI", "Communication Systems"],
-        "exams": ["JEE Main", "JEE Advanced", "GATE (EC)"],
-        "careers": ["Chip / VLSI design", "Embedded systems", "Telecom engineer", "IoT developer"],
-    },
-    "Electrical (EE)": {
-        "about": "Power generation, machines, and electrical systems.",
-        "subjects": ["Circuit Theory", "Electrical Machines", "Power Systems", "Control Systems", "Power Electronics"],
-        "exams": ["JEE Main", "JEE Advanced", "GATE (EE)"],
-        "careers": ["Power sector", "Electric vehicles", "Renewable energy", "PSU engineer"],
-    },
-    "Mechanical": {
-        "about": "Design and manufacturing of machines, engines and moving systems.",
-        "subjects": ["Engineering Mechanics", "Thermodynamics", "Fluid Mechanics", "Machine Design", "Manufacturing", "CAD/CAM"],
-        "exams": ["JEE Main", "JEE Advanced", "GATE (ME)"],
-        "careers": ["Automobile & aerospace", "Robotics", "Manufacturing", "Design engineer"],
-    },
-    "Civil": {
-        "about": "Buildings, roads, bridges, water and the built environment.",
-        "subjects": ["Structural Analysis", "Geotechnical Engineering", "Surveying", "Transportation", "Environmental Engineering"],
-        "exams": ["JEE Main", "JEE Advanced", "GATE (CE)"],
-        "careers": ["Site / structural engineer", "Urban planning", "Government PWD / PSU", "Construction management"],
-    },
-    "Chemical": {
-        "about": "Turning raw materials into useful products at industrial scale.",
-        "subjects": ["Mass & Heat Transfer", "Reaction Engineering", "Process Control", "Thermodynamics"],
-        "exams": ["JEE Main", "JEE Advanced", "GATE (CH)"],
-        "careers": ["Process engineer", "Petrochemicals", "Pharma manufacturing", "Food processing"],
-    },
-    "Biotechnology & Biomedical": {
-        "about": "Engineering applied to living systems, medicine and healthcare devices.",
-        "subjects": ["Molecular Biology", "Genetic Engineering", "Bioinformatics", "Bioprocess Engineering", "Biomedical Instrumentation"],
-        "exams": ["JEE Main", "State CETs", "GATE (BT)", "GAT-B (M.Sc Biotech)"],
-        "careers": ["Biotech R&D", "Medical device design", "Bioinformatics analyst", "Biotech startup founder"],
-    },
+.st-key-edu_grid button:hover {
+    transform: perspective(600px) rotateX(4deg) translateY(-3px) !important;
+    box-shadow: 0 0 18px rgba(56,189,248,0.55) !important;
 }
-ENGINEERING_RESOURCES = [
-    ("JEE Main official site (NTA)", "https://jeemain.nta.nic.in"),
-    ("JEE Advanced official site", "https://jeeadv.ac.in"),
-    ("NPTEL: free IIT course videos", "https://nptel.ac.in"),
-    ("MIT OpenCourseWare", "https://ocw.mit.edu"),
-    ("Harvard CS50: intro to computer science", "https://cs50.harvard.edu"),
-    ("freeCodeCamp: learn to code", "https://www.freecodecamp.org"),
-    ("Khan Academy: Maths & Physics", "https://www.khanacademy.org"),
-]
-
-OTHER_FIELDS = {
-    "🔬 Pure Sciences (B.Sc)": {
-        "about": "Physics, Chemistry, Mathematics, Biology, Biotechnology, Microbiology and more. Leads to research and teaching.",
-        "subjects": ["Choose a major: Physics / Chemistry / Maths / Life Sciences", "Lab work", "Research methods"],
-        "exams": ["CUET-UG", "IISER Aptitude Test", "NEST", "IIT JAM (M.Sc)", "CSIR-NET (research / lecturer)"],
-        "resources": [("CUET official site", "https://cuet.nta.nic.in"), ("e-PG Pathshala", "https://epgp.inflibnet.ac.in"), ("SWAYAM", "https://swayam.gov.in")],
-        "careers": ["Scientist", "Professor", "Lab analyst", "Data analyst", "Science communicator"],
-    },
-    "💼 Commerce & Finance": {
-        "about": "B.Com, BBA, CA, CS, CMA, economics and banking.",
-        "subjects": ["Accounting", "Economics", "Business Law", "Taxation", "Financial Management"],
-        "exams": ["CUET-UG", "CA Foundation (ICAI)", "CS (ICSI)", "Banking exams (IBPS, SBI)"],
-        "resources": [("ICAI (Chartered Accountancy)", "https://www.icai.org"), ("Khan Academy: Economics", "https://www.khanacademy.org/economics-finance-domain")],
-        "careers": ["Chartered accountant", "Banker", "Financial analyst", "Entrepreneur"],
-    },
-    "⚖️ Law": {
-        "about": "5-year integrated LLB after Class 12, or 3-year LLB after graduation.",
-        "subjects": ["Constitutional Law", "Criminal Law", "Contract Law", "Corporate Law", "Intellectual Property"],
-        "exams": ["CLAT", "AILET", "LSAT India"],
-        "resources": [("CLAT (Consortium of NLUs)", "https://consortiumofnlus.ac.in"), ("India Code: all central laws", "https://www.indiacode.nic.in")],
-        "careers": ["Lawyer", "Judge", "Corporate counsel", "Patent / IP attorney", "Legal researcher"],
-    },
-    "🎨 Arts & Humanities": {
-        "about": "History, political science, psychology, sociology, languages, journalism and more.",
-        "subjects": ["Choose a major", "Research and writing", "Critical thinking"],
-        "exams": ["CUET-UG", "University entrance tests", "UGC-NET (lecturer)"],
-        "resources": [("National Digital Library of India", "https://ndl.iitkgp.ac.in"), ("SWAYAM", "https://swayam.gov.in")],
-        "careers": ["Civil services", "Journalist", "Psychologist", "Teacher", "Policy analyst"],
-    },
-    "📊 Management (MBA)": {
-        "about": "BBA after Class 12, MBA after graduation. Business, leadership and strategy.",
-        "subjects": ["Marketing", "Finance", "Human Resources", "Operations", "Strategy"],
-        "exams": ["IPMAT (5-year IIM)", "CAT", "XAT", "GMAT (abroad)"],
-        "resources": [("CAT official site", "https://iimcat.ac.in"), ("NPTEL management courses", "https://nptel.ac.in")],
-        "careers": ["Manager", "Consultant", "Product manager", "Startup founder"],
-    },
-    "✏️ Design & Architecture": {
-        "about": "Product, fashion, communication and interior design, plus B.Arch (5 years).",
-        "subjects": ["Drawing & visualisation", "Design thinking", "Materials", "Digital design tools"],
-        "exams": ["NID DAT", "NIFT entrance", "UCEED", "NATA / JEE Main Paper 2 (B.Arch)"],
-        "resources": [("NID", "https://www.nid.edu"), ("NIFT", "https://www.nift.ac.in")],
-        "careers": ["Product / UX designer", "Fashion designer", "Architect", "Animator"],
-    },
-    "🌾 Agriculture & Veterinary": {
-        "about": "B.Sc Agriculture, horticulture, food technology and B.V.Sc (veterinary).",
-        "subjects": ["Agronomy", "Soil Science", "Plant Breeding", "Animal Science", "Agri-business"],
-        "exams": ["ICAR AIEEA / CUET", "State agriculture CETs", "NEET-UG (B.V.Sc)"],
-        "resources": [("ICAR", "https://icar.org.in"), ("SWAYAM agriculture courses", "https://swayam.gov.in")],
-        "careers": ["Agricultural scientist", "Veterinarian", "Agri-tech startup", "Food technologist"],
-    },
-    "🏛️ Civil Services & Government Jobs": {
-        "about": "IAS, IPS, IFS and other government careers. Open to graduates of any stream.",
-        "subjects": ["Polity", "History", "Geography", "Economy", "Current affairs", "Ethics"],
-        "exams": ["UPSC Civil Services", "State PSC", "SSC CGL"],
-        "resources": [("UPSC official site", "https://upsc.gov.in"), ("NCERT textbooks (foundation)", "https://ncert.nic.in/textbook.php")],
-        "careers": ["IAS / IPS / IFS officer", "State administrative services", "Central government officer"],
-    },
-}
+</style>
+""", unsafe_allow_html=True)
 
 
-def show_branch(info):
-    st.write(info["about"])
-    st.markdown("**Main subjects:** " + " · ".join(info["subjects"]))
-    st.markdown("**Entrance exams:** " + " · ".join(info["exams"]))
-    st.markdown("**Careers:** " + " · ".join(info["careers"]))
-    for name, url in info.get("resources", []):
-        st.markdown(f"- [{name}]({url})")
+def open_field(name):
+    st.session_state["edu_field"] = name
 
 
-main_tab, other_tab, tools_tab = st.tabs(["🩺 Medical & ⚙️ Engineering", "🌍 All Other Fields", "🧪 Study Tools"])
+def close_field():
+    st.session_state["edu_field"] = None
 
-with main_tab:
-    medical_col, engineering_col = st.columns(2, gap="large")
 
-    with medical_col:
-        with st.container(border=True):
-            st.header("🩺 Medical")
-            branch = st.selectbox("Choose a course", list(MEDICAL), key="medical_branch")
-            show_branch(MEDICAL[branch])
-            st.markdown("**Free resources**")
-            for name, url in MEDICAL_RESOURCES:
-                st.markdown(f"- [{name}]({url})")
-
-    with engineering_col:
-        with st.container(border=True):
-            st.header("⚙️ Engineering")
-            branch = st.selectbox("Choose a branch", list(ENGINEERING), key="engineering_branch")
-            show_branch(ENGINEERING[branch])
-            st.markdown("**Free resources**")
-            for name, url in ENGINEERING_RESOURCES:
-                st.markdown(f"- [{name}]({url})")
-
-with other_tab:
-    st.write("Pick any field to see what you study, the exams, free resources and careers.")
-    field = st.radio("Field", list(OTHER_FIELDS), horizontal=True, label_visibility="collapsed")
-    with st.container(border=True):
-        st.subheader(field)
-        info = OTHER_FIELDS[field]
-        show_branch({k: v for k, v in info.items() if k != "resources"})
-        st.markdown("**Free resources**")
-        for name, url in info["resources"]:
-            st.markdown(f"- [{name}]({url})")
-
-with tools_tab:
-    st.write("Practise and build your skills with ORINNCO's student tools.")
-    c1, c2 = st.columns(2)
+def show_field(f):
+    st.button("← All fields", on_click=close_field, key="edu_back")
+    st.title(f"{f['icon']} {f['name']}")
+    st.write(f["about"])
+    c1, c2, c3 = st.columns(3)
     with c1:
         with st.container(border=True):
-            st.page_link("student_hub.py", label="🎓 Student Learning Hub")
-            st.caption("Science glossary, practice sequences, quiz and lab calculators.")
+            st.caption("DURATION")
+            st.write(f["duration"])
     with c2:
         with st.container(border=True):
-            st.page_link("idea_submission.py", label="💡 Submit Your Idea")
-            st.caption("Share a research idea or startup plan with ORINNCO.")
-    st.info("Tip: exam dates and rules change every year. Always confirm on the official exam website.")
+            st.caption("ELIGIBILITY")
+            st.write(f["eligibility"])
+    with c3:
+        with st.container(border=True):
+            st.caption("REGULATOR")
+            st.write(f["regulator"])
+
+    tabs = st.tabs(["📖 Subjects by year", "📝 Entrance exams", "🔗 Free resources",
+                    "❓ Practice questions", "💬 FAQs", "🚀 Careers & higher studies"])
+
+    with tabs[0]:
+        for label, subjects in f["years"]:
+            with st.expander(label, expanded=True):
+                for s in subjects:
+                    st.markdown(f"- {s}")
+        st.caption(CONFIRM)
+
+    with tabs[1]:
+        for e in f["exams"]:
+            st.markdown(f"- {e}")
+        st.info("Exam dates, patterns and eligibility change every year. Check the official exam website.")
+
+    with tabs[2]:
+        for name, url in f["resources"]:
+            st.markdown(f"- [{name}]({url})")
+
+    with tabs[3]:
+        st.write("Test yourself. Pick an answer for each question, then press **Check my answers**.")
+        key = "edu_q_" + f["name"]
+        answers = []
+        for i, (q, options, correct, why) in enumerate(f["questions"]):
+            answers.append(st.radio(f"**Q{i + 1}.** {q}", options, index=None, key=f"{key}_{i}"))
+        if st.button("Check my answers", key=f"{key}_check", type="primary"):
+            score = 0
+            for i, (q, options, correct, why) in enumerate(f["questions"]):
+                if answers[i] == options[correct]:
+                    score += 1
+                    st.success(f"Q{i + 1}: Correct. {why}")
+                else:
+                    st.error(f"Q{i + 1}: The answer is **{options[correct]}**. {why}")
+            st.metric("Your score", f"{score} / {len(f['questions'])}")
+        st.page_link("student_hub.py", label="🎓 More practice in the Student Learning Hub")
+
+    with tabs[4]:
+        for q, a in f["faqs"]:
+            with st.expander(q):
+                st.write(a)
+
+    with tabs[5]:
+        st.markdown("**Careers**")
+        for c in f["careers"]:
+            st.markdown(f"- {c}")
+        if f["higher"]:
+            st.markdown("**Higher studies**")
+            for h in f["higher"]:
+                st.markdown(f"- {h}")
+
+
+def show_grid():
+    st.title("📚 Education Hub")
+    st.caption("Click any field to see what you study year by year, entrance exams, free resources, "
+               "practice questions, FAQs and careers.")
+    search = st.text_input("🔎 Search a course", placeholder="e.g. MBBS, B.Pharm, Biotech, Law...")
+
+    fields_tab, tools_tab = st.tabs(["🎓 All fields", "🧪 Study Tools"])
+    with fields_tab:
+        with st.container(key="edu_grid"):
+            for category, fields in CATEGORIES.items():
+                shown = [f for f in fields
+                         if not search or search.lower() in (f["name"] + " " + f["about"] + " " + category).lower()]
+                if not shown:
+                    continue
+                st.subheader(category)
+                cols = st.columns(4)
+                for i, f in enumerate(shown):
+                    cols[i % 4].button(f"{f['icon']} {f['name']}", key="edu_open_" + f["name"], help=f["duration"],
+                                       on_click=open_field, args=(f["name"],), use_container_width=True)
+        st.caption(CONFIRM)
+
+    with tools_tab:
+        st.write("Practise and build your skills with ORINNCO's student tools.")
+        c1, c2 = st.columns(2)
+        with c1:
+            with st.container(border=True):
+                st.page_link("student_hub.py", label="🎓 Student Learning Hub")
+                st.caption("Science glossary, practice sequences, quiz and lab calculators.")
+        with c2:
+            with st.container(border=True):
+                st.page_link("idea_submission.py", label="💡 Submit Your Idea")
+                st.caption("Share a research idea or startup plan with ORINNCO.")
+
+
+selected = st.session_state.get("edu_field")
+if selected in ALL_FIELDS:
+    show_field(ALL_FIELDS[selected])
+else:
+    show_grid()

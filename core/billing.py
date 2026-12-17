@@ -46,6 +46,12 @@ COLLEGE_PLANS = [
     ("University", "Custom quote", "300+ students or many campuses, custom labs on request"),
 ]
 
+# OWNER: launch switch.
+#   True  = everything is FREE for everyone (all 3D labs and certificates). No payment buttons.
+#   False = Free/Pro plans with Razorpay payments (add the Razorpay keys to secrets first).
+# You can also set FREE_LAUNCH = "false" in Streamlit secrets instead of editing this line.
+FREE_LAUNCH = True
+
 # 3D machines that stay free for everyone (by function name). Every other *_3d tool needs Pro.
 FREE_3D_TOOLS = {"microscope_3d"}
 PRO_PLANS = {"pro", "college"}
@@ -70,9 +76,24 @@ def app_url():
     return _secret("APP_URL", "https://orinnco-research.streamlit.app").rstrip("/")
 
 
+def free_launch():
+    """True while everything is free (launch period). A FREE_LAUNCH secret overrides the line above."""
+    value = _secret("FREE_LAUNCH").lower()
+    if value in ("true", "1", "yes", "on"):
+        return True
+    if value in ("false", "0", "no", "off"):
+        return False
+    return FREE_LAUNCH
+
+
+def certificates_ready():
+    """Certificates are saved with the server-side Supabase service key."""
+    return bool(_secret("SUPABASE_SERVICE_ROLE_KEY"))
+
+
 def payments_ready():
-    """True when the Razorpay keys and the Supabase service key are set."""
-    return bool(_secret("RAZORPAY_KEY_ID") and _secret("RAZORPAY_KEY_SECRET") and _secret("SUPABASE_SERVICE_ROLE_KEY"))
+    """True when paid plans are switched on and the Razorpay keys and the Supabase service key are set."""
+    return not free_launch() and bool(_secret("RAZORPAY_KEY_ID") and _secret("RAZORPAY_KEY_SECRET") and _secret("SUPABASE_SERVICE_ROLE_KEY"))
 
 
 def is_test_mode():
@@ -135,6 +156,8 @@ def get_subscription(force=False):
 
 
 def is_pro():
+    if free_launch():
+        return True
     row = get_subscription()
     if not row or row.get("status") != "active" or row.get("plan") not in PRO_PLANS:
         return False
@@ -143,6 +166,8 @@ def is_pro():
 
 
 def plan_label():
+    if free_launch():
+        return "Free launch: everything unlocked"
     row = get_subscription()
     if is_pro():
         end = _parse_time(row.get("current_period_end"))

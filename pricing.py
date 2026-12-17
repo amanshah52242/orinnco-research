@@ -46,6 +46,9 @@ def handle_razorpay_return():
 st.title("💎 ORINNCO Plans")
 st.caption("Learn lab skills with 3D virtual machines and a tutor. Prices are in Indian rupees and include all taxes.")
 handle_razorpay_return()
+if billing.free_launch():
+    st.success("🎉 **Free during launch!** Every 3D lab machine, the tutor and the certificates are unlocked "
+               "for everyone. No payment needed.")
 
 if billing.payments_ready() and billing.is_test_mode():
     st.warning("TEST MODE: Razorpay test keys are in use. No real money is taken. "
@@ -67,13 +70,17 @@ with tab_plans:
     with pro:
         with st.container(border=True):
             st.subheader("Pro ⭐")
-            st.markdown(f"### from ₹{billing.PLANS['pro_month']['price']}/month")
+            if billing.free_launch():
+                st.markdown("### ₹0 during launch")
+                st.caption(f"Later from ₹{billing.PLANS['pro_month']['price']}/month. Everyone who joins now gets it free.")
+            else:
+                st.markdown(f"### from ₹{billing.PLANS['pro_month']['price']}/month")
             st.markdown("- Everything in Free\n- **All 3D lab machines**: centrifuge, spectrophotometer, micropipette, "
                         "autoclave, gel electrophoresis, PCR, ECG, X-ray, and new ones as we add them\n"
                         "- Tutor with voice, hints and sounds\n- **Completion certificates (PDF)** with a verify ID\n"
                         "- Priority email support")
 
-    st.markdown("#### Choose your Pro plan")
+    st.markdown("#### Pro prices after the launch period" if billing.free_launch() else "#### Choose your Pro plan")
     cols = st.columns(len(billing.PLANS))
     for col, (plan_id, plan) in zip(cols, billing.PLANS.items()):
         with col:
@@ -81,7 +88,9 @@ with tab_plans:
                 st.markdown(f"**{plan['name']}**")
                 st.markdown(f"## ₹{plan['price']}")
                 st.caption(plan["note"])
-                if not user:
+                if billing.free_launch():
+                    st.caption("✅ Free during launch")
+                elif not user:
                     st.button("Sign in to buy", key=f"buy_{plan_id}", disabled=True, use_container_width=True)
                 elif not billing.payments_ready():
                     st.button("Coming soon", key=f"buy_{plan_id}", disabled=True, use_container_width=True)
@@ -98,8 +107,9 @@ with tab_plans:
         st.caption("After paying, come back here and open **My plan & certificates → Check my payment** "
                    "if Pro does not switch on by itself.")
     if not user:
-        st.info("Please use the **Login** button at the top to sign in or create a free account first.")
-    elif not billing.payments_ready():
+        st.info("Please use the **Login** button at the top to sign in or create a free account"
+                + (" to use everything for free." if billing.free_launch() else " first."))
+    elif not billing.payments_ready() and not billing.free_launch():
         st.caption("Online payment is being set up. Until then, email "
                    f"**{billing.support_email()}** to get Pro.")
 
@@ -131,7 +141,9 @@ with tab_mine:
         st.subheader("🎓 Certificate courses")
         st.caption(f"Practise the machines in the Education Hub, then take the final test. "
                    f"Score {int(PASS_MARK * 100)}% or more to get your certificate.")
-        if not billing.is_pro():
+        if not billing.certificates_ready():
+            st.info("📜 Certificates are coming soon.")
+        elif not billing.is_pro():
             billing.render_locked("Certificates")
         else:
             course_id = st.selectbox("Course", list(COURSES), format_func=lambda c: COURSES[c]["title"])

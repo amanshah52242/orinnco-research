@@ -215,18 +215,8 @@ st.sidebar.markdown(
 st.sidebar.caption("Multidisciplinary Research Ecosystem")
 st.sidebar.markdown("---")
 
-page = st.sidebar.radio(
-    "NAVIGATION",
-    [
-        "Dashboard",
-        "Literature Search",
-        "Research Library",
-        "Scientific Fields",
-        "Scientific Explorer",
-        "Biological Database Explorer",
-        "Research Project Workspace"
-    ]
-)
+# Section ab upar "☰ Menu" popup se chuna jaata hai
+page = st.session_state.get("home_section", "Dashboard")
 
 st.sidebar.markdown("---")
 st.sidebar.markdown("**FOUNDER**")
@@ -284,7 +274,7 @@ if page == "Dashboard":
 
     st.markdown("---")
     st.subheader("Quick Research Access")
-    st.caption("Choose a workspace from the navigation panel on the left.")
+    st.caption("Upar ☰ Menu button se koi bhi section ya tool kholiye.")
 
     quick = st.columns(4)
     quick_items = [

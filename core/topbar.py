@@ -33,6 +33,10 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer
     color: #ffffff !important; background: transparent !important;
     border: 1px solid rgba(255,255,255,0.35) !important;
 }
+[data-testid="stPopoverBody"] { background: #14161c !important; border: 1px solid #2b3550 !important; }
+[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] { color: #7dd3fc !important; font-weight: 700; letter-spacing: 2px; }
+[data-testid="stPopoverBody"] [data-testid="stPageLink"] p { color: #e2e8ff !important; }
+[data-testid="stPopoverBody"] [class*="st-key-menu_"] button { width: 100%; justify-content: flex-start; padding: 6px 12px !important; }
 .st-key-orinnco_topbar p.orinnco-email { margin: 0; color: #a9b9dd; font-size: 14px; }
 /* page ka content bar ke neeche na chhupe */
 .block-container { padding-top: 80px !important; }
@@ -84,6 +88,21 @@ def login_dialog():
                     st.error("Account nahi ban paya. Thodi der baad try kariye.")
 
 
+HOME_SECTIONS = [
+    ("Dashboard", "🏠"),
+    ("Literature Search", "📚"),
+    ("Research Library", "🗂️"),
+    ("Scientific Fields", "🧬"),
+    ("Scientific Explorer", "🔭"),
+    ("Biological Database Explorer", "🔎"),
+    ("Research Project Workspace", "📝"),
+]
+
+
+def _open_section(name):
+    st.session_state["home_section"] = name
+
+
 def render_topbar(login_page, menu_pages):
     """ORINNCO top bar with Login / Log out (Supabase auth)."""
     st.markdown(TOPBAR_CSS, unsafe_allow_html=True)
@@ -94,8 +113,18 @@ def render_topbar(login_page, menu_pages):
         st.markdown('<p class="orinnco-brand">ORINNCO</p>', unsafe_allow_html=True)
         if user:
             with st.popover("☰ Menu"):
-                for page in menu_pages:
-                    st.page_link(page)
+                research_col, tools_col = st.columns(2, gap="medium")
+                with research_col:
+                    st.caption("RESEARCH")
+                    for name, icon in HOME_SECTIONS:
+                        if st.button(f"{icon} {name}", key=f"menu_{name}",
+                                     on_click=_open_section, args=(name,)):
+                            st.switch_page(login_page)
+                with tools_col:
+                    st.caption("TOOLS")
+                    for page in menu_pages:
+                        if page is not login_page:
+                            st.page_link(page)
             st.markdown(f'<p class="orinnco-email">{user.get("email", "")}</p>',
                         unsafe_allow_html=True)
             if st.button("Log out", key="topbar_logout"):

@@ -333,14 +333,23 @@ if page == "Dashboard":
 
     st.markdown("---")
     st.subheader("Explore Research Domains")
-    domain_columns = st.columns(4)
-    for index, field in enumerate(SCIENTIFIC_FIELDS):
-        with domain_columns[index % 4]:
-            st.markdown(
-                f"<div class='research-card'><h4>{field}</h4>"
-                "<p class='small-note'>Explore scientific knowledge and related topics.</p></div>",
-                unsafe_allow_html=True
-            )
+    # Small, compact domain chips
+    st.markdown(
+        "<div style='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px'>"
+        + "".join(
+            "<span style='padding:6px 12px;border-radius:999px;font-size:0.82rem;"
+            "border:1px solid #394e7b;background:linear-gradient(135deg,#172747,#241c43);"
+            f"color:#e2e8ff'>{field}</span>"
+            for field in SCIENTIFIC_FIELDS
+        )
+        + "</div>",
+        unsafe_allow_html=True
+    )
+
+    # Education streams (Engineering, Medical, AYUSH, Pharmacy...) right below
+    st.markdown("---")
+    from core.edu_ui import render_dashboard_education
+    render_dashboard_education()
 
     st.markdown("---")
     st.subheader("Suggested Research Workflow")

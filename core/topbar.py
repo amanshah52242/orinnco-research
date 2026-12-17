@@ -165,9 +165,12 @@ def render_topbar(login_page, menu_pages, student_page=None, idea_page=None, pro
 
     if user:
         # Menu button on the left side of the top bar
-        with st.container(key="orinnco_menu"):
+        with st.container(key="orinnco_menu", horizontal=True, gap="small"):
             if st.button("☰ Menu", key="open_menu_panel"):
                 menu_panel(login_page, menu_pages)
+            if st.button("🎬 How to use", key="open_tutorials"):
+                from core.tutorials import tutorials_dialog
+                tutorials_dialog(login_page)
 
     with st.container(key="orinnco_topbar", horizontal=True,
                       horizontal_alignment="right", vertical_alignment="center"):

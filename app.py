@@ -4,6 +4,7 @@ import streamlit as st
 
 from core.ai_popup import render_ai_button
 from core.topbar import render_topbar
+from core.footer import render_footer
 
 st.set_page_config(
     page_title="ORINNCO Research | Bioinformatics & Scientific Research",
@@ -21,14 +22,18 @@ student_hub = st.Page("student_hub.py", title="Student Learning Hub", icon="🎓
 idea_page = st.Page("idea_submission.py", title="Submit Your Idea", icon="💡")
 education = st.Page("education_hub.py", title="Education Hub", icon="📚")
 profile_page = st.Page("profile_page.py", title="My Profile", icon="👤", url_path="profile")
+legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_path="legal")
 # LOGIN_GATE: before login only the home page (with the login form) exists
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
-    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page], position="hidden")
+    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page], position="hidden")
 else:
-    pg = st.navigation([home], position="hidden")
+    pg = st.navigation([home, legal_page], position="hidden")
 
 render_topbar(home, all_pages, education, idea_page, profile_page)
 if logged_in:
     render_ai_button()
+# Footer with legal links. Drawn before the page so it also shows on the login page;
+# CSS in core/footer.py moves it to the bottom of the screen.
+render_footer(legal_page)
 pg.run()

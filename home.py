@@ -31,6 +31,7 @@ from services.biological_databases import (
 )
 
 from modules.field_content import FIELD_CONTENT
+from modules.dashboard_extras import render_dashboard_extras
 
 
 # ==================================================
@@ -318,6 +319,8 @@ if page == "Dashboard":
                         st.markdown(f"[Open original paper]({paper['url']})")
         else:
             st.info("Your research library is empty. Search scientific literature and save papers to see them here.")
+
+        render_dashboard_extras()
 
     with right:
         st.subheader("Scientific Database Hub")

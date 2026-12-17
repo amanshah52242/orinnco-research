@@ -1,5 +1,6 @@
 
 import streamlit as st
+from core.errors import show_error
 import pandas as pd
 
 from services.residue_analyzer import get_residue_analysis
@@ -41,7 +42,7 @@ if st.button("Analyse Amino Acids", type="primary"):
         st.success("Amino acid analysis completed!")
 
     except Exception as error:
-        st.error(f"Analysis failed: {error}")
+        show_error("Analysis failed.", error, show_detail=True)
 
 data = st.session_state.get("residue_data")
 

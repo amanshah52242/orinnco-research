@@ -1,5 +1,6 @@
 
 import streamlit as st
+from core.errors import show_error
 import pandas as pd
 
 from services.active_site_analyzer import get_active_site_analysis
@@ -41,7 +42,7 @@ if st.button("Analyse Functional Sites", type="primary"):
         st.success("Functional site analysis completed!")
 
     except Exception as error:
-        st.error(f"Analysis failed: {error}")
+        show_error("Analysis failed.", error, show_detail=True)
 
 result = st.session_state.get("active_site_data")
 

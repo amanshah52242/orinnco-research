@@ -56,7 +56,7 @@ def render_auth_page():
                         st.success("Signed in successfully.")
                         st.rerun()
                     except Exception as exc:
-                        st.error(f"Sign-in failed: {exc}")
+                        st.error("Sign-in failed. Please check your email and password.")
 
         with signup_tab:
             with st.form("orinnco_signup_form"):
@@ -85,7 +85,7 @@ def render_auth_page():
                             st.success("Account created and signed in.")
                             st.rerun()
                     except Exception as exc:
-                        st.error(f"Account creation failed: {exc}")
+                        st.error("The account could not be created. Please try again later.")
 
         # ABOUT_FOUNDER_BLOCK
         st.markdown(

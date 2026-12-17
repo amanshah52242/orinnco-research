@@ -52,6 +52,14 @@ def validate_sequence(sequence, program):
     if len(sequence) < 10:
         raise ValueError("Sequence must contain at least 10 characters.")
 
+    # BLAST_MAX_LENGTH: keeps searches fast and fair for NCBI's free service
+    max_length = 20000 if program == "blastn" else 5000
+    if len(sequence) > max_length:
+        raise ValueError(
+            f"Sequence is too long ({len(sequence):,} characters). "
+            f"The limit is {max_length:,} for this search."
+        )
+
     return sequence
 
 

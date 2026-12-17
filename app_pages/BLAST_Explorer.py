@@ -1,5 +1,6 @@
 
 import streamlit as st
+from core.errors import show_error
 import pandas as pd
 
 from services.blast_search import submit_blast, fetch_blast_results
@@ -77,7 +78,7 @@ with tab1:
                     st.success("BLAST search submitted!")
 
                 except Exception as error:
-                    st.error(f"Submission failed: {error}")
+                    show_error("BLAST submission failed", error, show_detail=True)
 
     job = st.session_state.get("blast_job")
 
@@ -110,7 +111,7 @@ with tab1:
                     )
 
                 except Exception as error:
-                    st.error(f"Retrieval failed: {error}")
+                    show_error("Could not get the BLAST results.", error)
 
     results = st.session_state.get("blast_results")
 
@@ -148,7 +149,7 @@ with tab1:
                     )
 
                 except Exception as error:
-                    st.error(f"Could not save results: {error}")
+                    show_error("Could not save the results.", error)
 
             st.download_button(
                 "⬇️ Download CSV",
@@ -198,7 +199,7 @@ with tab2:
             st.info("No saved BLAST matches yet.")
 
     except Exception as error:
-        st.error(f"Library error: {error}")
+        show_error("Your saved BLAST results could not be loaded.", error)
 
 st.divider()
 st.caption("BioResearch AI | NCBI BLAST Research Workspace")

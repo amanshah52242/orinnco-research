@@ -1,98 +1,82 @@
+"""Saved research papers, stored per user in Supabase (table research_papers, with RLS).
 
-from core.database import get_connection
+PRIVATE_PAPERS: each signed-in user only sees and saves their own papers.
+"""
+import logging
+
+import streamlit as st
+
+from core.auth import get_authenticated_supabase_client
 from services.classifier import classify_research
+
+log = logging.getLogger("orinnco.papers")
+TABLE = "research_papers"
+
+
+def _user_id():
+    user = st.session_state.get("sb_user") or {}
+    if not user.get("id"):
+        raise RuntimeError("Please sign in to continue.")
+    return user["id"]
+
+
+def _year(value):
+    try:
+        return int(str(value)[:4])
+    except (TypeError, ValueError):
+        return None
 
 
 def save_paper(paper):
+    """Save a paper for the signed-in user. Returns False if it was already saved."""
     classification = classify_research(
         title=paper.get("title", ""),
         abstract=paper.get("abstract", ""),
-        keywords=paper.get("keywords", "")
+        keywords=paper.get("keywords", ""),
     )
+    user_id = _user_id()
+    client = get_authenticated_supabase_client()
 
-    research_field = classification["primary_field"]
+    doi = (paper.get("doi") or "").strip() or None
+    if doi:
+        existing = (client.table(TABLE).select("id").eq("user_id", user_id).eq("doi", doi).limit(1).execute())
+        if existing.data:
+            return False
 
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    try:
-        cursor.execute("""
-            INSERT OR IGNORE INTO research_papers
-            (
-                title,
-                authors,
-                journal,
-                publication_year,
-                doi,
-                abstract,
-                source,
-                url,
-                research_field,
-                keywords
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            paper.get("title"),
-            paper.get("authors"),
-            paper.get("journal"),
-            paper.get("year"),
-            paper.get("doi"),
-            paper.get("abstract"),
-            paper.get("source"),
-            paper.get("url"),
-            research_field,
-            paper.get("keywords", "")
-        ))
-
-        connection.commit()
-        return cursor.rowcount > 0
-
-    finally:
-        connection.close()
+    row = {
+        "user_id": user_id,
+        "title": paper.get("title") or "Untitled research paper",
+        "authors": paper.get("authors"),
+        "journal": paper.get("journal"),
+        "publication_year": _year(paper.get("year")),
+        "doi": doi,
+        "abstract": paper.get("abstract"),
+        "source": paper.get("source"),
+        "url": paper.get("url"),
+        "research_field": classification["primary_field"],
+        "keywords": paper.get("keywords", ""),
+    }
+    client.table(TABLE).insert(row).execute()
+    return True
 
 
 def get_saved_papers():
-    connection = get_connection()
-    cursor = connection.cursor()
-
+    """All papers saved by the signed-in user, newest first. Empty list if anything fails."""
     try:
-        cursor.execute("""
-            SELECT *
-            FROM research_papers
-            ORDER BY saved_at DESC
-        """)
-
-        return [dict(row) for row in cursor.fetchall()]
-
-    finally:
-        connection.close()
+        client = get_authenticated_supabase_client()
+        response = (client.table(TABLE).select("*").eq("user_id", _user_id())
+                    .order("saved_at", desc=True).execute())
+        return response.data or []
+    except Exception:
+        log.exception("Could not load saved papers")
+        return []
 
 
 def search_saved_papers(keyword):
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    try:
-        search_term = f"%{keyword}%"
-
-        cursor.execute("""
-            SELECT *
-            FROM research_papers
-            WHERE title LIKE ?
-               OR authors LIKE ?
-               OR abstract LIKE ?
-               OR research_field LIKE ?
-               OR keywords LIKE ?
-            ORDER BY saved_at DESC
-        """, (
-            search_term,
-            search_term,
-            search_term,
-            search_term,
-            search_term
-        ))
-
-        return [dict(row) for row in cursor.fetchall()]
-
-    finally:
-        connection.close()
+    """Search the signed-in user's own papers."""
+    keyword = (keyword or "").strip().lower()
+    papers = get_saved_papers()
+    if not keyword:
+        return papers
+    fields = ("title", "authors", "abstract", "research_field", "keywords")
+    return [p for p in papers if any(keyword in str(p.get(f) or "").lower() for f in fields)]

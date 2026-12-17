@@ -37,6 +37,13 @@ HEAD = """
   #tstep{margin-top:6px;font-weight:600;color:#e0f2fe}
   #tfb{margin-top:6px;padding:6px 8px;border-radius:8px;background:#13203d;transition:background .3s}
   #tfb.good{background:#064e3b}#tfb.bad{background:#7f1d1d}#tfb.warn{background:#78350f}#tfb.hint{background:#1e3a5f}
+  /* MOBILE_LAYOUT: small screens get a compact control panel on top and the tutor at the bottom */
+  @media (max-width: 640px) {
+    #ui{left:6px;right:6px;top:6px;width:auto;max-height:36%;font-size:12px;padding:8px 10px}
+    #tutor{left:6px;right:6px;bottom:22px;width:auto;max-height:30%;font-size:12px}
+    #view{width:84px;height:84px;top:auto;bottom:calc(30% + 30px);right:8px;border-width:4px}
+    #hint{display:none}
+  }
   #tbar,#rbar{height:6px;border-radius:4px;background:#1e293b;margin-top:7px;overflow:hidden}
   #tbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#a78bfa);transition:width .4s}
   #rwrap{display:none;margin-top:7px;font-size:11.5px;color:#a7f3d0}

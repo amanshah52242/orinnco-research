@@ -1,5 +1,6 @@
 
 import streamlit as st
+from core.errors import show_error
 import pandas as pd
 from core.database import initialize_database, upgrade_database
 from core.auth_ui import render_auth_page
@@ -302,7 +303,7 @@ if page == "Dashboard":
                 title = paper.get("title", "Untitled research paper")
                 authors = paper.get("authors", "Authors unavailable")
                 journal = paper.get("journal", "Journal unavailable")
-                year = paper.get("year", "Year unavailable")
+                year = paper.get("publication_year") or paper.get("year") or "Year unavailable"
                 with st.container(border=True):
                     st.markdown(f"**{title}**")
                     st.caption(f"{authors} · {journal} · {year}")
@@ -329,7 +330,7 @@ if page == "Dashboard":
         st.markdown("---")
         st.subheader("Research Activity")
         st.metric("Papers in your library", len(papers))
-        st.caption("Activity figures are based on records currently saved in your local research database.")
+        st.caption("Activity figures are based on papers saved in your own Research Library.")
 
     st.markdown("---")
     st.subheader("Explore Research Domains")
@@ -416,7 +417,7 @@ elif page == "Literature Search":
                     st.session_state.literature_total = search_result["total_results"]
 
                 except Exception as error:
-                    st.error(f"Literature search failed: {error}")
+                    show_error("Literature search failed.", error)
                     st.session_state.papers = []
                     st.session_state.provider_status = {}
                     st.session_state.literature_total = 0
@@ -469,7 +470,7 @@ elif page == "Literature Search":
                             st.info("This paper is already in your Research Library.")
 
                     except Exception as error:
-                        st.error(f"Could not save paper: {error}")
+                        show_error("Could not save this paper.", error)
 
     else:
         st.info("Search for a scientific topic to view research papers.")
@@ -744,11 +745,11 @@ elif page == "Biological Database Explorer":
 
             except requests.RequestException as error:
 
-                st.error(f"Database connection error: {error}")
+                show_error("Could not reach the database.", error)
 
             except Exception as error:
 
-                st.error(f"An unexpected error occurred: {error}")
+                show_error("Something went wrong.", error)
 
     records = st.session_state.biological_records
 

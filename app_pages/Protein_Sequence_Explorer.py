@@ -1,5 +1,6 @@
 
 import streamlit as st
+from core.errors import show_error
 import pandas as pd
 from collections import Counter
 
@@ -64,7 +65,7 @@ if st.button("🔍 Retrieve Protein Sequence", type="primary"):
             except Exception as error:
                 st.session_state.pop("protein_sequence_data", None)
                 st.session_state.pop("protein_details", None)
-                st.error(f"Unable to retrieve protein: {error}")
+                show_error("Could not get this protein", error, show_detail=True)
 
 sequence_data = st.session_state.get("protein_sequence_data")
 details = st.session_state.get("protein_details")

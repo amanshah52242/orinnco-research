@@ -77,6 +77,24 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer
     background: linear-gradient(135deg, #1769aa, #7045b5) !important;
 }
 .st-key-topbar_pricing button { color: #fbbf24 !important; background: transparent !important; border: 1px solid rgba(251,191,36,0.6) !important; }
+/* MOBILE_LAYOUT: on phones the bar gets two rows (Menu row on top, account buttons below) */
+@media (max-width: 760px) {
+    .orinnco-brand { display: none !important; }
+    .st-key-orinnco_topbar {
+        height: 108px !important; padding: 0 8px 8px 8px !important;
+        align-items: flex-end !important; justify-content: flex-start !important;
+        flex-wrap: nowrap !important; overflow-x: auto !important; gap: 4px !important;
+    }
+    .st-key-orinnco_menu { top: 8px !important; left: 8px !important; }
+    .st-key-orinnco_topbar p.orinnco-email { display: none !important; }
+    .st-key-orinnco_topbar button, .st-key-orinnco_menu button {
+        padding: 3px 7px !important; min-height: 32px !important; font-size: 12.5px !important; white-space: nowrap !important;
+    }
+    .st-key-topbar_sound { display: none !important; }
+    .st-key-topbar_logout { position: fixed !important; top: 8px !important; right: 8px !important; z-index: 1000000 !important; }
+    .st-key-topbar_profile button { width: 34px !important; height: 34px !important; min-height: 34px !important; }
+    .block-container { padding-top: 124px !important; padding-left: 12px !important; padding-right: 12px !important; }
+}
 </style>
 """
 

@@ -7,8 +7,8 @@ import streamlit as st
 # ------------------------------------------------------------------
 SITE_NAME = "ORINNCO Research"
 SITE_URL = "https://orinnco-research.streamlit.app"
-CONTACT_EMAIL = "contact@your-domain.com"   # <-- put your real support email here
-GRIEVANCE_OFFICER = "Name of Grievance Officer"  # <-- required for Indian websites
+CONTACT_EMAIL = "amanshah52242@gmail.com"   # <-- put your real support email here
+GRIEVANCE_OFFICER = "Aman Shah"  # <-- required for Indian websites
 LAST_UPDATED = "17 December 2026"
 
 DOCS = ["Privacy Policy", "Terms & Conditions", "Disclaimer", "Cookie Policy",
@@ -105,7 +105,7 @@ To the extent allowed by law, we are not liable for any loss arising from use of
 You can stop using the Service and ask us to delete your account at any time. We may close accounts that misuse the Service.
 
 #### 9. Governing law
-These Terms are governed by the laws of India. Courts in [your city], India will have jurisdiction.
+These Terms are governed by the laws of India. Courts in Gorakhpur, Uttar Pradesh, India will have jurisdiction.
 
 #### 10. Contact
 Questions about these Terms: **{CONTACT_EMAIL}**.

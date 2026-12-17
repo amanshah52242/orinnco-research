@@ -1,5 +1,6 @@
 
 import streamlit as st
+from core.errors import show_error
 import pandas as pd
 
 from services.structure_analysis import analyze_structure
@@ -42,7 +43,7 @@ if st.button("Analyse Structure", type="primary"):
         st.success("Structure analysis completed!")
 
     except Exception as error:
-        st.error(f"Unable to analyse structure: {error}")
+        show_error("Could not analyse this structure", error, show_detail=True)
 
 result = st.session_state.get("structure_analysis")
 

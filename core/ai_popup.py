@@ -2,12 +2,12 @@ import streamlit as st
 
 from services.ai_agent import generate_answer
 
-# True karoge to AI sirf login wale users use kar payenge
+# Set to True to allow only signed-in users to use the AI
 AI_LOGIN_REQUIRED = False
 
 AI_BUTTON_CSS = """
 <style>
-/* Right side neeche floating AI button */
+/* Floating AI button at the bottom right */
 .st-key-orinnco_ai_fab {
     position: fixed; right: 28px; bottom: 28px;
     width: auto; z-index: 999988;
@@ -24,12 +24,12 @@ AI_BUTTON_CSS = """
 @st.dialog("AI Research Assistant", width="large")
 def ai_dialog():
     if AI_LOGIN_REQUIRED and not st.session_state.get("sb_user"):
-        st.info("AI Research Assistant use karne ke liye pehle Login kariye.")
+        st.info("Please log in to use the AI Research Assistant.")
         return
 
     st.caption(
-        "Scientific sawaal poochiye. Jab tak research evidence na diya ho, "
-        "jawab general AI explanation hai, verified literature review nahi."
+        "Ask a scientific question. Unless research evidence is provided, "
+        "the answer is a general AI explanation, not a verified literature review."
     )
 
     if "ai_history" not in st.session_state:
@@ -37,7 +37,7 @@ def ai_dialog():
 
     with st.form("ai_popup_form", clear_on_submit=True):
         question = st.text_area(
-            "Aapka scientific question",
+            "Your scientific question",
             placeholder="Example: Explain the mechanism of cellulase production by Trichoderma reesei.",
             height=110,
         )
@@ -45,13 +45,13 @@ def ai_dialog():
 
     if asked:
         if not question.strip():
-            st.warning("Pehle question likhiye.")
+            st.warning("Please enter a question first.")
         else:
-            with st.spinner("AI jawab taiyar kar raha hai..."):
+            with st.spinner("AI is preparing your answer..."):
                 try:
                     answer = generate_answer(question)
                 except Exception:
-                    answer = "AI service abhi available nahi hai. Thodi der baad try kariye."
+                    answer = "The AI service is not available right now. Please try again later."
             st.session_state.ai_history.append({"question": question, "answer": answer})
 
     for item in reversed(st.session_state.ai_history):

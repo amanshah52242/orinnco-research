@@ -4,7 +4,7 @@ from core.auth import sign_in, sign_out, sign_up
 
 TOPBAR_CSS = """
 <style>
-/* Streamlit ka default toolbar (Share, star, edit, GitHub, menu) chhupao */
+/* Hide Streamlit's default toolbar (Share, star, edit, GitHub, menu) */
 [data-testid="stToolbarActions"],
 [data-testid="stMainMenu"],
 [data-testid="stAppDeployButton"],
@@ -29,12 +29,12 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer
     font-weight: 800; letter-spacing: 6px; font-size: 22px;
     color: #7dd3fc; z-index: 999989; pointer-events: none;
 }
-/* Purana sidebar band: saare options ab Menu panel me hain */
+/* Old sidebar hidden: all options are now in the Menu panel */
 [data-testid="stSidebar"],
 [data-testid="stExpandSidebarButton"],
 [data-testid="stSidebarCollapsedControl"] { display: none !important; }
 
-/* Menu panel ko left side drawer jaisa dikhao */
+/* Show the Menu panel as a left-side drawer */
 [role="dialog"]:has(.st-key-orinnco_menu_panel) {
     position: fixed !important; left: 0 !important; top: 0 !important;
     margin: 0 !important; height: 100vh !important; max-height: 100vh !important;
@@ -61,7 +61,7 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer
 [data-testid="stPopoverBody"] [data-testid="stPageLink"] p { color: #e2e8ff !important; }
 [data-testid="stPopoverBody"] [class*="st-key-menu_"] button { width: 100%; justify-content: flex-start; padding: 6px 12px !important; }
 .st-key-orinnco_topbar p.orinnco-email { margin: 0; color: #a9b9dd; font-size: 14px; }
-/* page ka content bar ke neeche na chhupe */
+/* Keep page content from hiding under the bar */
 .block-container { padding-top: 80px !important; }
 </style>
 """
@@ -79,13 +79,13 @@ def login_dialog():
             submitted = st.form_submit_button("Sign in", type="primary", use_container_width=True)
         if submitted:
             if not email.strip() or not password:
-                st.warning("Email aur password dono daaliye.")
+                st.warning("Please enter both email and password.")
             else:
                 try:
                     sign_in(email, password)
                     st.rerun()
                 except Exception:
-                    st.error("Sign-in nahi hua. Email ya password check kariye.")
+                    st.error("Sign-in failed. Please check your email and password.")
 
     with signup_tab:
         with st.form("topbar_signup_form"):
@@ -95,20 +95,20 @@ def login_dialog():
             submitted = st.form_submit_button("Create account", use_container_width=True)
         if submitted:
             if not email.strip() or not password:
-                st.warning("Email aur password dono daaliye.")
+                st.warning("Please enter both email and password.")
             elif len(password) < 8:
-                st.warning("Password kam se kam 8 characters ka rakhiye.")
+                st.warning("Use a password with at least 8 characters.")
             elif password != confirm:
-                st.warning("Dono password match nahi kar rahe.")
+                st.warning("The passwords do not match.")
             else:
                 try:
                     user, session = sign_up(email, password)
                     if session is None:
-                        st.success("Account ban gaya. Email check karke confirm kariye, phir Sign in kariye.")
+                        st.success("Account created. Please confirm your email, then sign in.")
                     else:
                         st.rerun()
                 except Exception:
-                    st.error("Account nahi ban paya. Thodi der baad try kariye.")
+                    st.error("Account could not be created. Please try again later.")
 
 
 HOME_SECTIONS = [
@@ -130,7 +130,7 @@ def _go(page, section=None):
 
 @st.dialog("ORINNCO Menu")
 def menu_panel(login_page, menu_pages):
-    """Left side panel: saare options ek jagah. Option chunte hi band ho jaata hai."""
+    """Left side panel with all options in one place. It closes after an option is chosen."""
     with st.container(key="orinnco_menu_panel"):
         st.caption("RESEARCH")
         for name, icon in HOME_SECTIONS:
@@ -152,7 +152,7 @@ def render_topbar(login_page, menu_pages):
     user = st.session_state.get("sb_user")
 
     if user:
-        # Menu button: top bar me left side par
+        # Menu button on the left side of the top bar
         with st.container(key="orinnco_menu"):
             if st.button("☰ Menu", key="open_menu_panel"):
                 menu_panel(login_page, menu_pages)

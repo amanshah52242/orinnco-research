@@ -15,7 +15,7 @@ TOOLS = [
 
 @st.cache_data(ttl=6 * 60 * 60, show_spinner=False)
 def latest_publications(limit=4):
-    """Newest open-access bioinformatics papers from Europe PMC (6 ghante cache)."""
+    """Newest open-access bioinformatics papers from Europe PMC (cached for 6 hours)."""
     try:
         response = requests.get(
             EUROPE_PMC_URL,
@@ -49,7 +49,7 @@ def latest_publications(limit=4):
 
 
 def render_dashboard_extras():
-    """Recent Research ke neeche: quick tools + latest publications."""
+    """Shown below Recent Research: quick tools and latest publications."""
     st.markdown("#### Quick Research Tools")
     cols = st.columns(2)
     for index, (path, label, note) in enumerate(TOOLS):
@@ -63,7 +63,7 @@ def render_dashboard_extras():
     st.markdown("#### Latest Open-Access Publications")
     papers = latest_publications()
     if not papers:
-        st.caption("Latest publications abhi load nahi ho paaye. Thodi der baad refresh kariye.")
+        st.caption("Latest publications could not be loaded right now. Please refresh in a little while.")
         return
     for paper in papers:
         with st.container(border=True):

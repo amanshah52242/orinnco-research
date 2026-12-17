@@ -215,7 +215,7 @@ st.sidebar.markdown(
 st.sidebar.caption("Multidisciplinary Research Ecosystem")
 st.sidebar.markdown("---")
 
-# Section ab upar "☰ Menu" popup se chuna jaata hai
+# The section is chosen from the "☰ Menu" panel at the top
 page = st.session_state.get("home_section", "Dashboard")
 
 st.sidebar.markdown("---")
@@ -274,7 +274,7 @@ if page == "Dashboard":
 
     st.markdown("---")
     st.subheader("Quick Research Access")
-    st.caption("Upar ☰ Menu button se koi bhi section ya tool kholiye.")
+    st.caption("Use the ☰ Menu button at the top to open any section or tool.")
 
     quick = st.columns(4)
     quick_items = [

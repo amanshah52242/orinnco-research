@@ -1,30 +1,52 @@
 """3D virtual lab machines (three.js) for the Education Hub.
 
-Each machine runs entirely in the browser: drag to rotate, scroll to zoom and use
-the on-screen controls to operate it. These are learning SIMULATIONS.
-three.js is loaded from the jsDelivr CDN.
+Every machine runs in the student's browser: drag to rotate, scroll to zoom and
+use the on-screen controls to operate it. A built-in tutor gives step-by-step
+instructions (as text, and spoken aloud if voice is on), says when a step is
+wrong, gives hints, and plays machine sounds while it runs.
+These are learning SIMULATIONS. three.js is loaded from the jsDelivr CDN.
 """
 import streamlit as st
 import streamlit.components.v1 as components
 
 THREE_VERSION = "0.170.0"
+HEIGHT = 580
 
 HEAD = """
 <style>
   html,body{margin:0;background:#0b1022;font-family:system-ui,sans-serif;color:#e2e8ff;overflow:hidden}
   #wrap{position:relative;width:100%;height:__H__px}
   canvas{display:block}
-  #ui{position:absolute;left:12px;top:12px;width:230px;background:rgba(15,23,42,.88);border:1px solid #2b3550;
-      border-radius:12px;padding:10px 12px;font-size:13px}
+  #ui{position:absolute;left:12px;top:12px;width:236px;max-height:calc(100% - 24px);overflow:auto;background:rgba(15,23,42,.9);
+      border:1px solid #2b3550;border-radius:12px;padding:10px 12px;font-size:13px;box-sizing:border-box}
   #ui h4{margin:0 0 6px;color:#7dd3fc;font-size:14px}
   #ui label{display:block;margin-top:8px}
   #ui input[type=range]{width:100%}
-  #ui button{margin:4px 4px 0 0;padding:5px 9px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;
+  #ui button,#tutor button{margin:4px 4px 0 0;padding:5px 9px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;
       color:#e2e8ff;cursor:pointer;font-size:12px}
+  #ui button:hover{background:#1d3461}
   #ui button.on{background:#38bdf8;color:#04111f}
-  #msg{margin-top:8px;padding:6px 8px;border-radius:8px;background:#13203d;min-height:18px}
-  #hint{position:absolute;right:12px;bottom:10px;font-size:11px;color:#94a3b8}
-  #view{position:absolute;right:12px;top:12px;width:170px;height:170px;border-radius:50%;border:6px solid #111;background:#fff}
+  #ui .row{display:flex;flex-wrap:wrap}
+  #msg{margin-top:8px;padding:6px 8px;border-radius:8px;background:#13203d;min-height:18px;font-size:12px}
+  #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;font-size:11px;color:#94a3b8;white-space:nowrap}
+  #view{position:absolute;right:12px;top:12px;width:150px;height:150px;border-radius:50%;border:6px solid #111;background:#fff}
+  #tutor{position:absolute;right:12px;bottom:26px;width:290px;max-height:330px;overflow:auto;background:rgba(15,23,42,.92);
+      border:1px solid #2b3550;border-radius:12px;padding:9px 11px;font-size:12.5px;box-sizing:border-box}
+  #tutor .th{display:flex;justify-content:space-between;align-items:center;color:#fbbf24}
+  #tutor .th button{margin:0 0 0 4px;padding:2px 6px;font-size:11px}
+  #tstep{margin-top:6px;font-weight:600;color:#e0f2fe}
+  #tfb{margin-top:6px;padding:6px 8px;border-radius:8px;background:#13203d;transition:background .3s}
+  #tfb.good{background:#064e3b}#tfb.bad{background:#7f1d1d}#tfb.warn{background:#78350f}#tfb.hint{background:#1e3a5f}
+  #tbar,#rbar{height:6px;border-radius:4px;background:#1e293b;margin-top:7px;overflow:hidden}
+  #tbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#a78bfa);transition:width .4s}
+  #rwrap{display:none;margin-top:7px;font-size:11.5px;color:#a7f3d0}
+  #rbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#facc15)}
+  #tutor summary{margin-top:6px;cursor:pointer;color:#94a3b8;font-size:11.5px}
+  #tlist{margin:4px 0 0;padding-left:18px;color:#94a3b8;font-size:11.5px}
+  #tlist li.done{color:#4ade80;text-decoration:line-through}
+  #tlist li.cur{color:#fde68a;font-weight:600}
+  .shake{animation:shk .35s}
+  @keyframes shk{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
   #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;color:#fca5a5}
 </style>
 <script type="importmap">
@@ -33,7 +55,7 @@ HEAD = """
 </script>
 """
 
-COMMON_JS = """
+COMMON_JS = r"""
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 const wrap = document.getElementById('wrap');
@@ -53,250 +75,865 @@ const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.MeshStan
 floor.rotation.x = -Math.PI/2; scene.add(floor);
 const grid = new THREE.PolarGridHelper(6, 12, 6, 48, 0x1e3a5f, 0x1e3a5f); grid.position.y = 0.002; scene.add(grid);
 const mat = (c, m=0.3, r=0.5) => new THREE.MeshStandardMaterial({color:c, metalness:m, roughness:r});
-const msg = t => document.getElementById('msg').innerHTML = t;
+const glassMat = (c=0xe0f2fe, o=0.45) => new THREE.MeshStandardMaterial({color:c, transparent:true, opacity:o, roughness:0.1});
+const at = (m, x, y, z, rx=0, ry=0, rz=0) => { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; };
+const $ = id => document.getElementById(id);
+const msg = t => { const m = $('msg'); if (m) m.innerHTML = t; };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+let _lt = 0;
+const frameDt = t => { const d = _lt ? Math.min((t - _lt) / 1000, 0.1) : 1 / 60; _lt = t; return d; };
 window.addEventListener('resize', () => {
   renderer.setSize(wrap.clientWidth, wrap.clientHeight);
   camera.aspect = wrap.clientWidth / wrap.clientHeight; camera.updateProjectionMatrix();
 });
+
+// ---------- sound (Web Audio, starts after the first click) ----------
+const Sound = (() => {
+  let ctx = null, armed = false, on = true, motor = null, motorGain = null, noiseGain = null, noiseFilter = null;
+  addEventListener('pointerdown', () => { armed = true; ac(); ctx.resume(); }, {capture: true});
+  function ac() { return ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)()); }
+  function tone(f, d=0.12, type='sine', vol=0.07, when=0) {
+    if (!armed || !on) return; const c = ac(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime + when;
+    o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.03);
+  }
+  function sweep(f1, f2, d=0.3, vol=0.06) {
+    if (!armed || !on) return; const c = ac(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.03);
+  }
+  function ensureLoops() {
+    const c = ac(); if (motor) return;
+    motor = c.createOscillator(); motor.type = 'sawtooth'; motorGain = c.createGain(); motorGain.gain.value = 0;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+    motor.connect(lp).connect(motorGain).connect(c.destination); motor.start();
+    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    noiseFilter = c.createBiquadFilter(); noiseFilter.type = 'bandpass'; noiseFilter.frequency.value = 3000; noiseFilter.Q.value = 0.7;
+    noiseGain = c.createGain(); noiseGain.gain.value = 0; src.connect(noiseFilter).connect(noiseGain).connect(c.destination); src.start();
+  }
+  let lastM = -1, lastH = -1;
+  return {
+    get on() { return on; }, set on(v) { on = v; if (!v) { this.motor(0); this.hiss(0); } },
+    click: () => tone(1500, 0.035, 'square', 0.025),
+    ok: () => { tone(660, 0.12); tone(990, 0.2, 'sine', 0.07, 0.12); },
+    err: () => { tone(190, 0.22, 'sawtooth', 0.05); tone(150, 0.3, 'sawtooth', 0.05, 0.2); },
+    done: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.2, 'triangle', 0.07, i * 0.13)),
+    alarm: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 700 : 950, 0.15, 'square', 0.04, i * 0.17); },
+    up: () => sweep(300, 900, 0.35), down: () => sweep(900, 300, 0.3), pop: () => sweep(900, 120, 0.12, 0.08),
+    beep: (f=880) => tone(f, 0.12, 'sine', 0.06),
+    motor(level) {   // continuous hum, level 0..1
+      if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastM) < 0.01) return; lastM = level;
+      ensureLoops(); const t = ac().currentTime;
+      motor.frequency.setTargetAtTime(45 + level * 300, t, 0.15); motorGain.gain.setTargetAtTime(level > 0.005 ? 0.02 + level * 0.05 : 0, t, 0.15);
+    },
+    hiss(level, freq=3000) {   // steam / fan / bubbling noise, level 0..1
+      if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastH) < 0.01) return; lastH = level;
+      ensureLoops(); const t = ac().currentTime; noiseFilter.frequency.setTargetAtTime(freq, t, 0.1);
+      noiseGain.gain.setTargetAtTime(level * 0.08, t, 0.15);
+    },
+  };
+})();
+
+// ---------- tutor: step-by-step guidance with text, voice and feedback ----------
+const Tutor = (() => {
+  const el = document.createElement('div'); el.id = 'tutor';
+  el.innerHTML = '<div class="th"><b>🧑‍🏫 Lab tutor</b><span><button id="tvoice">🔊 Voice</button><button id="tsound">🎵 Sound</button></span></div>'
+    + '<div id="tstep"></div><div id="tfb"></div><div id="tbar"><i></i></div>'
+    + '<div id="rwrap"><span id="rlabel"></span><div id="rbar"><i></i></div></div><details><summary>All steps</summary><ol id="tlist"></ol></details>';
+  wrap.appendChild(el);
+  setInterval(() => { if (steps.length) api.check(undefined, true); }, 600);
+  let steps = [], i = 0, voice = true, idle = null, lastSaid = '';
+  const vbtn = $('tvoice'), sbtn = $('tsound');
+  vbtn.onclick = () => { voice = !voice; vbtn.textContent = voice ? '🔊 Voice' : '🔇 Voice'; if (!voice && window.speechSynthesis) speechSynthesis.cancel(); else speak(lastSaid); };
+  sbtn.onclick = () => { Sound.on = !Sound.on; sbtn.textContent = Sound.on ? '🎵 Sound' : '🔕 Sound'; };
+  function speak(t) {
+    lastSaid = t; if (!voice || !window.speechSynthesis || !t) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{N}\s.,!?:;%°µ()\/+-]/gu, ' '));
+          u.lang = 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
+  }
+  function render() {
+    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${s.text}</li>`).join('');
+    $('tstep').textContent = i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.';
+    el.querySelector('#tbar i').style.width = (steps.length ? i / steps.length * 100 : 0) + '%';
+  }
+  function fb(t, kind) { const f = $('tfb'); f.textContent = t; f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
+  function resetIdle() {
+    clearTimeout(idle);
+    if (i < steps.length) idle = setTimeout(() => { const h = steps[i].hint || steps[i].text; fb('💡 Hint: ' + h, 'hint'); speak('Hint. ' + h); }, 25000);
+  }
+  const api = {
+    // steps: [{text, hint, ok: () => bool}]
+    set(list, intro) { steps = list; i = 0; render(); fb('👋 ' + intro, 'hint'); lastSaid = intro + ' Step 1. ' + steps[0].text; resetIdle(); },
+    // call after every action: moves forward through every step that is now complete
+    check(praise, auto) {
+      const start = i;
+      while (i < steps.length && steps[i].ok()) i++;
+      if (i === start) { if (!auto) resetIdle(); return false; }
+      render(); const nxt = steps[i];
+      const t = (praise || ['Correct!', 'Well done!', 'Good job!', 'Perfect!'][start % 4]) + (nxt ? ' Next: ' + nxt.text : ' You completed every step. Excellent work!');
+      fb('✅ ' + t, 'good'); speak(t); nxt ? Sound.ok() : Sound.done(); resetIdle(); return true;
+    },
+    wrong(t) { fb('❌ ' + t, 'bad'); speak(t); Sound.err(); resetIdle(); },
+    warn(t) { fb('⚠️ ' + t, 'warn'); speak(t); Sound.beep(520); resetIdle(); },
+    tip(t, quiet) { fb('💡 ' + t, 'hint'); if (!quiet) speak(t); resetIdle(); },
+    run(frac, label) {   // running progress bar; frac null hides it
+      $('rwrap').style.display = frac == null ? 'none' : 'block';
+      if (frac != null) { $('rlabel').textContent = label || ''; el.querySelector('#rbar i').style.width = clamp(frac, 0, 1) * 100 + '%'; }
+    },
+    get step() { return i; },
+  };
+  return api;
+})();
+
+// a small LCD screen drawn on a canvas texture
+function makeScreen(w, h, color=0x4ade80) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: tex}));
+  const col = '#' + color.toString(16).padStart(6, '0');
+  mesh.userData.draw = (big, small='', small2='') => {
+    g.fillStyle = '#04150c'; g.fillRect(0, 0, 256, 128); g.fillStyle = col;
+    g.font = 'bold 40px monospace'; g.fillText(big, 12, 52); g.font = '20px monospace'; g.fillText(small, 12, 86); g.fillText(small2, 12, 114);
+    tex.needsUpdate = true;
+  };
+  return mesh;
+}
+
+// simple rising particles (steam, bubbles)
+function makeParticles(n, color, size=0.05) {
+  const grp = new THREE.Group(); const m = new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.6});
+  for (let k = 0; k < n; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), m); p.userData.t = Math.random(); grp.add(p); }
+  grp.visible = false; return grp;
+}
 """
 
 # ---------------------------------------------------------------------------
-MICROSCOPE = """
+MICROSCOPE = r"""
 <div id="wrap"><div id="ui"><h4>🔬 3D Microscope</h4>
- Objective:<br>
- <button data-o="4">4x</button><button data-o="10">10x</button><button data-o="40">40x</button><button data-o="100">100x</button>
+ Objective lens:<div class="row">
+ <button data-o="4">4x</button><button data-o="10">10x</button><button data-o="40">40x</button><button data-o="100">100x</button></div>
  <label><input type="checkbox" id="oil"> Immersion oil on slide</label>
- <label>Light <input type="range" id="light" min="0" max="100" value="60"></label>
+ <label>Light <input type="range" id="light" min="0" max="100" value="0"></label>
  <label>Coarse focus <input type="range" id="coarse" min="0" max="100" value="15"></label>
  <label>Fine focus <input type="range" id="fine" min="-10" max="10" value="0"></label>
- <div id="msg">Start at 4x and focus with the coarse knob.</div></div>
- <canvas id="view" width="170" height="170"></canvas>
+ <div id="msg"></div></div>
+ <canvas id="view" width="150" height="150"></canvas>
  <div id="hint">Drag to rotate · Scroll to zoom</div><div id="err"></div></div>
 <script type="module">
 __COMMON__
-camera.position.set(3.2, 3.0, 4.2); controls.target.set(0, 1.4, 0);
+camera.position.set(3.4, 3.0, 4.4); controls.target.set(0, 1.4, 0);
 const body = new THREE.Group(); scene.add(body);
 const metal = mat(0xe5e7eb, 0.6, 0.35), dark = mat(0x1f2937, 0.4, 0.6);
 const base = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.25, 2.0), metal); base.position.y = 0.125; body.add(base);
-const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 32), new THREE.MeshStandardMaterial({color:0xfff7cc, emissive:0xfff2a8, emissiveIntensity:0.6}));
+const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 32), new THREE.MeshStandardMaterial({color:0xfff7cc, emissive:0xfff2a8, emissiveIntensity:0}));
 lamp.position.set(0, 0.28, 0.25); body.add(lamp);
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.7, 16, 1, true), new THREE.MeshBasicMaterial({color:0xfff7cc, transparent:true, opacity:0}));
+beam.position.set(0, 0.65, 0.25); body.add(beam);
 const arm = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.3, 0.35), metal); arm.position.set(0, 1.35, -0.75); body.add(arm);
 const armTop = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 1.1), metal); armTop.position.set(0, 2.45, -0.3); body.add(armTop);
 const stage = new THREE.Group(); body.add(stage);
-const plate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 1.1), dark); stage.add(plate);
-const slide = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.3), new THREE.MeshStandardMaterial({color:0xbae6fd, transparent:true, opacity:0.7}));
-slide.position.y = 0.05; stage.add(slide);
-const drop = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 8, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshStandardMaterial({color:0xfde68a, transparent:true, opacity:0.8}));
+stage.add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.08, 1.1), dark));
+const slide = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.02, 0.3), glassMat(0xbae6fd, 0.7)); slide.position.y = 0.05; stage.add(slide);
+const drop = new THREE.Mesh(new THREE.SphereGeometry(0.06, 16, 8, 0, Math.PI*2, 0, Math.PI/2), glassMat(0xfde68a, 0.85));
 drop.position.y = 0.06; drop.visible = false; stage.add(drop);
 stage.position.set(0, 1.0, 0.25);
 const turret = new THREE.Group(); turret.position.set(0, 2.15, 0.25); body.add(turret);
-const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.15, 32), metal); turret.add(nose);
+turret.add(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.15, 32), metal));
 const OBJ = [4, 10, 40, 100], COL = [0xef4444, 0xfacc15, 0x3b82f6, 0xf8fafc];
-OBJ.forEach((o, i) => {
-  const len = 0.25 + i * 0.07;
+OBJ.forEach((o, k) => {
+  const len = 0.25 + k * 0.07, a = k * Math.PI / 2;
   const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, len, 20), metal);
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.03, 20), mat(COL[i], 0.2, 0.4));
-  const a = i * Math.PI / 2;
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.03, 20), mat(COL[k], 0.2, 0.4));
   lens.position.set(Math.sin(a) * 0.22, -len/2 - 0.05, Math.cos(a) * 0.22); ring.position.set(lens.position.x, -0.12, lens.position.z);
   turret.add(lens, ring);
 });
-const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.9, 24), metal);
-tube.position.set(0, 2.75, -0.05); tube.rotation.x = -0.5; body.add(tube);
-const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.25, 24), dark);
-eye.position.set(0, 3.2, -0.3); eye.rotation.x = -0.5; body.add(eye);
+const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.9, 24), metal); tube.position.set(0, 2.75, -0.05); tube.rotation.x = -0.5; body.add(tube);
+const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.25, 24), dark); eye.position.set(0, 3.2, -0.3); eye.rotation.x = -0.5; body.add(eye);
 const knobC = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 24), dark); knobC.rotation.z = Math.PI/2; knobC.position.set(0.25, 1.0, -0.75); body.add(knobC);
 const knobF = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 24), mat(0x64748b)); knobF.rotation.z = Math.PI/2; knobF.position.set(0.34, 1.0, -0.75); body.add(knobF);
 
-let objective = 4, turretTarget = 0;
+let objective = 40, turretTarget = -2 * Math.PI / 2, inFocus = false, blur = 12;
+const S = id => $(id);
 const btns = [...document.querySelectorAll('[data-o]')];
-btns.forEach(b => b.onclick = () => { objective = +b.dataset.o; turretTarget = -OBJ.indexOf(objective) * Math.PI/2; update(); });
-['oil','light','coarse','fine'].forEach(id => document.getElementById(id).oninput = update);
-const view = document.getElementById('view').getContext('2d');
-const cells = Array.from({length: 40}, (_, i) => [Math.random()*170, Math.random()*170]);
+btns.forEach(b => b.onclick = () => {
+  const o = +b.dataset.o, before = objective; objective = o; turretTarget = -OBJ.indexOf(o) * Math.PI/2; Sound.click(); setTimeout(Sound.click, 120);
+  update();
+  if (o === 100 && !S('oil').checked) Tutor.wrong('100x needs immersion oil. Without oil the image stays blurry. Tick "Immersion oil" first.');
+  else if (Tutor.step < 2 && o > 4) Tutor.warn('Always start with the lowest power, 4x. It is the easiest to focus.');
+  else if (o > before && Tutor.step >= 2 && !inFocusAt(before)) Tutor.warn('Focus at the lower power first, then switch up.');
+  else Tutor.check();
+});
+const focusOf = () => +S('coarse').value + +S('fine').value * 0.5;
+const targetOf = o => 55 + {4: 0, 10: 1, 40: 2, 100: 3}[o];
+const inFocusAt = o => Math.abs(focusOf() - targetOf(o)) < (o >= 40 ? 1.2 : 2.5);
+S('coarse').addEventListener('change', () => {
+  if (objective >= 40) Tutor.wrong('Never use the COARSE knob at 40x or 100x. The lens can crash into the slide. Use the FINE knob.');
+  else Tutor.check();
+});
+S('coarse').addEventListener('input', () => { update(); Sound.click(); });
+S('fine').addEventListener('input', () => { update(); Sound.click(); });
+S('fine').addEventListener('change', () => Tutor.check());
+S('light').addEventListener('input', update);
+S('light').addEventListener('change', () => Tutor.check());
+S('oil').addEventListener('change', () => {
+  update(); Sound.pop();
+  if (S('oil').checked && objective < 40) Tutor.tip('Oil is only needed for the 100x lens. It is fine to add it now, before turning to 100x.');
+  else Tutor.check();
+});
 function update() {
   btns.forEach(b => b.classList.toggle('on', +b.dataset.o === objective));
-  const oil = document.getElementById('oil').checked, light = +document.getElementById('light').value;
-  const coarse = +document.getElementById('coarse').value, fine = +document.getElementById('fine').value;
+  const oil = S('oil').checked, light = +S('light').value;
   drop.visible = oil;
-  stage.position.y = 0.7 + coarse / 100 * 0.9 + fine * 0.004;
-  knobC.rotation.x = coarse / 10; knobF.rotation.x = fine / 3;
-  lamp.material.emissiveIntensity = light / 60;
-  const target = {4: 50, 10: 55, 40: 60, 100: 62}[objective];
-  let blur = Math.min(Math.abs(coarse + fine * 0.5 - target) / 4, 12);
+  stage.position.y = 0.7 + +S('coarse').value / 100 * 0.9 + +S('fine').value * 0.004;
+  knobC.rotation.x = +S('coarse').value / 10; knobF.rotation.x = +S('fine').value / 3;
+  lamp.material.emissiveIntensity = light / 50; beam.material.opacity = light / 400;
+  blur = Math.min(Math.abs(focusOf() - targetOf(objective)) * (objective >= 40 ? 2.2 : 1.1), 12);
   if (objective === 100 && !oil) blur = Math.max(blur, 6);
-  const zoom = {4: 0.5, 10: 0.9, 40: 1.6, 100: 2.6}[objective];
-  view.filter = `blur(${blur.toFixed(1)}px) brightness(${(0.3 + light/100*0.9).toFixed(2)})`;
-  view.fillStyle = '#fff'; view.fillRect(0, 0, 170, 170);
-  cells.forEach(([x, y]) => { view.fillStyle = '#e11d48'; view.globalAlpha = 0.75; view.beginPath(); view.arc(85 + (x-85)*zoom/1.2, 85 + (y-85)*zoom/1.2, 7*zoom, 0, 6.28); view.fill();
-                              view.fillStyle = '#fecdd3'; view.beginPath(); view.arc(85 + (x-85)*zoom/1.2, 85 + (y-85)*zoom/1.2, 2.8*zoom, 0, 6.28); view.fill(); });
-  view.globalAlpha = 1;
-  if (objective === 100 && !oil) msg('⚠️ At 100x add immersion oil first.');
-  else if (blur < 1.2) msg(`✅ In focus at ${objective * 10}x total magnification.`);
-  else msg(`Total magnification ${objective * 10}x. Not in focus yet: ${objective >= 40 ? 'use the FINE knob only' : 'use coarse, then fine'}.`);
+  inFocus = blur < 2.7 && light > 10;
+  msg(light < 10 ? 'It is dark. Switch on the light.' : `Total magnification: <b>${objective * 10}x</b> (eyepiece 10x × objective ${objective}x). ${inFocus ? '✅ Sharp!' : 'Not sharp yet.'}`);
 }
+const view = S('view').getContext('2d');
+const cells = Array.from({length: 40}, () => [Math.random() * 150, Math.random() * 150, Math.random() * 6.28]);
+function drawView(t) {
+  const light = +S('light').value, zoom = {4: 0.45, 10: 0.85, 40: 1.5, 100: 2.4}[objective];
+  view.filter = `blur(${blur.toFixed(1)}px) brightness(${(0.05 + light / 100 * 1.1).toFixed(2)})`;
+  view.fillStyle = '#fff'; view.fillRect(0, 0, 150, 150);
+  cells.forEach(([x, y, ph]) => {
+    const cx = 75 + (x - 75 + Math.sin(t / 900 + ph) * 3) * zoom / 1.2, cy = 75 + (y - 75 + Math.cos(t / 1100 + ph) * 3) * zoom / 1.2;
+    view.fillStyle = '#e11d48'; view.globalAlpha = 0.75; view.beginPath(); view.arc(cx, cy, 6 * zoom, 0, 6.28); view.fill();
+    view.fillStyle = '#fecdd3'; view.beginPath(); view.arc(cx, cy, 2.4 * zoom, 0, 6.28); view.fill();
+  });
+  view.globalAlpha = 1;
+}
+Tutor.set([
+  {text: 'Switch on the light: move the Light slider above 30.', hint: 'The Light slider is in the left panel.', ok: () => +S('light').value > 30},
+  {text: 'Start with the lowest power: click 4x.', hint: 'The 4x lens has the red ring.', ok: () => objective === 4},
+  {text: 'Focus with the COARSE knob until the cells look sharp.', hint: 'Watch the round eyepiece view while you move Coarse focus. Sharp is around the middle.', ok: () => objective === 4 && inFocus},
+  {text: 'Click 10x, then sharpen with the FINE knob.', hint: 'Microscopes are parfocal: after switching, only a small fine adjustment is needed.', ok: () => objective === 10 && inFocus},
+  {text: 'Click 40x and sharpen with the FINE knob only.', hint: 'Move Fine focus a little to the right.', ok: () => objective === 40 && inFocus},
+  {text: 'Tick Immersion oil, click 100x, and fine-focus.', hint: 'Oil bends light less than air, so 100x needs it.', ok: () => objective === 100 && S('oil').checked && inFocus},
+], 'Welcome! Let us learn to use a compound microscope.');
 update();
-renderer.setAnimationLoop(() => {
+renderer.setAnimationLoop(t => {
   turret.rotation.y += (turretTarget - turret.rotation.y) * 0.12;
-  controls.update(); renderer.render(scene, camera);
+  drawView(t); controls.update(); renderer.render(scene, camera);
 });
 </script>
 """
 
 # ---------------------------------------------------------------------------
-CENTRIFUGE = """
+CENTRIFUGE = r"""
 <div id="wrap"><div id="ui"><h4>🌀 3D Centrifuge</h4>
- Click the holes in the rotor to load or remove tubes.
- <label>Speed: <b id="rpmv">3000</b> RPM <input type="range" id="rpm" min="500" max="15000" step="100" value="3000"></label>
- <button id="lid">Close lid</button><button id="start">▶ Start</button><button id="stop">■ Stop</button>
- <div id="msg">Open lid. Load tubes in opposite pairs.</div></div>
+ Click the holes in the rotor to load or remove blood tubes.
+ <label>Speed: <b id="rpmv">1000</b> RPM <input type="range" id="rpm" min="500" max="6000" step="100" value="1000"></label>
+ <div class="row"><button id="lid">Close lid</button><button id="start">▶ Start</button><button id="stop">■ Stop</button></div>
+ <div id="msg"></div></div>
  <div id="hint">Drag to rotate · Scroll to zoom · Click holes to load tubes</div><div id="err"></div></div>
 <script type="module">
 __COMMON__
-camera.position.set(0, 4.2, 4.0); controls.target.set(0, 0.8, 0);
+camera.position.set(0, 4.4, 4.4); controls.target.set(0, 0.7, 0);
 const shell = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.7, 1.1, 48, 1, true), mat(0xe2e8f0, 0.2, 0.4));
 shell.material.side = THREE.DoubleSide; shell.position.y = 0.55; scene.add(shell);
-const bottom = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.08, 48), mat(0x94a3b8)); bottom.position.y = 0.04; scene.add(bottom);
-const panel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 0.3), mat(0x1e293b)); panel.position.set(0, 0.45, 1.75); scene.add(panel);
-const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), new THREE.MeshStandardMaterial({color:0x064e3b, emissive:0x10b981, emissiveIntensity:0.3}));
-screen.position.set(0, 0.5, 1.91); scene.add(screen);
+scene.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.08, 48), mat(0x94a3b8)), 0, 0.04, 0));
+const panel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 0.3), mat(0x1e293b)); panel.position.set(0, 0.45, 1.78); scene.add(panel);
+const screen = makeScreen(1.1, 0.42); screen.position.set(0, 0.48, 1.94); scene.add(screen);
+const ledG = new THREE.MeshBasicMaterial({color:0x334155});
+const led = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), ledG); led.position.set(0.6, 0.65, 1.94); scene.add(led);
 const rotor = new THREE.Group(); rotor.position.y = 0.95; scene.add(rotor);
 rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.8, 0.35, 40), mat(0x9ca3af, 0.8, 0.25)));
+const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.36, 0.08), mat(0xf59e0b)); stripe.position.x = 0.45; rotor.add(stripe);
 const holes = [], tubes = [];
-for (let i = 0; i < 8; i++) {
-  const a = i / 8 * Math.PI * 2;
-  const h = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.36, 20), mat(0x111827, 0.2, 0.8));
-  h.position.set(Math.cos(a) * 0.8, 0.01, Math.sin(a) * 0.8); h.userData.i = i; rotor.add(h); holes.push(h);
+for (let k = 0; k < 8; k++) {
+  const a = k / 8 * Math.PI * 2;
+  const h = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.37, 20), mat(0x111827, 0.2, 0.8));
+  h.position.set(Math.cos(a) * 0.8, 0.01, Math.sin(a) * 0.8); h.userData.i = k; rotor.add(h); holes.push(h);
   const t = new THREE.Group();
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 16), new THREE.MeshStandardMaterial({color:0xe0f2fe, transparent:true, opacity:0.55}));
-  const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.4, 16), mat(0xb91c1c, 0, 0.3)); liquid.position.y = -0.12;
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16), mat(0x2563eb)); cap.position.y = 0.38;
-  t.add(glass, liquid, cap); t.position.set(h.position.x, 0.25, h.position.z); t.visible = false; t.userData.i = i;
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 16), glassMat(0xe0f2fe, 0.5));
+  const blood = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.42, 16), mat(0x991b1b, 0, 0.3)); blood.position.y = -0.1;
+  const plasma = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 16), mat(0xfacc15, 0, 0.3)); plasma.position.y = 0.0; plasma.visible = false;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16), mat(0x7c3aed)); cap.position.y = 0.38;
+  t.add(glass, blood, plasma, cap); t.position.set(h.position.x, 0.25, h.position.z); t.visible = false; t.userData = {i: k, blood, plasma};
   rotor.add(t); tubes.push(t);
 }
 const lid = new THREE.Group(); lid.position.set(0, 1.12, -1.6); scene.add(lid);
-const lidMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.65, 0.1, 48), new THREE.MeshStandardMaterial({color:0x60a5fa, transparent:true, opacity:0.45}));
-lidMesh.position.z = 1.6; lid.add(lidMesh);
+const lidMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.65, 0.1, 48), glassMat(0x60a5fa, 0.4)); lidMesh.position.z = 1.6; lid.add(lidMesh);
 window.__lab3d = {camera, holes};
-let lidClosed = false, lidAngle = -1.9, speed = 0, target = 0, unbalancedRun = false;
-lid.rotation.x = lidAngle;
+let lidClosed = false, speed = 0, target = 0, unbalancedRun = false, rpmTouched = false, running = false, runT = 0, runDone = false, separated = false;
+const RUN_SECONDS = 12;   // a 5-minute spin shown in 12 seconds
+lid.rotation.x = -1.9;
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 renderer.domElement.addEventListener('click', e => {
-  if (lidClosed || speed > 0.01) return;
   const r = renderer.domElement.getBoundingClientRect();
   mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(mouse, camera);
   const hit = ray.intersectObjects([...holes, ...tubes.flatMap(t => t.children)])[0];
   if (!hit) return;
-  const i = hit.object.userData.i ?? hit.object.parent.userData.i;
-  tubes[i].visible = !tubes[i].visible; check();
+  if (speed > 0.01) return Tutor.wrong('Never touch the rotor while it is moving!');
+  if (lidClosed) return Tutor.tip('Open the lid first to load or remove tubes.');
+  const k = hit.object.userData.i ?? hit.object.parent.userData.i;
+  tubes[k].visible = !tubes[k].visible; Sound.click();
+  if (!tubes[k].visible && separated) { tubes[k].userData.plasma.visible = false; tubes[k].userData.blood.scale.y = 1; }
+  status();
+  if (loaded().length && !balanced()) Tutor.tip(`${loaded().length} tube(s) loaded but NOT balanced yet. Each tube needs a partner exactly opposite.`, loaded().length > 1);
+  else Tutor.check(loaded().length ? 'Balanced! Opposite tubes cancel each other out.' : undefined);
 });
-function loaded() { return tubes.filter(t => t.visible).map(t => t.userData.i); }
+const loaded = () => tubes.filter(t => t.visible).map(t => t.userData.i);
 function balanced() {
   const s = loaded(); if (!s.length) return false;
-  let x = 0, z = 0; s.forEach(i => { x += Math.cos(i/8*Math.PI*2); z += Math.sin(i/8*Math.PI*2); });
+  let x = 0, z = 0; s.forEach(k => { x += Math.cos(k / 8 * Math.PI * 2); z += Math.sin(k / 8 * Math.PI * 2); });
   return Math.abs(x) < 1e-6 && Math.abs(z) < 1e-6;
 }
-function check() {
+function status() {
   const s = loaded();
-  if (!s.length) msg('Rotor empty. Click holes to load tubes.');
-  else msg(balanced() ? `✅ ${s.length} tubes, balanced.` : `⚠️ ${s.length} tubes, NOT balanced. Put tubes opposite each other.`);
+  msg(!s.length ? 'Rotor empty.' : balanced() ? `✅ ${s.length} tubes, balanced.` : `⚠️ ${s.length} tubes, NOT balanced.`);
 }
-const rpm = document.getElementById('rpm');
-rpm.oninput = () => { document.getElementById('rpmv').textContent = rpm.value; if (target) target = +rpm.value; };
-document.getElementById('lid').onclick = () => {
-  if (speed > 0.01) return msg('🛑 Never open the lid while the rotor is spinning!');
-  lidClosed = !lidClosed; document.getElementById('lid').textContent = lidClosed ? 'Open lid' : 'Close lid';
+const rpm = $('rpm');
+rpm.oninput = () => { $('rpmv').textContent = rpm.value; if (running) target = +rpm.value; Sound.click(); };
+rpm.onchange = () => { rpmTouched = true; if (+rpm.value > 4000) Tutor.tip('For separating plasma from blood, about 3000 RPM for 5 minutes is typical.'); else Tutor.check(); };
+$('lid').onclick = () => {
+  if (speed > 0.01) return Tutor.wrong('The lid stays locked while the rotor spins. Never open a running centrifuge!');
+  lidClosed = !lidClosed; $('lid').textContent = lidClosed ? 'Open lid' : 'Close lid'; Sound.pop();
+  if (lidClosed && !balanced()) Tutor.warn('You closed the lid, but the tubes are not balanced yet. Open it and balance them first.');
+  else Tutor.check();
 };
-document.getElementById('start').onclick = () => {
-  if (!lidClosed) return msg('Close the lid first.');
-  if (!loaded().length) return msg('Load tubes first.');
-  unbalancedRun = !balanced(); target = +rpm.value;
-  const rcf = Math.round(1.118e-5 * 10 * target * target);
-  msg(unbalancedRun ? '❌ UNBALANCED! The machine is shaking. Stop it now and rebalance.' : `▶ Spinning at ${target} RPM ≈ ${rcf.toLocaleString()} × g (radius 10 cm).`);
-  screen.material.emissiveIntensity = 1.2;
+$('start').onclick = () => {
+  if (!lidClosed) return Tutor.wrong('Close the lid before starting. An open centrifuge is dangerous.');
+  if (!loaded().length) return Tutor.wrong('The rotor is empty. Load your tubes first.');
+  if (running) return;
+  unbalancedRun = !balanced(); target = +rpm.value; running = true; runT = 0; runDone = false; ledG.color.set(0x22c55e);
+  if (unbalancedRun) { Tutor.wrong('UNBALANCED! Hear that noise? The machine is shaking. It will stop itself. Rebalance the tubes.'); Sound.alarm(); }
+  else Tutor.check('The motor is speeding up.');
 };
-document.getElementById('stop').onclick = () => { target = 0; msg('Slowing down… wait until the rotor stops before opening.'); };
-renderer.setAnimationLoop(() => {
-  lid.rotation.x += ((lidClosed ? 0 : lidAngle) - lid.rotation.x) * 0.1;
-  speed += ((target / 15000) - speed) * 0.02;
-  if (speed < 0.002 && target === 0) { speed = 0; screen.material.emissiveIntensity = 0.3; }
+$('stop').onclick = () => {
+  if (!running) return;
+  stopRun(); if (!runDone) Tutor.warn('You stopped early, so the blood may not be fully separated.');
+};
+function stopRun() { target = 0; running = false; ledG.color.set(0xf59e0b); }
+Tutor.set([
+  {text: 'Load two blood tubes in OPPOSITE holes (click the holes).', hint: 'Count 4 holes around from your first tube, so the second sits directly across.', ok: () => loaded().length >= 2 && balanced()},
+  {text: 'Close the lid.', ok: () => lidClosed},
+  {text: 'Set the speed to about 3000 RPM with the slider.', hint: 'Drag the Speed slider in the left panel.', ok: () => rpmTouched && Math.abs(+rpm.value - 3000) <= 500},
+  {text: 'Press Start.', ok: () => running && !unbalancedRun},
+  {text: 'Wait while it spins. Watch the timer on the screen.', ok: () => runDone},
+  {text: 'Wait for the rotor to stop completely, then open the lid.', hint: 'The green light turns off when the rotor has stopped.', ok: () => runDone && !lidClosed},
+], 'Welcome! Let us separate plasma from blood with a centrifuge.');
+status(); screen.userData.draw('0 RPM', 'READY');
+let lastDraw = 0;
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  lid.rotation.x += ((lidClosed ? 0 : -1.9) - lid.rotation.x) * 0.1;
+  speed += ((target / 6000) - speed) * 0.012;
+  if (speed < 0.002 && target === 0) { if (speed > 0) { speed = 0; ledG.color.set(0x334155); Sound.beep(); if (runDone) Tutor.tip('Rotor stopped. Now you can open the lid.', true); } }
   rotor.rotation.y += speed * 0.9;
-  const shake = unbalancedRun && speed > 0.02 ? speed * 0.06 : 0;
-  rotor.position.x = (Math.random() - 0.5) * shake; shell.position.x = rotor.position.x * 0.6;
+  Sound.motor(speed);
+  const shake = unbalancedRun && speed > 0.02 ? speed * 0.12 : 0;
+  rotor.position.x = (Math.random() - 0.5) * shake; shell.position.x = rotor.position.x * 0.6; panel.position.z = 1.78 + (Math.random() - 0.5) * shake;
+  if (running) {
+    if (unbalancedRun && speed > 0.15) { stopRun(); Sound.alarm(); screen.userData.draw('ERROR', 'IMBALANCE'); Tutor.wrong('The machine stopped itself: imbalance detected. Open the lid when it stops, and place tubes opposite each other.'); }
+    else if (!unbalancedRun) {
+      runT += dt;
+      const left = Math.max(0, RUN_SECONDS - runT), mm = Math.floor(left / RUN_SECONDS * 5), ss = Math.floor((left / RUN_SECONDS * 300) % 60);
+      Tutor.run(runT / RUN_SECONDS, `Spinning… ${Math.round(speed * 6000)} RPM, ${mm}:${String(ss).padStart(2, '0')} left`);
+      const sep = clamp(runT / RUN_SECONDS, 0, 1);
+      tubes.forEach(tb => { if (tb.visible) { tb.userData.plasma.visible = sep > 0.05; tb.userData.plasma.scale.y = sep; tb.userData.plasma.position.y = 0.11 - 0.11 * (1 - sep) + 0.0;
+        tb.userData.blood.scale.y = 1 - 0.5 * sep; tb.userData.blood.position.y = -0.31 + 0.21 * (1 - 0.5 * sep); } });
+      if (runT >= RUN_SECONDS) { runDone = true; separated = true; stopRun(); Sound.done(); Tutor.run(1, 'Run complete'); Tutor.check('Run complete! The red cells went to the bottom and the yellow plasma is on top.'); }
+    }
+  } else if (speed === 0) Tutor.run(null);
+  if (t - lastDraw > 150) { lastDraw = t;
+    if (!(running === false && unbalancedRun && speed > 0)) screen.userData.draw(`${Math.round(speed * 6000)} RPM`, running ? 'RUNNING' : speed > 0 ? 'SLOWING' : runDone ? 'DONE' : 'READY',
+      'RCF ' + Math.round(1.118e-5 * 10 * (speed * 6000) ** 2) + ' x g'); }
   controls.update(); renderer.render(scene, camera);
 });
-check();
 </script>
 """
 
 # ---------------------------------------------------------------------------
-SPECTRO = """
+SPECTRO = r"""
 <div id="wrap"><div id="ui"><h4>🌈 3D Spectrophotometer</h4>
- <label>Wavelength: <b id="wlv">540</b> nm <input type="range" id="wl" min="340" max="700" value="540"></label>
- <button id="blank">Insert BLANK</button><button id="sample">Insert SAMPLE</button>
+ <div class="row"><button id="power">⏻ Power</button></div>
+ <label>Wavelength: <b id="wlv">400</b> nm <input type="range" id="wl" min="340" max="700" value="400"></label>
+ <div class="row"><button id="blank">Insert BLANK</button><button id="sample">Insert SAMPLE</button></div>
  <label>Sample concentration: <b id="cv">40</b> µmol/L <input type="range" id="c" min="0" max="200" value="40"></label>
- <button id="zero">Set zero (blank)</button><button id="read">Read</button>
- <div id="msg">1. Insert the blank. 2. Set zero. 3. Insert the sample. 4. Read.</div></div>
+ <div class="row"><button id="zero">Set zero</button><button id="read">Read</button></div>
+ <div id="msg"></div></div>
  <div id="hint">Drag to rotate · Scroll to zoom</div><div id="err"></div></div>
 <script type="module">
 __COMMON__
-camera.position.set(3.4, 3.0, 4.0); controls.target.set(0, 0.7, 0);
-const box = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.1, 1.8), mat(0xf1f5f9, 0.1, 0.5)); box.position.y = 0.55; scene.add(box);
+camera.position.set(3.4, 3.0, 4.2); controls.target.set(0, 0.7, 0);
+scene.add(at(new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.1, 1.8), mat(0xf1f5f9, 0.1, 0.5)), 0, 0.55, 0));
 const lidm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.7), mat(0x334155)); lidm.position.set(0.6, 1.15, 0); scene.add(lidm);
-const slot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.3), mat(0x0f172a)); slot.position.set(0.6, 1.11, 0); scene.add(slot);
-const disp = document.createElement('canvas'); disp.width = 256; disp.height = 96;
-const dctx = disp.getContext('2d'); const tex = new THREE.CanvasTexture(disp);
-const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.4), new THREE.MeshBasicMaterial({map: tex}));
-screen.position.set(-0.6, 0.75, 0.905); scene.add(screen);
-const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8), new THREE.MeshBasicMaterial({color:0x22c55e, transparent:true, opacity:0.0}));
-beam.rotation.z = Math.PI/2; beam.position.set(0, 1.25, 0); scene.add(beam);
+const screen = makeScreen(1.1, 0.5); screen.position.set(-0.6, 0.72, 0.905); scene.add(screen);
+const pled = new THREE.MeshBasicMaterial({color:0x334155});
+scene.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), pled), 0.9, 0.4, 0.91));
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8), new THREE.MeshBasicMaterial({color:0x22c55e, transparent:true, opacity:0}));
+beam.rotation.z = Math.PI / 2; beam.position.set(0, 1.25, 0); scene.add(beam);
 const cuv = new THREE.Group(); scene.add(cuv);
-const glass = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), new THREE.MeshStandardMaterial({color:0xe0f2fe, transparent:true, opacity:0.45}));
-const liq = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, 0.18), new THREE.MeshStandardMaterial({color:0xffffff, transparent:true, opacity:0.8}));
-liq.position.y = -0.08; cuv.add(glass, liq); cuv.position.set(0.6, 2.4, 0); cuv.visible = false;
-let inserted = null, zeroed = false, cuvTarget = 2.4;
-function wlColor(w) { const c = new THREE.Color(); c.setHSL(Math.max(0, Math.min(0.8, (700 - w) / 360 * 0.8)), 1, 0.5); return c; }
-function show(line1, line2) {
-  dctx.fillStyle = '#052e16'; dctx.fillRect(0, 0, 256, 96); dctx.fillStyle = '#4ade80';
-  dctx.font = 'bold 34px monospace'; dctx.fillText(line1, 12, 44); dctx.font = '18px monospace'; dctx.fillText(line2, 12, 80); tex.needsUpdate = true;
+const liq = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, 0.18), new THREE.MeshStandardMaterial({color:0xffffff, transparent:true, opacity:0.85}));
+liq.position.y = -0.08; cuv.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), glassMat()), liq); cuv.position.set(0.6, 2.4, 0); cuv.visible = false;
+let power = false, warm = 0, inserted = null, zeroed = false, reads = 0, cuvTarget = 2.4, beamT = 0;
+const WARM_SECONDS = 5;
+const wl = $('wl'), c = $('c');
+function wlColor(w) { const col = new THREE.Color(); col.setHSL(clamp((700 - w) / 360 * 0.8, 0, 0.8), 1, 0.5); return col; }
+const ready = () => power && warm >= WARM_SECONDS;
+function needReady() {
+  if (!power) { Tutor.wrong('Switch on the Power first.'); return false; }
+  if (warm < WARM_SECONDS) { Tutor.warn('Wait. The lamp is still warming up. Readings now would drift.'); return false; }
+  return true;
 }
-const wl = document.getElementById('wl'), c = document.getElementById('c');
-wl.oninput = () => { document.getElementById('wlv').textContent = wl.value; beam.material.color = wlColor(+wl.value); zeroed = false; show('A ---', wl.value + ' nm  re-zero!'); };
-c.oninput = () => { document.getElementById('cv').textContent = c.value; if (inserted === 'sample') tint(); };
-function tint() { const k = +c.value / 200; liq.material.color.setRGB(1, 1 - 0.75 * k, 1 - 0.35 * k); }
-function insert(kind) { inserted = kind; cuv.visible = true; cuv.position.y = 2.4; cuvTarget = 1.25;
-  if (kind === 'blank') liq.material.color.set(0xffffff); else tint(); msg(kind === 'blank' ? 'Blank inserted. Now press "Set zero".' : 'Sample inserted. Press "Read".'); }
-document.getElementById('blank').onclick = () => insert('blank');
-document.getElementById('sample').onclick = () => insert('sample');
-document.getElementById('zero').onclick = () => {
-  if (inserted !== 'blank') return msg('Insert the BLANK before setting zero.');
-  zeroed = true; show('A 0.000', wl.value + ' nm  T 100%'); msg('✅ Zero set. Now insert the sample.'); };
-document.getElementById('read').onclick = () => {
-  if (!inserted) return msg('Insert a cuvette first.');
-  beam.material.opacity = 0.8; setTimeout(() => beam.material.opacity = 0, 900);
-  if (inserted === 'blank') return show(zeroed ? 'A 0.000' : 'A 0.120', wl.value + ' nm');
-  const peak = Math.exp(-((((+wl.value) - 540) / 60) ** 2));
-  const A = 15000 * 1 * (+c.value) / 1e6 * peak + (zeroed ? 0 : 0.12);
-  show('A ' + A.toFixed(3), wl.value + ' nm  T ' + (Math.pow(10, -A) * 100).toFixed(1) + '%');
-  msg(zeroed ? (A > 2 ? '⚠️ Too high (A > 2). Dilute the sample.' : `✅ Absorbance ${A.toFixed(3)}. A = ε·l·c`) : '⚠️ You did not zero with a blank. Reading includes +0.120 error.');
+$('power').onclick = () => {
+  power = !power; $('power').classList.toggle('on', power); pled.color.set(power ? 0x22c55e : 0x334155); Sound.beep(power ? 900 : 400);
+  if (power) { warm = 0; screen.userData.draw('WARM UP', 'lamp heating'); Tutor.tip('Lamp warming up. A stable lamp gives stable readings.'); }
+  else { screen.userData.draw('', ''); Sound.hiss(0); Tutor.run(null); }
 };
-show('READY', 'insert blank'); beam.material.color = wlColor(540);
-renderer.setAnimationLoop(() => {
+wl.oninput = () => { $('wlv').textContent = wl.value; beam.material.color = wlColor(+wl.value); Sound.click(); };
+wl.onchange = () => {
+  if (zeroed) { zeroed = false; Tutor.warn('You changed the wavelength, so the zero is lost. Insert the blank and Set zero again.'); }
+  else if (Math.abs(+wl.value - 540) > 10 && Tutor.step === 1) Tutor.tip('Close, but this pink sample absorbs most near 540 nm (green light). Try 530 to 550.');
+  else Tutor.check('Good choice. 540 nm is where this sample absorbs most, called lambda max.');
+  if (ready()) screen.userData.draw('A ---', wl.value + ' nm');
+};
+c.oninput = () => { $('cv').textContent = c.value; if (inserted === 'sample') tint(); };
+function tint() { const k = +c.value / 200; liq.material.color.setRGB(1, 1 - 0.75 * k, 1 - 0.35 * k); }
+function insert(kind) {
+  if (!needReady()) return;
+  inserted = kind; cuv.visible = true; cuv.position.y = 2.4; cuvTarget = 1.25; Sound.down();
+  if (kind === 'blank') liq.material.color.set(0xffffff); else tint();
+  if (kind === 'sample' && !zeroed) Tutor.warn('Wait! You have not set zero with the blank yet. Insert the BLANK first.');
+  else Tutor.check(kind === 'blank' ? 'Blank inserted. It has everything except the coloured substance.' : 'Sample inserted.');
+}
+$('blank').onclick = () => insert('blank');
+$('sample').onclick = () => insert('sample');
+$('zero').onclick = () => {
+  if (!needReady()) return;
+  if (inserted !== 'blank') return Tutor.wrong('Set zero only with the BLANK inside. Zeroing on the sample would make its absorbance zero.');
+  zeroed = true; Sound.beep(); screen.userData.draw('A 0.000', wl.value + ' nm', 'T 100.0%'); Tutor.check('Zero set. Now the machine ignores the cuvette and solvent.');
+};
+$('read').onclick = () => {
+  if (!needReady()) return;
+  if (!inserted) return Tutor.wrong('Insert a cuvette first.');
+  beamT = 1; Sound.up();
+  if (inserted === 'blank') { screen.userData.draw(zeroed ? 'A 0.000' : 'A 0.120', wl.value + ' nm'); return Tutor.tip('That is the blank. Insert the sample to measure it.'); }
+  const peak = Math.exp(-((((+wl.value) - 540) / 60) ** 2));
+  const A = 15000 * (+c.value) / 1e6 * peak + (zeroed ? 0 : 0.12);
+  screen.userData.draw('A ' + A.toFixed(3), wl.value + ' nm', 'T ' + (Math.pow(10, -A) * 100).toFixed(1) + '%');
+  msg(`Beer-Lambert law: A = ε × l × c. Absorbance <b>${A.toFixed(3)}</b>.`);
+  if (!zeroed) return Tutor.wrong('Your reading includes a +0.120 error because you did not zero with a blank.');
+  reads++;
+  if (A > 2) Tutor.warn('Absorbance above 2 is not reliable. Dilute the sample and read again.');
+  else if (!Tutor.check(`Reading done: absorbance ${A.toFixed(2)}. Try a higher concentration and read again; absorbance rises in proportion.`))
+    Tutor.tip(`Absorbance ${A.toFixed(2)}. Double the concentration and the absorbance doubles.`, true);
+};
+Tutor.set([
+  {text: 'Press Power and wait for the lamp to warm up.', hint: 'The Power button is at the top of the left panel.', ok: ready},
+  {text: 'Set the wavelength to about 540 nm.', hint: 'A pink sample absorbs green light, around 540 nm.', ok: () => ready() && Math.abs(+wl.value - 540) <= 10},
+  {text: 'Insert the BLANK cuvette.', ok: () => inserted === 'blank'},
+  {text: 'Press Set zero.', ok: () => zeroed},
+  {text: 'Insert the SAMPLE cuvette.', ok: () => zeroed && inserted === 'sample'},
+  {text: 'Press Read.', ok: () => reads > 0},
+], 'Welcome! Let us measure how much light a sample absorbs.');
+screen.userData.draw('', ''); beam.material.color = wlColor(400);
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  if (power && warm < WARM_SECONDS) {
+    warm += dt; Sound.hiss(0.25, 1200); Tutor.run(warm / WARM_SECONDS, 'Lamp warming up…');
+    if (warm >= WARM_SECONDS) { Sound.hiss(0.08, 1200); Tutor.run(null); screen.userData.draw('READY', wl.value + ' nm'); Tutor.check('The lamp is stable now.'); }
+  }
+  if (beamT > 0) { beamT -= 1 / 50; beam.material.opacity = 0.8 * Math.max(beamT, 0); }
   cuv.position.y += (cuvTarget - cuv.position.y) * 0.08;
   controls.update(); renderer.render(scene, camera);
 });
 </script>
 """
 
-MACHINES = {"microscope": MICROSCOPE, "centrifuge": CENTRIFUGE, "spectrophotometer": SPECTRO}
+# ---------------------------------------------------------------------------
+PIPETTE = r"""
+<div id="wrap"><div id="ui"><h4>💧 3D Micropipette (20–200 µL)</h4>
+ <label>Volume: <b id="volv">20</b> µL <input type="range" id="vol" min="20" max="200" step="5" value="20"></label>
+ Move pipette to:<div class="row"><button data-p="tips">Tip box</button><button data-p="sample">Sample tube</button>
+ <button data-p="dest">Empty tube</button><button data-p="waste">Waste bin</button></div>
+ Plunger:<div class="row"><button id="s1">Press to 1st stop</button><button id="s2">Press to 2nd stop</button><button id="rel">Release slowly</button></div>
+ <div class="row"><button id="tipon">Attach tip</button><button id="eject">Eject tip</button></div>
+ <div id="msg"></div></div>
+ <div id="hint">Drag to rotate · Scroll to zoom</div><div id="err"></div></div>
+<script type="module">
+__COMMON__
+camera.position.set(0.5, 3.2, 5.2); controls.target.set(0, 0.9, 0);
+const POS = {home: [0, 2.6, 0], tips: [-1.8, 1.65, 0], sample: [-0.6, 1.35, 0], dest: [0.6, 1.35, 0], waste: [1.8, 1.55, 0]};
+const above = p => [p[0], p[1] + 0.7, p[2]];
+// bench items
+const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.7), mat(0x1d4ed8)); box.position.set(-1.8, 0.25, 0); scene.add(box);
+for (let x = 0; x < 4; x++) for (let z = 0; z < 3; z++) {
+  const tp = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 12), glassMat(0xfde047, 0.8)); tp.rotation.x = Math.PI; tp.position.set(-2.07 + x * 0.18, 0.62, -0.2 + z * 0.2); scene.add(tp);
+}
+function tubeAt(x, color, level) {
+  const g = new THREE.Group(); g.position.set(x, 0, 0); scene.add(g);
+  g.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.12, 1.0, 24, 1, true), glassMat(0xe0f2fe, 0.35)), 0, 0.5, 0));
+  const l = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.12, 1, 24), glassMat(color, 0.85)); l.userData.base = 0.02; g.add(l);
+  g.userData.set = v => { l.scale.y = Math.max(v, 0.001); l.position.y = 0.02 + v / 2; l.visible = v > 0.005; };
+  g.userData.set(level); return g;
+}
+const rack = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.12, 0.6), mat(0xe5e7eb)); rack.position.set(0, 0.06, 0); scene.add(rack);
+const src = tubeAt(-0.6, 0x2563eb, 0.6), dst = tubeAt(0.6, 0x2563eb, 0);
+const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.32, 0.8, 24, 1, true), mat(0xdc2626, 0.1, 0.6)); bin.material.side = THREE.DoubleSide; bin.position.set(1.8, 0.4, 0); scene.add(bin);
+// pipette
+const pip = new THREE.Group(); scene.add(pip);
+const bodyM = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 1.5, 24), mat(0xf8fafc, 0.2, 0.4)); bodyM.position.y = 1.1; pip.add(bodyM);
+const grip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, 0.18), mat(0x94a3b8)); grip.position.set(0, 1.55, -0.2); pip.add(grip);
+const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.03, 0.4, 16), mat(0xe2e8f0)); shaft.position.y = 0.2 + 0.0; pip.add(shaft); shaft.position.y = 0.17;
+const plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.25, 16), mat(0x2563eb)); pip.add(plunger);
+const disp = makeScreen(0.26, 0.13); disp.position.set(0, 1.3, 0.17); pip.add(disp);
+const tip = new THREE.Group(); tip.visible = false; pip.add(tip);
+tip.add(at(new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.5, 16, 1, true), glassMat(0xfde047, 0.55)), 0, -0.2, 0, Math.PI));
+const tipLiq = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.4, 16), glassMat(0x2563eb, 0.9)); tipLiq.rotation.x = Math.PI; tipLiq.position.y = -0.25; tip.add(tipLiq);
+const flyTip = tip.clone(); flyTip.visible = false; scene.add(flyTip);
+let pos = 'home', goal = above(POS.home), plungerState = 0, liquid = 0, vol = 20, volTouched = false, armed = false, dispensed = 0,
+    stage1 = false, blown = false, ejected = false, flyV = 0;
+pip.position.set(...goal);
+function setPlunger(s) { plungerState = s; }
+function refresh() {
+  disp.userData.draw(String(vol).padStart(3, '0'), 'µL');
+  tipLiq.visible = liquid > 0; tipLiq.scale.setScalar(clamp(0.35 + liquid / 200 * 0.65, 0.35, 1.1));
+  msg(`Pipette at: <b>${({home:'start',tips:'tip box',sample:'sample tube',dest:'empty tube',waste:'waste bin'})[pos]}</b> · Tip: ${tip.visible ? 'yes' : 'no'} · In tip: ${liquid.toFixed(0)} µL · Delivered: ${dispensed.toFixed(0)} µL`);
+}
+$('vol').oninput = () => { if (liquid > 0) { $('vol').value = vol; return Tutor.wrong('Never change the volume while there is liquid in the tip.'); } vol = +$('vol').value; $('volv').textContent = vol; Sound.click(); refresh(); };
+$('vol').onchange = () => { volTouched = true; if (vol !== 100 && Tutor.step === 0) Tutor.tip('For this exercise, set 100 µL.'); else Tutor.check('Volume set. Always set volume before taking liquid.'); };
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+  const p = b.dataset.p; pos = p; goal = [...POS[p]]; Sound.click();
+  if ((p === 'sample' || p === 'dest') && !tip.visible) { goal = above(POS[p]); pos = 'home'; return Tutor.wrong('Attach a clean tip first. The pipette itself must never touch liquid.'); }
+  if (p === 'sample' && tip.visible && plungerState === 0 && liquid === 0 && !armed) Tutor.warn('Careful: press the plunger to the 1st stop BEFORE dipping into the liquid. Move back out and press first.');
+  if (p === 'sample' && plungerState > 0) { /* entering with plunger pressed: correct technique */ }
+  refresh(); Tutor.check();
+});
+$('tipon').onclick = () => {
+  if (pos !== 'tips') return Tutor.wrong('Move the pipette to the Tip box first.');
+  if (tip.visible) return Tutor.tip('A tip is already attached.');
+  tip.visible = true; Sound.pop(); refresh(); Tutor.check('Tip attached firmly.');
+};
+$('s1').onclick = () => {
+  if (!tip.visible) return Tutor.wrong('Attach a tip first.');
+  Sound.click();
+  if (pos === 'sample' && plungerState === 0) { setPlunger(1); return Tutor.wrong('You pressed inside the liquid. That blows air bubbles into the sample! Press BEFORE dipping in.'); }
+  if (pos === 'dest' && liquid > 0) { setPlunger(1); dispensed += liquid * 0.95; liquid *= 0.05; stage1 = true; Sound.down(); refresh(); return Tutor.check('Most of the liquid went out. A small drop is still in the tip.'); }
+  setPlunger(1); if (pos !== 'sample' && liquid === 0) armed = true; refresh(); Tutor.check('Plunger at the 1st stop. This stop measures your set volume.');
+};
+$('s2').onclick = () => {
+  if (!tip.visible) return Tutor.wrong('Attach a tip first.');
+  Sound.click();
+  if (pos === 'dest' && (liquid > 0 || stage1)) {
+    if (!stage1) { dispensed += liquid; liquid = 0; setPlunger(2); refresh(); return Tutor.warn('Better: press to the 1st stop first to dispense, THEN the 2nd stop to blow out the last drop.'); }
+    dispensed += liquid; liquid = 0; blown = true; setPlunger(2); Sound.pop(); refresh(); return Tutor.check('Blow-out done. The last drop is delivered.');
+  }
+  if (pos !== 'sample' && liquid === 0) { setPlunger(2); armed = 'over'; refresh(); return Tutor.warn('The 2nd stop is only for blowing out. If you take liquid from here you will take too much. Release and press to the 1st stop.'); }
+  setPlunger(2); refresh();
+};
+$('rel').onclick = () => {
+  Sound.click();
+  if (pos === 'sample' && tip.visible && plungerState > 0 && liquid === 0) {
+    liquid = armed === 'over' ? vol * 1.12 : vol; setPlunger(0); Sound.up(); refresh();
+    if (armed === 'over') return Tutor.wrong(`You aspirated from the 2nd stop, so you took about ${liquid.toFixed(0)} µL instead of ${vol}. Empty it back and repeat from the 1st stop.`);
+    armed = false; return Tutor.check(`Liquid drawn up: ${vol} µL. Releasing slowly avoids bubbles.`);
+  }
+  if (pos === 'dest' && plungerState > 0) { setPlunger(0); refresh(); return Tutor.tip('Tip: take the tip out of the liquid BEFORE releasing, or it sucks liquid back up.', true); }
+  if (plungerState > 0 && armed === 'over') armed = false;
+  setPlunger(0); refresh(); Tutor.check();
+};
+$('eject').onclick = () => {
+  if (!tip.visible) return Tutor.tip('There is no tip to eject.');
+  if (pos !== 'waste') return Tutor.wrong('Eject used tips only into the waste bin.');
+  tip.visible = false; flyTip.visible = true; flyTip.position.copy(pip.position); flyV = 0; ejected = true; Sound.pop(); refresh(); Tutor.check('Tip discarded safely. Use a new tip for every sample.');
+};
+Tutor.set([
+  {text: 'Set the volume to 100 µL with the slider.', hint: 'The Volume slider is at the top of the left panel.', ok: () => volTouched && vol === 100},
+  {text: 'Move to the Tip box and Attach a tip.', ok: () => tip.visible},
+  {text: 'Press the plunger to the 1st stop, outside the liquid.', hint: 'Press first, THEN dip in. Pressing inside the liquid makes bubbles.', ok: () => armed === true || liquid > 0},
+  {text: 'Move into the Sample tube and Release slowly.', ok: () => liquid > 0 && liquid <= vol + 0.1},
+  {text: 'Move to the Empty tube and press to the 1st stop.', ok: () => stage1},
+  {text: 'Press to the 2nd stop to blow out the last drop.', ok: () => blown},
+  {text: 'Move to the Waste bin and Eject the tip.', ok: () => ejected},
+], 'Welcome! Let us transfer exactly 100 microlitres with a micropipette.');
+refresh();
+renderer.setAnimationLoop(() => {
+  const dip = (pos === 'sample' || pos === 'dest' || pos === 'tips') ? 0 : 0;
+  pip.position.x += (goal[0] - pip.position.x) * 0.1; pip.position.y += (goal[1] + dip - pip.position.y) * 0.1; pip.position.z += (goal[2] - pip.position.z) * 0.1;
+  plunger.position.y += ((1.95 - plungerState * 0.12) - plunger.position.y) * 0.25;
+  src.userData.set(0.6 - (dispensed + liquid) / 1000);
+  dst.userData.set(dispensed / 500);
+  if (flyTip.visible) { flyV += 0.004; flyTip.position.y -= flyV; if (flyTip.position.y < 0.3) flyTip.visible = false; }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+"""
+
+# ---------------------------------------------------------------------------
+AUTOCLAVE = r"""
+<div id="wrap"><div id="ui"><h4>♨️ 3D Autoclave</h4>
+ <div class="row"><button id="water">Add water</button><button id="load">Load items</button></div>
+ <div class="row"><button id="lock">Close &amp; lock lid</button><button id="heat">🔥 Heater ON</button></div>
+ <div class="row"><button id="valve">Steam valve: OPEN</button></div>
+ <div id="msg"></div></div>
+ <div id="hint">Drag to rotate · Scroll to zoom</div><div id="err"></div></div>
+<script type="module">
+__COMMON__
+camera.position.set(3.2, 3.4, 4.4); controls.target.set(0, 1.1, 0);
+const vessel = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 1.8, 40, 1, true), mat(0xcbd5e1, 0.8, 0.25)); vessel.material.side = THREE.DoubleSide; vessel.position.y = 0.9; scene.add(vessel);
+scene.add(at(new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.05, 40), mat(0x64748b, 0.6, 0.4)), 0, 0.03, 0));
+const water = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 0.3, 40), glassMat(0x38bdf8, 0.6)); water.position.y = 0.2; water.visible = false; scene.add(water);
+const basket = new THREE.Group(); basket.position.y = 3.2; basket.visible = false; scene.add(basket);
+basket.add(new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.7, 24, 1, true), new THREE.MeshStandardMaterial({color:0x94a3b8, wireframe:true})));
+[[0.3, 0x22c55e], [-0.3, 0xf59e0b], [0, 0xe0f2fe]].forEach(([x, col], k) => {
+  const f = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.5, 16), glassMat(col, 0.7)); f.position.set(x, 0, k === 2 ? 0.35 : -0.1); basket.add(f);
+});
+const lidG = new THREE.Group(); lidG.position.set(0, 1.82, -1.0); scene.add(lidG);
+const lidM = new THREE.Mesh(new THREE.CylinderGeometry(1.08, 1.08, 0.18, 40), mat(0x94a3b8, 0.8, 0.3)); lidM.position.z = 1.0; lidG.add(lidM);
+const gauge = new THREE.Group(); gauge.position.set(-0.4, 0.35, 1.0); lidG.add(gauge);
+gauge.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 32), mat(0xf8fafc)), 0, 0, 0, Math.PI / 2.6));
+const needle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.02), mat(0xdc2626)); const nPivot = new THREE.Group(); nPivot.rotation.x = Math.PI / 2.6 - Math.PI / 2; nPivot.position.set(0, 0.03, 0.02); gauge.add(nPivot);
+const nHold = new THREE.Group(); nPivot.add(nHold); needle.position.y = 0.1; nHold.add(needle); nHold.rotation.z = 2.2;
+const valveM = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 16), mat(0xfbbf24, 0.6)); valveM.position.set(0.45, 0.22, 1.0); lidG.add(valveM);
+const steam = makeParticles(30, 0xffffff, 0.07); scene.add(steam);
+const panel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.2), mat(0x1e293b)); panel.position.set(0, 0.7, 1.1); scene.add(panel);
+const screen = makeScreen(1.0, 0.5, 0xfbbf24); screen.position.set(0, 0.72, 1.21); scene.add(screen);
+const glow = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.9, 32), new THREE.MeshBasicMaterial({color:0xf97316, transparent:true, opacity:0, side:THREE.DoubleSide}));
+glow.rotation.x = -Math.PI / 2; glow.position.y = 0.06; scene.add(glow);
+let airWarned = false, hasWater = false, loaded = false, locked = false, heating = false, ventOpen = true, temp = 25, psi = 0, purged = 0, hold = 0, holdDone = false, opened = false;
+const HOLD_SECONDS = 15; // 15 minutes shown in 15 seconds
+function btns() {
+  $('lock').textContent = locked ? 'Unlock & open lid' : 'Close & lock lid';
+  $('heat').textContent = heating ? '🔥 Heater OFF' : '🔥 Heater ON'; $('heat').classList.toggle('on', heating);
+  $('valve').textContent = 'Steam valve: ' + (ventOpen ? 'OPEN' : 'CLOSED'); $('valve').classList.toggle('on', !ventOpen);
+}
+$('water').onclick = () => {
+  if (locked) return Tutor.wrong('Open the lid to add water.');
+  hasWater = true; water.visible = true; Sound.down(); Tutor.check('Water added. It becomes the steam that sterilizes.');
+};
+$('load').onclick = () => {
+  if (locked) return Tutor.wrong('Open the lid to load items.');
+  if (!hasWater) Tutor.warn('Add water before loading, otherwise you will have to unload again.');
+  loaded = true; basket.visible = true; Sound.click(); Tutor.check('Items loaded loosely so steam can reach every surface.');
+};
+$('lock').onclick = () => {
+  if (locked) {
+    if (psi > 0.3) return Tutor.wrong(`DANGER! Pressure is ${psi.toFixed(1)} psi. Opening now would release scalding steam. Wait for 0 psi.`);
+    if (temp > 80 && holdDone) Tutor.tip('Open slowly and let it cool a bit before touching items.');
+    locked = false; opened = holdDone; Sound.pop(); btns(); return Tutor.check(holdDone ? 'Lid opened safely.' : undefined);
+  }
+  locked = true; Sound.click(); setTimeout(Sound.click, 150); btns(); Tutor.check('Lid locked tight. Now it can hold pressure.');
+};
+$('heat').onclick = () => {
+  if (!heating) {
+    if (!hasWater) return Tutor.wrong('No water! Heating an empty autoclave damages it. Add water first.');
+    if (!locked) return Tutor.wrong('Close and lock the lid before heating.');
+    heating = true; btns(); Sound.beep(); Tutor.check(ventOpen ? 'Heating. Keep the valve open so air can escape.' : undefined);
+    if (!ventOpen) Tutor.warn('The valve is closed. Air will be trapped, and air-steam mix is cooler than pure steam. Open the valve until steam flows.');
+  } else { heating = false; btns(); Sound.beep(400); if (!holdDone) Tutor.warn('You switched off before the 15-minute hold finished. Items are not sterile yet.'); else Tutor.check('Heater off. Now wait for the pressure to fall to 0.'); }
+};
+$('valve').onclick = () => {
+  ventOpen = !ventOpen; btns(); Sound.click();
+  if (!ventOpen && temp < 99) Tutor.warn('You closed the valve too early. Air is still inside, so it will not reach 121 °C properly. Open it until steam comes out steadily.');
+  else if (!ventOpen && purged < 3) Tutor.warn('Let the steam flow a few seconds more to push all the air out.');
+  else if (ventOpen && psi > 2) Tutor.wrong('Opening the valve under pressure releases dangerous steam and drops the temperature.');
+  else Tutor.check(!ventOpen ? 'Valve closed. Now pressure and temperature will rise.' : undefined);
+};
+Tutor.set([
+  {text: 'Add water to the bottom of the autoclave.', ok: () => hasWater},
+  {text: 'Load the items (flasks, media) into the basket.', ok: () => loaded},
+  {text: 'Close and lock the lid.', ok: () => locked},
+  {text: 'Switch the heater ON with the steam valve OPEN.', ok: () => heating && ventOpen},
+  {text: 'Wait until steam flows out steadily (100 °C), then CLOSE the valve.', hint: 'Watch the white steam. Let it flow 3 to 4 seconds, then close.', ok: () => !ventOpen && purged >= 3},
+  {text: 'Wait at 121 °C and 15 psi for the 15-minute hold.', ok: () => holdDone},
+  {text: 'Switch the heater OFF and wait until pressure is 0.', hint: 'The needle on the gauge must go back to zero.', ok: () => holdDone && !heating && psi <= 0.3},
+  {text: 'Unlock and open the lid. Your items are sterile!', ok: () => opened},
+], 'Welcome! Let us sterilize lab items with an autoclave at 121 °C.');
+btns(); msg('Sterilization needs moist heat: 121 °C at 15 psi for 15 minutes.');
+let lastDraw = 0;
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  basket.position.y += ((loaded ? 0.75 : 3.2) - basket.position.y) * 0.08;
+  lidG.rotation.x += ((locked ? 0 : -1.7) - lidG.rotation.x) * 0.1;
+  // physics (simplified)
+  const airLeft = clamp(1 - purged / 3, 0, 1);
+  if (heating && hasWater) {
+    if (temp < 100) temp += 9 * dt;
+    else if (ventOpen) { temp = 100; purged += dt; psi = Math.max(0, psi - 2 * dt); }
+    else { psi = Math.min(psi + 2.2 * dt, 15.2); }
+  } else { psi = Math.max(0, psi - 1.6 * dt); if (psi <= 0) temp = Math.max(25, temp - 4 * dt); }
+  if (psi > 0) temp = 100 + psi * 1.4 - airLeft * psi * 0.6;
+  if (!heating && psi <= 0 && temp > 99) temp -= 4 * dt;
+  if (heating && psi >= 15 && !holdDone) {
+    if (temp < 120.5 && hold === 0 && !airWarned) { airWarned = true; Tutor.wrong(`Only ${temp.toFixed(0)} °C at 15 psi because air is trapped. Sterilization may fail. Next time, vent longer.`); }
+    hold += dt; Tutor.run(hold / HOLD_SECONDS, `Holding at ${temp.toFixed(0)} °C… ${Math.ceil((1 - hold / HOLD_SECONDS) * 15)} min left`);
+    if (hold >= HOLD_SECONDS) { holdDone = true; Sound.done(); Tutor.run(1, 'Sterilization time complete'); Tutor.check('15 minutes at 121 °C done. All microbes and spores are killed.'); }
+  } else if (!heating && psi <= 0) Tutor.run(null);
+  nHold.rotation.z = 2.2 - psi / 30 * 4.4;
+  glow.material.opacity = heating ? 0.35 + Math.sin(t / 200) * 0.1 : 0;
+  const venting = locked && ventOpen && (temp >= 99.5 || psi > 0.5);
+  steam.visible = venting;
+  if (venting) steam.children.forEach(p => { p.userData.t = (p.userData.t + dt * 0.9) % 1; const s = p.userData.t;
+    p.position.set(0.45 + Math.sin(s * 9 + p.id) * 0.1 * s, 2.15 + s * 1.4, Math.cos(s * 7 + p.id) * 0.1 * s); p.scale.setScalar(0.5 + s * 1.8); });
+  Sound.hiss(venting ? 0.6 : psi > 10 ? 0.1 : 0, 2500); Sound.motor(heating ? 0.08 : 0);
+  if (t - lastDraw > 200) { lastDraw = t; screen.userData.draw(`${temp.toFixed(0)}°C`, `${psi.toFixed(1)} psi`, holdDone ? 'CYCLE DONE' : heating ? (psi >= 15 ? 'STERILIZING' : 'HEATING') : 'STANDBY'); }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+"""
+
+# ---------------------------------------------------------------------------
+GEL = r"""
+<div id="wrap"><div id="ui"><h4>🧬 3D Gel Electrophoresis</h4>
+ <div class="row"><button id="buffer">Pour buffer</button><button id="lid">Close lid</button></div>
+ Click the wells (front of the gel) to load: well 1 = ladder, others = samples.
+ <div class="row"><button id="swap">Swap wires</button><button id="connect">Connect wires</button></div>
+ <label>Voltage: <b id="vv">60</b> V <input type="range" id="volt" min="50" max="150" step="5" value="60"></label>
+ <div class="row"><button id="start">▶ Run</button><button id="stop">■ Stop</button><button id="uv">💡 UV view</button></div>
+ <div id="msg"></div></div>
+ <div id="hint">Drag to rotate · Scroll to zoom · Click wells to load</div><div id="err"></div></div>
+<script type="module">
+__COMMON__
+camera.position.set(-0.2, 4.8, 4.6); controls.target.set(-0.8, 0.2, 0.4);
+const L = 3.0, W = 1.6; // gel length (along x) and width
+const tank = new THREE.Mesh(new THREE.BoxGeometry(L + 1.2, 0.7, W + 0.5), glassMat(0xe0f2fe, 0.25)); tank.position.y = 0.35; scene.add(tank);
+const buffer = new THREE.Mesh(new THREE.BoxGeometry(L + 1.1, 0.5, W + 0.4), glassMat(0x7dd3fc, 0.35)); buffer.position.y = 0.0; buffer.scale.y = 0.01; scene.add(buffer);
+const gel = new THREE.Mesh(new THREE.BoxGeometry(L, 0.15, W), new THREE.MeshStandardMaterial({color:0xf1f5f9, transparent:true, opacity:0.8, roughness:0.2})); gel.position.y = 0.2; scene.add(gel);
+const X0 = -L / 2 + 0.25;  // well position
+const NW = 6, wells = [];
+for (let k = 0; k < NW; k++) {
+  const w = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.18), mat(0x334155)); w.position.set(X0, 0.24, -W / 2 + 0.2 + k * (W - 0.4) / (NW - 1)); w.userData.k = k; scene.add(w); wells.push(w);
+}
+const elBlack = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, W + 0.3, 8), mat(0x111827)); elBlack.rotation.x = Math.PI / 2; elBlack.position.set(-L / 2 - 0.4, 0.15, 0); scene.add(elBlack);
+const elRed = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, W + 0.3, 8), mat(0xdc2626)); elRed.rotation.x = Math.PI / 2; elRed.position.set(L / 2 + 0.4, 0.15, 0); scene.add(elRed);
+const lid = new THREE.Mesh(new THREE.BoxGeometry(L + 1.25, 0.06, W + 0.55), glassMat(0x93c5fd, 0.3)); lid.position.y = 2.2; lid.visible = false; scene.add(lid);
+const psu = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 0.9), mat(0x1e293b)); psu.position.set(0, 0.4, -2.0); scene.add(psu);
+const screen = makeScreen(1.0, 0.45, 0x60a5fa); screen.position.set(0, 0.5, -1.54); scene.add(screen);
+const wireMat = [mat(0x111827), mat(0xdc2626)];
+const wires = [0, 1].map(k => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(k ? 0.3 : -0.3, 0.6, -1.6), new THREE.Vector3(0, 1.6, -1.5), new THREE.Vector3(1, 0.5, 0)]), 20, 0.025, 6), wireMat[k]); m.visible = false; scene.add(m); return m; });
+function wireTo(m, x0, x1) { m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x0, 0.6, -1.6), new THREE.Vector3((x0 + x1) / 2, 1.5, -1.3), new THREE.Vector3(x1, 0.4, -W / 2 - 0.25)]), 24, 0.025, 6); }
+const bubblesA = makeParticles(14, 0xffffff, 0.025), bubblesB = makeParticles(24, 0xffffff, 0.025); scene.add(bubblesA, bubblesB);
+// DNA bands
+const LADDER = [3000, 1500, 1000, 700, 500, 300, 100];
+const SAMPLES = [[1200, 400], [800], [1500, 600, 250], [500, 300], [1000]];
+const mob = s => (Math.log10(4000) - Math.log10(s)) / (Math.log10(4000) - Math.log10(60));
+const bandMat = new THREE.MeshStandardMaterial({color:0x1e3a8a, transparent:true, opacity:0, emissive:0xff7a00, emissiveIntensity:0});
+const lanes = wells.map((w, k) => { const g = new THREE.Group(); g.visible = false; scene.add(g);
+  (k === 0 ? LADDER : SAMPLES[k - 1]).forEach(s => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.16), bandMat); b.userData.m = mob(s); g.add(b); });
+  const dye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 0.17), mat(0x2563eb)); dye.userData.m = 0.95; dye.userData.dye = true; g.add(dye);
+  return g; });
+window.__lab3d = {camera, wells};
+let nearWarned = false, hasBuffer = false, lidOn = false, swapped = true, connected = false, running = false, prog = 0, stopped = false, uv = false, ranOff = false;
+const loaded = new Set();
+wireTo(wires[0], -0.3, -L / 2 - 0.4); wireTo(wires[1], 0.3, L / 2 + 0.4);
+function wiresShow() {
+  const blackX = swapped ? L / 2 + 0.4 : -L / 2 - 0.4, redX = swapped ? -L / 2 - 0.4 : L / 2 + 0.4;
+  wireTo(wires[0], -0.3, blackX); wireTo(wires[1], 0.3, redX);
+  elBlack.material = swapped ? wireMat[1] : wireMat[0]; elRed.material = swapped ? wireMat[0] : wireMat[1];
+  wires.forEach(m => m.visible = connected);
+}
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+renderer.domElement.addEventListener('click', e => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(wells)[0]; if (!hit) return;
+  const k = hit.object.userData.k;
+  if (lidOn) return Tutor.tip('Open the lid to load wells.');
+  if (!hasBuffer) return Tutor.wrong('Pour the buffer first. Without buffer the samples will not sink into the wells and the gel dries out.');
+  if (loaded.has(k)) return Tutor.tip('This well is already loaded. Use a new well for each sample.');
+  if (k !== 0 && !loaded.has(0)) Tutor.warn('Usually you load the DNA ladder (size marker) in well 1 first.');
+  loaded.add(k); lanes[k].visible = true; hit.object.material = mat(0x2563eb); Sound.down();
+  lanes[k].children.forEach(b => { b.position.set(X0, 0.29, hit.object.position.z); });
+  msg(`Loaded wells: ${[...loaded].map(x => x + 1).sort().join(', ')}`);
+  Tutor.check(k === 0 ? 'Ladder loaded. Its known sizes let you measure the other bands.' : 'Sample loaded. The blue loading dye makes it sink.');
+});
+$('buffer').onclick = () => { if (hasBuffer) return; hasBuffer = true; Sound.hiss(0.3, 800); setTimeout(() => Sound.hiss(0), 1200); Tutor.check('Buffer poured. It carries the current and keeps the gel wet.'); };
+$('lid').onclick = () => {
+  if (running) return Tutor.wrong('Never open the lid while the current is on. It is high voltage!');
+  lidOn = !lidOn; lid.visible = lidOn; $('lid').textContent = lidOn ? 'Open lid' : 'Close lid'; Sound.pop();
+  if (lidOn && loaded.size < 3) Tutor.warn('Load the ladder and at least two samples before closing the lid.'); else Tutor.check();
+};
+$('swap').onclick = () => { if (running) return Tutor.wrong('Stop the run before touching wires.'); swapped = !swapped; Sound.click(); wiresShow(); msg(swapped ? 'Red (+) is near the wells now.' : 'Black (−) is near the wells, red (+) at the far end.'); };
+$('connect').onclick = () => {
+  if (!lidOn) return Tutor.wrong('Close the lid before connecting the power. Safety first.');
+  connected = true; Sound.click(); wiresShow();
+  if (swapped) Tutor.warn('Check your wires! DNA is negative, so it runs to RED. Red must be at the FAR end, away from the wells. Remember: run to red.');
+  else Tutor.check('Wires correct: black near the wells, red at the far end. Run to red!');
+};
+$('volt').oninput = () => { $('vv').textContent = $('volt').value; Sound.click(); };
+$('volt').onchange = () => { if (+$('volt').value > 130) Tutor.warn('Very high voltage heats the gel and makes smiling, smeared bands. 80 to 120 V is best.'); else Tutor.check(); };
+$('start').onclick = () => {
+  if (!connected) return Tutor.wrong('Connect the wires first.');
+  if (!hasBuffer || loaded.size === 0) return Tutor.wrong('Pour buffer and load samples first.');
+  if (running) return;
+  running = true; stopped = false; Sound.beep(); Tutor.check(swapped ? undefined : 'Current on! See the bubbles at the electrodes? That shows it is running.');
+};
+$('stop').onclick = () => {
+  if (!running) return; running = false; stopped = true; Sound.beep(400); Tutor.run(null);
+  if (prog < 0.6 && !ranOff) Tutor.warn('Stopped early. The bands are still close together. You can run more.'); else Tutor.check('Run stopped at the right time.');
+};
+$('uv').onclick = () => {
+  if (running) return Tutor.wrong('Stop the run before viewing the gel.');
+  uv = !uv; $('uv').classList.toggle('on', uv); Sound.click();
+  scene.background.set(uv ? 0x05020f : 0x0b1022); gel.material.color.set(uv ? 0x1e1b4b : 0xf1f5f9);
+  bandMat.color.set(uv ? 0xffb347 : 0x1e3a8a); bandMat.emissiveIntensity = uv ? 2.5 : 0; bandMat.opacity = uv ? 1 : (prog > 0.05 ? 0.15 : 0);
+  buffer.material.opacity = uv ? 0.08 : 0.35; lid.material.opacity = uv ? 0.05 : 0.3; tank.material.opacity = uv ? 0.08 : 0.25;
+  lanes.forEach(g => g.children.forEach(b => { if (b.userData.dye) b.visible = !uv; }));
+  if (uv) Tutor.check('Under UV the DNA glows. Smaller pieces moved further. Compare each band with the ladder to read its size.');
+};
+Tutor.set([
+  {text: 'Pour the running buffer to cover the gel.', ok: () => hasBuffer},
+  {text: 'Click well 1 to load the DNA ladder.', hint: 'Wells are the small dark slots at the left edge of the gel.', ok: () => loaded.has(0)},
+  {text: 'Click two or more other wells to load your samples.', ok: () => loaded.size >= 3},
+  {text: 'Close the lid.', ok: () => lidOn},
+  {text: 'Connect the wires so DNA runs to RED (red at the far end).', hint: 'Use Swap wires until black is near the wells, then Connect.', ok: () => connected && !swapped},
+  {text: 'Set about 100 V and press Run.', ok: () => running && !swapped},
+  {text: 'Stop when the blue dye is about 3/4 down the gel.', ok: () => stopped && prog >= 0.6},
+  {text: 'Turn on the UV view to see the DNA bands.', ok: () => uv},
+], 'Welcome! Let us separate DNA fragments by size.');
+wiresShow(); msg('Wires start the WRONG way round. Can you fix them?');
+let lastDraw = 0;
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  buffer.scale.y += ((hasBuffer ? 1 : 0.01) - buffer.scale.y) * 0.04; buffer.position.y = 0.25 * buffer.scale.y;
+  lid.position.y += ((lidOn ? 0.72 : 2.2) - lid.position.y) * 0.1;
+  const v = +$('volt').value;
+  if (running) {
+    const dir = swapped ? -1 : 1; prog += dir * v / 100 * dt / 14;
+    Tutor.run(Math.abs(prog), `Running at ${v} V… dye front ${Math.round(Math.max(prog, 0) * 100)}% down the gel`);
+    if (prog < -0.06 && !ranOff) { ranOff = true; running = false; Sound.alarm(); lanes.forEach(g => g.visible = false); Tutor.run(null);
+      Tutor.wrong('Your DNA ran backwards out of the wells into the buffer! DNA is negative and moves toward the red electrode. Swap the wires and reload.'); }
+    if (prog > 1.02) { running = false; stopped = true; Sound.alarm(); Tutor.run(null); Tutor.wrong('You ran too long. The dye and the smallest bands ran off the end of the gel!'); }
+    if (prog > 0.85 && !nearWarned) { nearWarned = true; Tutor.warn('The dye is near the end. Stop now!'); }
+  }
+  [bubblesA, bubblesB].forEach((bb, k) => { bb.visible = running; if (running) bb.children.forEach(p => { p.userData.t = (p.userData.t + 0.02 * (k ? 1.6 : 1)) % 1;
+      const x = (k ? elRed : elBlack).position.x; p.position.set(x + Math.sin(p.id) * 0.04, 0.15 + p.userData.t * 0.35, -W / 2 + ((p.id * 37) % 100) / 100 * W); }); });
+  Sound.hiss(running ? 0.12 : 0, 5000); Sound.motor(running ? 0.03 : 0);
+  if (ranOff && loaded.size) { loaded.clear(); wells.forEach(w => w.material = mat(0x334155)); }
+  const p = Math.max(prog, 0);
+  lanes.forEach(g => g.children.forEach(b => { b.position.x = X0 + p * (L - 0.4) * b.userData.m; }));
+  if (!uv) bandMat.opacity = p > 0.05 ? 0.15 : 0;
+  if (t - lastDraw > 200) { lastDraw = t; screen.userData.draw(running ? `${v} V` : '0 V', running ? `${(v / 2.2).toFixed(0)} mA` : 'OUTPUT OFF', running ? 'RUN' : 'STOP'); }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+"""
+
+MACHINES = {"microscope": MICROSCOPE, "centrifuge": CENTRIFUGE, "spectrophotometer": SPECTRO,
+            "micropipette": PIPETTE, "autoclave": AUTOCLAVE, "gel": GEL}
 
 
-def render_machine(name, height=520):
-    """Show a 3D machine. If WebGL or the CDN is blocked, a message is shown instead."""
+def machine_page(name, height=HEIGHT):
     body = MACHINES[name].replace("__COMMON__", COMMON_JS)
     fallback = ("<script>setTimeout(()=>{if(!window.__lab3d_ok){const e=document.getElementById('err');"
-                "e.style.display='flex';e.style.background='rgba(11,16,34,.92)';e.textContent='3D could not load (WebGL or internet blocked). Please check your connection and reload the page.';}},6000);</script>")
-    page = (HEAD + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION)
+                "e.style.display='flex';e.style.background='rgba(11,16,34,.92)';"
+                "e.textContent='3D could not load (WebGL or internet blocked). Please check your connection and reload the page.';}},6000);</script>")
+    return (HEAD + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION)
+
+
+def render_machine(name, height=HEIGHT):
+    """Show a 3D machine with its tutor. If WebGL or the CDN is blocked, a message is shown instead."""
+    page = machine_page(name, height)
+    st.caption("🧑‍🏫 The tutor (bottom right) guides you step by step. Click 🔊 Voice to hear it, 🎵 Sound for machine sounds.")
     if hasattr(st, "iframe"):
         st.iframe(page, height=height + 4)
     else:
@@ -315,18 +952,47 @@ def spectrophotometer_3d(k):
     render_machine("spectrophotometer")
 
 
-TOOLS_3D = [("🧊 3D Microscope", microscope_3d), ("🧊 3D Centrifuge", centrifuge_3d),
-            ("🧊 3D Spectrophotometer", spectrophotometer_3d)]
+def micropipette_3d(k):
+    render_machine("micropipette")
 
-_M, _C, _S = TOOLS_3D
+
+def autoclave_3d(k):
+    render_machine("autoclave")
+
+
+def gel_3d(k):
+    render_machine("gel")
+
+
+_M = ("🧊 3D Microscope", microscope_3d)
+_C = ("🧊 3D Centrifuge", centrifuge_3d)
+_S = ("🧊 3D Spectrophotometer", spectrophotometer_3d)
+_P = ("🧊 3D Micropipette", micropipette_3d)
+_A = ("🧊 3D Autoclave", autoclave_3d)
+_G = ("🧊 3D Gel electrophoresis", gel_3d)
+TOOLS_3D = [_M, _C, _S, _P, _A, _G]
+
+# The older 2D tool each 3D machine replaces (by function name).
+REPLACES = {"microscope_3d": "virtual_microscope", "centrifuge_3d": "virtual_centrifuge",
+            "spectrophotometer_3d": "virtual_spectrophotometer", "autoclave_3d": "virtual_autoclave",
+            "micropipette_3d": "micropipette", "gel_3d": "gel_electrophoresis"}
+
 LAB3D_BY_FIELD = {
-    "MBBS": [_M, _C], "BDS": [_M], "B.Sc Nursing": [_M], "GNM": [_M],
-    "BMLT (Medical Lab Technology)": [_M, _C, _S],
-    "B.Tech Biotechnology": [_M, _C, _S], "B.Sc Biotechnology": [_M, _C, _S],
-    "B.Sc Microbiology": [_M, _C, _S], "B.Sc Biochemistry": [_M, _C, _S],
-    "B.Sc Genetics": [_M, _C], "B.Sc Forensic Science": [_M, _C, _S],
-    "B.Sc Life Sciences (Zoology / Botany)": [_M], "B.Sc Agriculture": [_M],
-    "B.V.Sc & AH (Veterinary)": [_M, _C], "B.Pharm": [_M, _C, _S], "D.Pharm": [_M],
-    "Pharm.D": [_C, _S], "B.Sc Physics / Chemistry / Maths": [_S],
-    "B.Sc Nutrition & Dietetics": [_S], "BAMS (Ayurveda)": [_M], "BHMS (Homoeopathy)": [_M],
+    "MBBS": [_M, _C, _A], "BDS": [_M, _A], "B.Sc Nursing": [_M, _A], "GNM": [_M, _A], "ANM": [_A],
+    "BMLT (Medical Lab Technology)": [_M, _C, _S, _P, _A],
+    "B.Tech Biotechnology": [_M, _C, _S, _P, _A, _G], "B.Sc Biotechnology": [_M, _C, _S, _P, _A, _G],
+    "B.Sc Microbiology": [_M, _C, _S, _P, _A, _G], "B.Sc Biochemistry": [_M, _C, _S, _P, _G],
+    "B.Sc Genetics": [_M, _C, _P, _G], "Bioinformatics": [_G], "B.Sc Forensic Science": [_M, _C, _S, _P, _G],
+    "B.Sc Life Sciences (Zoology / Botany)": [_M, _P, _G], "B.Sc Agriculture": [_M, _A],
+    "B.V.Sc & AH (Veterinary)": [_M, _C, _A], "B.Pharm": [_M, _C, _S, _P, _A], "D.Pharm": [_M, _A],
+    "Pharm.D": [_C, _S, _P], "B.Sc Physics / Chemistry / Maths": [_S], "B.Sc Nutrition & Dietetics": [_S],
+    "BAMS (Ayurveda)": [_M], "BHMS (Homoeopathy)": [_M],
 }
+
+
+def tools_for(field_name, *tool_lists):
+    """3D machines first, then the other tools, without the 2D versions that a 3D machine replaces."""
+    three_d = LAB3D_BY_FIELD.get(field_name, [])
+    gone = {REPLACES[f.__name__] for _, f in three_d if f.__name__ in REPLACES}
+    rest = [t for lst in tool_lists for t in lst if t[1].__name__ not in gone]
+    return three_d + rest

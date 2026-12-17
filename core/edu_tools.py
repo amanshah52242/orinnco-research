@@ -524,9 +524,8 @@ TOOLS_BY_FIELD = {
 
 def render_domain_tools(field_name):
     from core.edu_tools2 import EXTRA_TOOLS
-    from core.lab3d import LAB3D_BY_FIELD
-    tools = (LAB3D_BY_FIELD.get(field_name, []) + TOOLS_BY_FIELD.get(field_name, [])
-             + EXTRA_TOOLS.get(field_name, []))
+    from core.lab3d import tools_for
+    tools = tools_for(field_name, TOOLS_BY_FIELD.get(field_name, []), EXTRA_TOOLS.get(field_name, []))
     if not tools:
         st.info("Interactive tools for this domain are coming soon. Meanwhile, try the Student Learning Hub.")
         st.page_link("student_hub.py", label="🎓 Student Learning Hub")

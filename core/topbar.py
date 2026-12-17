@@ -1,5 +1,6 @@
 import streamlit as st
 
+from core.profile_store import get_avatar_url
 from core.auth import sign_in, sign_out, sign_up
 
 TOPBAR_CSS = """
@@ -67,6 +68,12 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer
 .st-key-topbar_student_hub button {
     color: #ffffff !important; background: transparent !important;
     border: 1px solid rgba(255,255,255,0.35) !important;
+}
+.st-key-topbar_profile button {
+    width: 40px !important; height: 40px !important; min-height: 40px !important;
+    padding: 0 !important; border-radius: 50% !important;
+    border: 2px solid #7dd3fc !important; color: #ffffff !important; font-weight: 800 !important;
+    background: linear-gradient(135deg, #1769aa, #7045b5) !important;
 }
 </style>
 """
@@ -151,7 +158,7 @@ def menu_panel(login_page, menu_pages):
         st.caption("ORINNCO · SCIENCE • TECHNOLOGY • DISCOVERY")
 
 
-def render_topbar(login_page, menu_pages, student_page=None, idea_page=None):
+def render_topbar(login_page, menu_pages, student_page=None, idea_page=None, profile_page=None):
     """ORINNCO top bar with Login / Log out (Supabase auth)."""
     st.markdown(TOPBAR_CSS, unsafe_allow_html=True)
     user = st.session_state.get("sb_user")
@@ -172,8 +179,20 @@ def render_topbar(login_page, menu_pages, student_page=None, idea_page=None):
             if st.button("💡 Submit Idea", key="topbar_idea"):
                 st.switch_page(idea_page)
         if user:
-            st.markdown(f'<p class="orinnco-email">{user.get("email", "")}</p>',
-                        unsafe_allow_html=True)
+            # Round profile icon: shows the user's photo, or the first letter of their email
+            email = user.get("email", "")
+            avatar_url = get_avatar_url()
+            if avatar_url and '"' not in avatar_url and ")" not in avatar_url:
+                st.markdown(
+                    "<style>.st-key-topbar_profile button {"
+                    f'background-image: url("{avatar_url}") !important;'
+                    "background-size: cover !important; background-position: center !important;"
+                    "color: transparent !important;}</style>",
+                    unsafe_allow_html=True,
+                )
+            if st.button((email[:1] or "?").upper(), key="topbar_profile", help=f"My profile ({email})"):
+                if profile_page is not None:
+                    st.switch_page(profile_page)
             if st.button("Log out", key="topbar_logout"):
                 sign_out()
                 st.switch_page(login_page)

@@ -20,8 +20,9 @@ all_pages = [home] + other_pages
 student_hub = st.Page("student_hub.py", title="Student Learning Hub", icon="🎓")
 idea_page = st.Page("idea_submission.py", title="Submit Your Idea", icon="💡")
 education = st.Page("education_hub.py", title="Education Hub", icon="📚")
-pg = st.navigation(all_pages + [student_hub, idea_page, education], position="hidden")
+profile_page = st.Page("profile_page.py", title="My Profile", icon="👤", url_path="profile")
+pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page], position="hidden")
 
-render_topbar(home, all_pages, education, idea_page)
+render_topbar(home, all_pages, education, idea_page, profile_page)
 render_ai_button()
 pg.run()

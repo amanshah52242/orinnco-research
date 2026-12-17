@@ -4,6 +4,7 @@ Each tool is a small function. TOOLS_BY_FIELD maps a domain name (as in core/edu
 to the tools shown in that domain's "Tools & Virtual Lab" tab. All machines are SIMULATIONS
 for learning: real devices differ, so always follow your lab manual and supervisor.
 """
+import html
 import math
 
 import pandas as pd
@@ -363,7 +364,7 @@ def floor_plan_designer(k):
         x, y, w, d = r["x"] * scale, r["y"] * scale, r["Width"] * scale, r["Depth"] * scale
         shapes += (f"<rect x='{x}' y='{y}' width='{w}' height='{d}' fill='{colours[i % 7]}' fill-opacity='0.25' "
                    f"stroke='{colours[i % 7]}' stroke-width='3'/>"
-                   f"<text x='{x + w/2}' y='{y + d/2}' fill='#e2e8ff' font-size='13' text-anchor='middle'>{r['Room']}</text>"
+                   f"<text x='{x + w/2}' y='{y + d/2}' fill='#e2e8ff' font-size='13' text-anchor='middle'>{html.escape(str(r['Room']))}</text>"
                    f"<text x='{x + w/2}' y='{y + d/2 + 16}' fill='#94a3b8' font-size='11' text-anchor='middle'>"
                    f"{r['Width']:g}×{r['Depth']:g} m</text>")
     grid = "".join(f"<line x1='{i*scale}' y1='0' x2='{i*scale}' y2='{maxy*scale}' stroke='#1e293b'/>" for i in range(int(maxx) + 1))

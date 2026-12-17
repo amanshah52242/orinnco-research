@@ -21,8 +21,14 @@ student_hub = st.Page("student_hub.py", title="Student Learning Hub", icon="🎓
 idea_page = st.Page("idea_submission.py", title="Submit Your Idea", icon="💡")
 education = st.Page("education_hub.py", title="Education Hub", icon="📚")
 profile_page = st.Page("profile_page.py", title="My Profile", icon="👤", url_path="profile")
-pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page], position="hidden")
+# LOGIN_GATE: before login only the home page (with the login form) exists
+logged_in = bool(st.session_state.get("sb_user"))
+if logged_in:
+    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page], position="hidden")
+else:
+    pg = st.navigation([home], position="hidden")
 
 render_topbar(home, all_pages, education, idea_page, profile_page)
-render_ai_button()
+if logged_in:
+    render_ai_button()
 pg.run()

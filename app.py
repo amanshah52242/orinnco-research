@@ -17,8 +17,9 @@ other_pages = [st.Page(str(p)) for p in sorted(Path("app_pages").glob("*.py"))]
 all_pages = [home] + other_pages
 
 # Pages are not listed in the sidebar. After login, everything is in the "Menu" button at the top.
-pg = st.navigation(all_pages, position="hidden")
+student_hub = st.Page("student_hub.py", title="Student Learning Hub", icon="🎓")
+pg = st.navigation(all_pages + [student_hub], position="hidden")
 
-render_topbar(home, all_pages)
+render_topbar(home, all_pages, student_hub)
 render_ai_button()
 pg.run()

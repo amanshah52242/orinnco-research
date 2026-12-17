@@ -1,3 +1,4 @@
+from core.fx3d import apply_fx_css, sound_toggle_button
 import streamlit as st
 
 from core.profile_store import get_avatar_url
@@ -161,6 +162,7 @@ def menu_panel(login_page, menu_pages):
 def render_topbar(login_page, menu_pages, student_page=None, idea_page=None, profile_page=None):
     """ORINNCO top bar with Login / Log out (Supabase auth)."""
     st.markdown(TOPBAR_CSS, unsafe_allow_html=True)
+    apply_fx_css()
     user = st.session_state.get("sb_user")
 
     if user:
@@ -175,6 +177,7 @@ def render_topbar(login_page, menu_pages, student_page=None, idea_page=None, pro
     with st.container(key="orinnco_topbar", horizontal=True,
                       horizontal_alignment="right", vertical_alignment="center"):
         st.markdown('<p class="orinnco-brand">ORINNCO</p>', unsafe_allow_html=True)
+        sound_toggle_button()
         if user and student_page is not None:
             if st.button("📚 Education", key="topbar_student_hub"):
                 st.switch_page(student_page)

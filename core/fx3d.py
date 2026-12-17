@@ -1,0 +1,197 @@
+"""3D visuals and optional click sounds for ORINNCO Research.
+
+- render_dna_hero(): a rotating 3D DNA double helix (plain HTML canvas, no extra libraries).
+- render_sound(): soft click sounds on buttons, only when the user turns sound on (off by default).
+- FX_CSS: 3D tilt effect when hovering over cards.
+"""
+import streamlit as st
+import streamlit.components.v1 as components
+
+FX_CSS = """
+<style>
+/* 3D hover effect on cards */
+div[data-testid="stMetric"], .research-card {
+    transition: transform 0.25s ease, box-shadow 0.25s ease !important;
+    transform-style: preserve-3d;
+}
+div[data-testid="stMetric"]:hover, .research-card:hover {
+    transform: perspective(700px) rotateX(5deg) rotateY(-5deg) translateY(-4px) scale(1.02) !important;
+    box-shadow: 0 0 0 1px rgba(56,189,248,0.7), 0 14px 34px rgba(56,189,248,0.35),
+                0 0 24px rgba(167,139,250,0.35) !important;
+}
+/* Neon glow on buttons */
+.stButton button:hover, [data-testid="stFormSubmitButton"] button:hover {
+    box-shadow: 0 0 14px rgba(56,189,248,0.65) !important;
+}
+/* Sound on/off button in the dark top bar */
+.st-key-topbar_sound button {
+    background: transparent !important; color: #ffffff !important;
+    border: 1px solid rgba(255,255,255,0.35) !important;
+}
+/* The hidden sound helper must not take space */
+.st-key-orinnco_sound { display: none !important; }
+</style>
+"""
+
+DNA_HTML = """
+<div id="wrap" style="position:relative;width:100%;height:__H__px;border-radius:18px;overflow:hidden;
+     background:radial-gradient(circle at 30% 40%, #1e3a8a 0%, #0b1022 55%, #05070f 100%);">
+  <canvas id="dna" style="width:100%;height:100%;display:block"></canvas>
+  <div style="position:absolute;left:28px;bottom:18px;font-family:sans-serif;color:#e2e8ff;
+       text-shadow:0 0 12px rgba(56,189,248,0.9);">
+    <div style="font-size:12px;letter-spacing:4px;color:#7dd3fc">ORINNCO RESEARCH</div>
+    <div style="font-size:22px;font-weight:700">Research Beyond Boundaries.</div>
+  </div>
+  <div style="position:absolute;right:24px;top:16px;font:11px monospace;letter-spacing:2px;color:#34d399;
+       text-shadow:0 0 8px #34d399;">&#9679; GENOME SCAN ONLINE</div>
+  <div style="position:absolute;inset:10px;pointer-events:none;
+       background:
+        linear-gradient(#38bdf8,#38bdf8) left top/22px 2px no-repeat, linear-gradient(#38bdf8,#38bdf8) left top/2px 22px no-repeat,
+        linear-gradient(#38bdf8,#38bdf8) right top/22px 2px no-repeat, linear-gradient(#38bdf8,#38bdf8) right top/2px 22px no-repeat,
+        linear-gradient(#38bdf8,#38bdf8) left bottom/22px 2px no-repeat, linear-gradient(#38bdf8,#38bdf8) left bottom/2px 22px no-repeat,
+        linear-gradient(#38bdf8,#38bdf8) right bottom/22px 2px no-repeat, linear-gradient(#38bdf8,#38bdf8) right bottom/2px 22px no-repeat;
+       opacity:0.8;"></div>
+</div>
+<script>
+(function () {
+  const canvas = document.getElementById("dna");
+  const ctx = canvas.getContext("2d");
+  const PAIRS = [["#38bdf8", "#f472b6"], ["#a78bfa", "#facc15"], ["#34d399", "#fb7185"], ["#f472b6", "#38bdf8"]];
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let W = 0, H = 0, t = 0, mouseX = 0.5, mouseY = 0.5;
+  const stars = Array.from({length: 70}, () => [Math.random(), Math.random(), Math.random() * 1.5 + 0.3]);
+
+  function resize() {
+    const r = canvas.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    W = r.width; H = r.height; canvas.width = W * d; canvas.height = H * d;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  canvas.addEventListener("mousemove", e => {
+    const r = canvas.getBoundingClientRect();
+    mouseX = (e.clientX - r.left) / r.width; mouseY = (e.clientY - r.top) / r.height;
+  });
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(56,189,248,0.18)"; ctx.lineWidth = 1;   // neon perspective grid
+    const hz = H * 0.62;
+    for (let k = -12; k <= 12; k++) {
+      ctx.beginPath(); ctx.moveTo(W / 2 + k * W * 0.02, hz); ctx.lineTo(W / 2 + k * W * 0.12, H); ctx.stroke();
+    }
+    for (let k = 0; k < 7; k++) {
+      const y = hz + (H - hz) * Math.pow(((k + (t * 0.6) % 1) / 7), 1.8);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    for (const s of stars) {                       // background particles
+      ctx.fillStyle = "rgba(186,230,253," + (0.25 + 0.5 * s[2] / 1.8) + ")";
+      const x = ((s[0] * W) + t * 8 * s[2]) % W;
+      ctx.beginPath(); ctx.arc(x, s[1] * H, s[2], 0, 6.283); ctx.fill();
+    }
+    const n = 34, R = Math.min(H * 0.28, 70), cy = H * 0.42;
+    const tilt = (mouseY - 0.5) * 0.6;              // mouse tilts the helix
+    const spin = t * 1.2 + (mouseX - 0.5) * 2;
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const x = W * 0.06 + (W * 0.88) * i / (n - 1);
+      const a = i * 0.42 + spin;
+      for (let s = 0; s < 2; s++) {
+        const ang = a + s * Math.PI;
+        const y = Math.cos(ang) * R, z = Math.sin(ang) * R;
+        pts.push({i, s, x, y: cy + y * Math.cos(tilt) - z * Math.sin(tilt) * 0.4, z});
+      }
+    }
+    for (let i = 0; i < n; i++) {                  // base-pair rungs
+      const a = pts[2 * i], b = pts[2 * i + 1], c = PAIRS[i % 4];
+      const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+      g.addColorStop(0, c[0]); g.addColorStop(1, c[1]);
+      ctx.strokeStyle = g; ctx.globalAlpha = 0.35; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    pts.sort((p, q) => p.z - q.z);                   // far atoms first (depth)
+    for (const p of pts) {
+      const depth = (p.z / R + 1) / 2;               // 0 = back, 1 = front
+      const r = 3 + depth * 6;
+      const col = p.s ? "#f472b6" : "#38bdf8";
+      ctx.globalAlpha = 0.35 + depth * 0.65;
+      const g = ctx.createRadialGradient(p.x - r / 3, p.y - r / 3, 1, p.x, p.y, r);
+      g.addColorStop(0, "#ffffff"); g.addColorStop(1, col);
+      ctx.shadowColor = col; ctx.shadowBlur = 6 + depth * 14;
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.283); ctx.fill();
+    }
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    const sx = ((t * 160) % (W + 200)) - 100;         // holographic scan line
+    const sg = ctx.createLinearGradient(sx - 60, 0, sx + 60, 0);
+    sg.addColorStop(0, "rgba(52,211,153,0)"); sg.addColorStop(0.5, "rgba(52,211,153,0.22)"); sg.addColorStop(1, "rgba(52,211,153,0)");
+    ctx.fillStyle = sg; ctx.fillRect(sx - 60, 0, 120, H);
+  }
+  function loop() { t += 0.012; draw(); if (!reduce) requestAnimationFrame(loop); }
+  resize(); loop();
+})();
+</script>
+"""
+
+SOUND_HTML = """
+<script>
+(function () {
+  const P = window.parent, d = P.document;
+  if (!d.getElementById("orinnco-sound-js")) {
+    const s = d.createElement("script");
+    s.id = "orinnco-sound-js";
+    s.textContent = `
+      window.__orinncoBlip = function (freq) {
+        try {
+          const A = window.AudioContext || window.webkitAudioContext;
+          const ctx = window.__orinncoCtx || (window.__orinncoCtx = new A());
+          const now = ctx.currentTime, f = freq || 660;
+          const flt = ctx.createBiquadFilter(); flt.type = "lowpass"; flt.frequency.value = 2400;
+          flt.connect(ctx.destination);
+          [[0, f * 1.6, f * 0.8, "triangle"], [0.05, f * 2.4, f * 2.4, "sine"]].forEach(function (n) {
+            const o = ctx.createOscillator(), g = ctx.createGain(), s0 = now + n[0];
+            o.type = n[3]; o.frequency.setValueAtTime(n[1], s0);
+            o.frequency.exponentialRampToValueAtTime(n[2], s0 + 0.08);
+            g.gain.setValueAtTime(0.0001, s0);
+            g.gain.exponentialRampToValueAtTime(0.05, s0 + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0001, s0 + 0.11);
+            o.connect(g).connect(flt); o.start(s0); o.stop(s0 + 0.12);
+          });
+        } catch (e) {}
+      };
+      document.addEventListener("click", function (e) {
+        if (!window.__orinncoSoundOn) return;
+        if (e.target.closest("button, a, [role=tab], [role=option], [role=radio], label")) window.__orinncoBlip(660);
+      }, true);
+    `;
+    d.head.appendChild(s);
+  }
+  const wasOn = !!P.__orinncoSoundOn;
+  P.__orinncoSoundOn = __ON__;
+  if (__ON__ && !wasOn && P.__orinncoBlip) P.__orinncoBlip(880);
+})();
+</script>
+"""
+
+
+def apply_fx_css():
+    st.markdown(FX_CSS, unsafe_allow_html=True)
+
+
+def render_dna_hero(height=230):
+    """Rotating 3D DNA helix banner. Move the mouse over it to tilt it."""
+    components.html(DNA_HTML.replace("__H__", str(int(height))), height=height + 6)
+
+
+def render_sound():
+    """Hidden helper that plays a soft click sound on buttons when sound is on."""
+    on = "true" if st.session_state.get("sound_on", False) else "false"
+    with st.container(key="orinnco_sound"):
+        components.html(SOUND_HTML.replace("__ON__", on), height=0)
+
+
+def sound_toggle_button():
+    """🔊 / 🔇 button for the top bar. Sound is off by default."""
+    on = st.session_state.get("sound_on", False)
+    if st.button("🔊" if on else "🔇", key="topbar_sound",
+                 help="Click sounds: on" if on else "Click sounds: off"):
+        st.session_state["sound_on"] = not on
+        st.rerun()

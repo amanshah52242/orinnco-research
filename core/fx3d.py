@@ -262,3 +262,114 @@ def render_dock():
     """macOS Dock-style magnification for the top bar, Menu drawer and footer buttons."""
     with st.container(key="orinnco_dock"):
         components.html(DOCK_HTML, height=0)
+
+
+BG_HTML = r"""
+<script>
+(function () {
+  const d = window.parent.document;
+  if (d.getElementById("orinnco-bg-js")) return;          // already running
+  const s = d.createElement("script");
+  s.id = "orinnco-bg-js";
+  s.textContent = `
+  (function () {
+    const c = document.createElement("canvas");
+    c.id = "orinnco-bg";
+    c.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none;";
+    document.body.prepend(c);
+    const ctx = c.getContext("2d");
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const PAIRS = [["#38bdf8","#f472b6"],["#a78bfa","#facc15"],["#34d399","#fb7185"],["#f472b6","#38bdf8"]];
+    let W = 0, H = 0, t = 0, mx = 0.5, my = 0.5, last = 0;
+    const stars = Array.from({length: 110}, () => [Math.random(), Math.random(), Math.random() * 1.6 + 0.3]);
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      W = window.innerWidth; H = window.innerHeight;
+      c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    window.addEventListener("mousemove", e => { mx = e.clientX / W; my = e.clientY / H; });
+
+    function helix(cy, R, n, speed, alpha, phase) {
+      const tilt = (my - 0.5) * 0.6, spin = t * speed + (mx - 0.5) * 2 + phase, pts = [];
+      for (let i = 0; i < n; i++) {
+        const x = -W * 0.05 + (W * 1.1) * i / (n - 1);
+        const a = i * 0.38 + spin;
+        for (let k = 0; k < 2; k++) {
+          const ang = a + k * Math.PI, y = Math.cos(ang) * R, z = Math.sin(ang) * R;
+          pts.push({k, x, y: cy + y * Math.cos(tilt) - z * Math.sin(tilt) * 0.4, z});
+        }
+      }
+      ctx.lineWidth = 2;
+      for (let i = 0; i < n; i++) {
+        const a = pts[2*i], b = pts[2*i+1], col = PAIRS[i % 4];
+        const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+        g.addColorStop(0, col[0]); g.addColorStop(1, col[1]);
+        ctx.strokeStyle = g; ctx.globalAlpha = 0.25 * alpha;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      pts.sort((p, q) => p.z - q.z);
+      for (const p of pts) {
+        const dpt = (p.z / R + 1) / 2, r = (3 + dpt * 6) * R / 90, col = p.k ? "#f472b6" : "#38bdf8";
+        ctx.globalAlpha = (0.3 + dpt * 0.7) * alpha;
+        ctx.shadowColor = col; ctx.shadowBlur = 6 + dpt * 14;
+        const g = ctx.createRadialGradient(p.x - r/3, p.y - r/3, 1, p.x, p.y, r);
+        g.addColorStop(0, "#ffffff"); g.addColorStop(1, col);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.283); ctx.fill();
+      }
+      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    }
+
+    function draw() {
+      const bg = ctx.createRadialGradient(W * 0.3, H * 0.3, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.8);
+      bg.addColorStop(0, "#14275a"); bg.addColorStop(0.5, "#0a1024"); bg.addColorStop(1, "#04060d");
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "rgba(56,189,248,0.13)"; ctx.lineWidth = 1;     // neon perspective grid
+      const hz = H * 0.68;
+      for (let k = -16; k <= 16; k++) { ctx.beginPath(); ctx.moveTo(W/2 + k*W*0.02, hz); ctx.lineTo(W/2 + k*W*0.12, H); ctx.stroke(); }
+      for (let k = 0; k < 8; k++) {
+        const y = hz + (H - hz) * Math.pow((k + (t * 0.6) % 1) / 8, 1.8);
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+      for (const s of stars) {                                         // particles
+        ctx.fillStyle = "rgba(186,230,253," + (0.2 + 0.4 * s[2] / 1.9) + ")";
+        const x = ((s[0] * W) + t * 10 * s[2]) % W;
+        ctx.beginPath(); ctx.arc(x, s[1] * H, s[2], 0, 6.283); ctx.fill();
+      }
+      helix(H * 0.30, Math.min(H * 0.10, 70), 40, 0.7, 0.35, 1.5);   // far, faint helix
+      helix(H * 0.58, Math.min(H * 0.17, 120), 30, 1.1, 0.45, 0);    // main helix
+      const sx = ((t * 180) % (W + 300)) - 150;                        // holographic scan line
+      const sg = ctx.createLinearGradient(sx - 80, 0, sx + 80, 0);
+      sg.addColorStop(0, "rgba(52,211,153,0)"); sg.addColorStop(0.5, "rgba(52,211,153,0.10)"); sg.addColorStop(1, "rgba(52,211,153,0)");
+      ctx.fillStyle = sg; ctx.fillRect(sx - 80, 0, 160, H);
+    }
+    function loop(now) {
+      if (!document.hidden && now - last > 33) { last = now; t += 0.02; draw(); }   // ~30 fps
+      if (!reduce) requestAnimationFrame(loop);
+    }
+    resize(); draw(); requestAnimationFrame(loop);
+  })();
+  `;
+  d.head.appendChild(s);
+})();
+</script>
+"""
+
+BG_CSS = """
+<style>
+/* Full-page 3D DNA background: make page backgrounds see-through */
+html, body { background: #04060d !important; }
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], [data-testid="stHeader"] {
+    background: transparent !important;
+}
+.stApp { z-index: 1; }
+.st-key-orinnco_bg { display: none !important; }
+</style>
+"""
+
+
+def render_background():
+    """Animated 3D DNA scene behind every page (fixed, does not block clicks)."""
+    st.markdown(BG_CSS, unsafe_allow_html=True)
+    with st.container(key="orinnco_bg"):
+        components.html(BG_HTML, height=0)

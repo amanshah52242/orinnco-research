@@ -66,9 +66,6 @@ st.write(
 )
 
 
-from core.fx3d import render_dna_hero
-if not st.session_state.get("sb_user") or st.session_state.get("home_section", "Dashboard") == "Dashboard":
-    render_dna_hero()
 
 current_user = render_auth_page()
 

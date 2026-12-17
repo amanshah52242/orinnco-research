@@ -232,7 +232,6 @@ page = st.sidebar.radio(
         "Scientific Fields",
         "Scientific Explorer",
         "Biological Database Explorer",
-        "AI Research Assistant",
         "Research Project Workspace"
     ]
 )
@@ -823,75 +822,6 @@ elif page == "Biological Database Explorer":
 # ==================================================
 # 7. AI RESEARCH ASSISTANT
 # ==================================================
-
-elif page == "AI Research Assistant":
-
-    st.header("🤖 AI Research Assistant")
-
-    st.write(
-        "Ask scientific questions and explore concepts "
-        "using your locally running Qwen model."
-    )
-
-    st.info(
-        "This assistant uses a local Ollama model. "
-        "Unless research evidence is supplied, answers are "
-        "general AI-generated explanations, not verified literature reviews."
-    )
-
-    question = st.text_area(
-        "Ask your scientific question",
-        placeholder=(
-            "Example: Explain the mechanism of cellulase "
-            "production by Trichoderma reesei."
-        ),
-        height=120
-    )
-
-    if st.button("🧠 Generate Scientific Answer"):
-
-        if not question.strip():
-
-            st.warning("Please enter a question.")
-
-        else:
-
-            with st.spinner(
-                "AI is preparing your scientific answer..."
-            ):
-
-                try:
-                    answer = generate_answer(question)
-
-                    st.session_state.ai_history.append({
-                        "question": question,
-                        "answer": answer
-                    })
-
-                except Exception as error:
-                    st.error(f"AI assistant error: {error}")
-
-    if st.session_state.ai_history:
-
-        st.markdown("---")
-        st.subheader("Scientific Discussion")
-
-        for item in reversed(st.session_state.ai_history):
-
-            with st.container(border=True):
-
-                st.markdown("**Your Question**")
-                st.write(item["question"])
-
-                st.markdown("**AI Research Assistant**")
-                st.markdown(item["answer"])
-
-        if st.button("Clear Conversation"):
-
-            st.session_state.ai_history = []
-            st.rerun()
-
-
 
 elif page == "Research Project Workspace":
     from core.auth import get_authenticated_supabase_client

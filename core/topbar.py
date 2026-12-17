@@ -166,7 +166,7 @@ def render_topbar(login_page, menu_pages, student_page=None, idea_page=None):
                       horizontal_alignment="right", vertical_alignment="center"):
         st.markdown('<p class="orinnco-brand">ORINNCO</p>', unsafe_allow_html=True)
         if student_page is not None:
-            if st.button("🎓 Student Hub", key="topbar_student_hub"):
+            if st.button("📚 Education", key="topbar_student_hub"):
                 st.switch_page(student_page)
         if idea_page is not None:
             if st.button("💡 Submit Idea", key="topbar_idea"):

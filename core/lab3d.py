@@ -918,8 +918,300 @@ renderer.setAnimationLoop(t => {
 </script>
 """
 
+PCR = r"""
+<div id="wrap"><div id="ui"><h4>🧬 3D PCR Thermocycler</h4>
+ Add to the master mix:<div class="row">
+ <button data-r="buffer">Buffer</button><button data-r="dntp">dNTPs</button><button data-r="primers">Primers</button>
+ <button data-r="taq">Taq polymerase</button><button data-r="dna">Template DNA</button></div>
+ <div class="row"><button id="loadt">Load tubes</button><button id="lid">Close lid</button></div>
+ <label>Annealing: <b id="anv">45</b> °C <input type="range" id="anneal" min="40" max="75" value="45"></label>
+ <label>Cycles: <b id="cyv">10</b> <input type="range" id="cycles" min="5" max="40" value="10"></label>
+ <div class="row"><button id="run">▶ Run program</button><button id="abort">■ Abort</button></div>
+ <div id="msg"></div></div>
+ <div id="hint">Drag to rotate · Scroll to zoom</div><div id="err"></div></div>
+<script type="module">
+__COMMON__
+camera.position.set(2.8, 3.4, 4.4); controls.target.set(0.4, 0.7, 0);
+const bodyM = at(new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 1.9), mat(0xe2e8f0, 0.2, 0.5)), 0, 0.5, 0); scene.add(bodyM);
+const blockMat = new THREE.MeshStandardMaterial({color:0x94a3b8, metalness:0.7, roughness:0.3, emissive:0x000000});
+const block = at(new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.6), blockMat), -0.3, 1.04, 0); scene.add(block);
+const tubes = []; for (let k = 0; k < 8; k++) { const t = new THREE.Group(); t.position.set(-0.82 + k * 0.15, 1.6, 0);
+  t.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.03, 0.22, 12), glassMat(0xf0f9ff, 0.7)));
+  const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.025, 0.08, 12), glassMat(0xfde68a, 0.9)); liq.position.y = -0.06; t.add(liq);
+  t.visible = false; scene.add(t); tubes.push(t); }
+const lidG = new THREE.Group(); lidG.position.set(0, 1.0, -0.95); scene.add(lidG);
+const lidM = at(new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.25, 1.9), mat(0xcbd5e1, 0.3, 0.4)), 0, 0.12, 0.95); lidG.add(lidM);
+const screen = makeScreen(0.8, 0.45, 0x38bdf8); screen.position.set(0.75, 0.6, 0.96); scene.add(screen);
+const graph = document.createElement('canvas'); graph.width = 256; graph.height = 128; const gg = graph.getContext('2d');
+const gtex = new THREE.CanvasTexture(graph); const gmesh = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.5), new THREE.MeshBasicMaterial({map: gtex}));
+gmesh.position.set(-0.5, 0.55, 0.96); scene.add(gmesh);
+// master-mix tube
+const mix = new THREE.Group(); mix.position.set(1.6, 0, 1.2); scene.add(mix);
+mix.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.6, 20), glassMat(0xe0f2fe, 0.4)), 0, 0.3, 0));
+const mixLiq = at(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.1, 0.1, 20), glassMat(0xfde68a, 0.9)), 0, 0.08, 0); mix.add(mixLiq); mixLiq.visible = false;
+const added = new Set(); let loaded = false, lidClosed = false, running = false, done = false, t0 = 0, temp = 25, cyc = 0, hist = [], aborted = false;
+const NEED = ['buffer', 'dntp', 'primers', 'taq', 'dna'];
+const NAMES = {buffer: 'buffer (keeps pH and Mg2+ right)', dntp: 'dNTPs (the A, T, G, C building blocks)', primers: 'primers (short DNA that marks where copying starts)', taq: 'Taq polymerase (the heat-stable copying enzyme)', dna: 'template DNA (the DNA you want to copy)'};
+document.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+  const r = b.dataset.r; if (loaded) return Tutor.wrong('The tubes are already in the machine. Add everything to the mix BEFORE loading.');
+  if (added.has(r)) return Tutor.tip('Already added. Adding twice changes the concentrations.');
+  added.add(r); b.classList.add('on'); Sound.down(); mixLiq.visible = true; mixLiq.scale.y = 1 + added.size * 0.9; mixLiq.position.y = 0.04 + added.size * 0.045;
+  if (r === 'taq' && added.size < 4) Tutor.tip('Good practice: add the enzyme near the end and keep it on ice.', true);
+  Tutor.check('Added ' + NAMES[r] + '.') || Tutor.tip('Added ' + NAMES[r] + '.', true);
+});
+$('loadt').onclick = () => {
+  if (added.size < 5) Tutor.warn(`Your mix is missing: ${NEED.filter(x => !added.has(x)).join(', ')}. PCR will fail without every ingredient.`);
+  if (lidClosed) return Tutor.wrong('Open the lid first.');
+  loaded = true; tubes.forEach(t => t.visible = true); Sound.click(); Tutor.check('Tubes loaded into the heating block.');
+};
+$('lid').onclick = () => {
+  if (running) return Tutor.wrong('Never open the lid during a run. The lid is hot and the run will fail.');
+  lidClosed = !lidClosed; $('lid').textContent = lidClosed ? 'Open lid' : 'Close lid'; Sound.pop(); Tutor.check('Lid closed. The heated lid stops water evaporating.');
+};
+$('anneal').oninput = () => { $('anv').textContent = $('anneal').value; Sound.click(); };
+$('anneal').onchange = () => { const a = +$('anneal').value;
+  if (a > 68) Tutor.warn('Too hot! Primers cannot stick to the DNA above about 68 °C, so you get no product.');
+  else if (a < 50) Tutor.warn('Too cold. Primers stick to wrong places, giving extra wrong bands. Use about 55 to 62 °C.');
+  else Tutor.check('Good annealing temperature. Primers bind only to their exact match.'); };
+$('cycles').oninput = () => { $('cyv').textContent = $('cycles').value; Sound.click(); };
+$('cycles').onchange = () => { const c = +$('cycles').value; if (c < 25) Tutor.tip('Too few cycles gives very little DNA. 25 to 35 is typical.'); else if (c > 35) Tutor.tip('More than 35 cycles mostly adds errors and wrong products.'); else Tutor.check(); };
+$('run').onclick = () => {
+  if (!loaded) return Tutor.wrong('Load the tubes first.');
+  if (!lidClosed) return Tutor.wrong('Close the lid before running.');
+  if (running) return;
+  running = true; done = false; aborted = false; t0 = 0; cyc = 0; hist = []; Sound.beep(); Tutor.check('Program started. Watch the block heat and cool.');
+};
+$('abort').onclick = () => { if (!running) return; running = false; aborted = true; Tutor.run(null); Tutor.warn('Run aborted. The samples are incomplete.'); };
+const goodAnneal = () => +$('anneal').value >= 50 && +$('anneal').value <= 68;
+const goodCycles = () => +$('cycles').value >= 25 && +$('cycles').value <= 35;
+Tutor.set([
+  {text: 'Add all 5 ingredients to the master mix: buffer, dNTPs, primers, Taq and template DNA.', hint: 'Click each ingredient button once.', ok: () => added.size === 5},
+  {text: 'Load the tubes into the machine.', ok: () => loaded},
+  {text: 'Close the heated lid.', ok: () => lidClosed},
+  {text: 'Set the annealing temperature to about 55 to 62 °C.', hint: 'Annealing is when primers stick to the DNA. Too hot: they cannot stick. Too cold: they stick anywhere.', ok: () => +$('anneal').value >= 52 && +$('anneal').value <= 65},
+  {text: 'Set 25 to 35 cycles.', ok: goodCycles},
+  {text: 'Press Run program and watch the cycles.', ok: () => running || done},
+  {text: 'Wait for the program to finish.', ok: () => done},
+], 'Welcome! Let us copy a piece of DNA millions of times with PCR.');
+// one cycle = 95 (denature) -> anneal -> 72 (extend). Each stage 0.6 s here.
+const STAGE = 0.6;
+function phase(t) { const k = Math.floor(t / STAGE) % 3; return [95, +$('anneal').value, 72][k]; }
+function drawGraph() {
+  gg.fillStyle = '#020617'; gg.fillRect(0, 0, 256, 128); gg.strokeStyle = '#f97316'; gg.lineWidth = 2; gg.beginPath();
+  hist.slice(-120).forEach((v, k) => { const y = 120 - (v - 20) / 80 * 110; k ? gg.lineTo(k * 2.1, y) : gg.moveTo(0, y); }); gg.stroke();
+  gg.fillStyle = '#94a3b8'; gg.font = '13px monospace'; gg.fillText('95', 2, 20); gg.fillText('°C', 2, 120); gtex.needsUpdate = true;
+}
+let lastDraw = 0, lastStage = -1;
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  lidG.rotation.x += ((lidClosed ? 0 : -1.6) - lidG.rotation.x) * 0.1;
+  tubes.forEach(tb => tb.position.y += ((loaded ? 1.1 : 1.6) - tb.position.y) * 0.1);
+  if (running) {
+    t0 += dt; const target = phase(t0); temp += (target - temp) * Math.min(1, dt * 8);
+    const st = Math.floor(t0 / STAGE); if (st !== lastStage) { lastStage = st; Sound.beep([880, 520, 680][st % 3]); }
+    cyc = Math.floor(t0 / (STAGE * 3)); const N = +$('cycles').value;
+    Tutor.run(cyc / N, `Cycle ${Math.min(cyc + 1, N)} of ${N}: ${['Denaturing 95 °C: DNA strands separate', 'Annealing: primers stick', 'Extending 72 °C: Taq copies DNA'][st % 3]}`);
+    if (cyc >= N) { running = false; done = true; Sound.done(); Tutor.run(1, 'Program complete, holding at 4 °C');
+      const ok = added.size === 5 && goodAnneal();
+      if (!ok) Tutor.wrong(added.size < 5 ? 'No product! Something was missing from the master mix. Every ingredient is needed.' : 'No product or wrong products, because the annealing temperature was wrong.');
+      else Tutor.check(`Done! Starting from 1 copy you now have about 2^${N} = ${Math.pow(2, N).toExponential(1)} copies. Check them on a gel.`); }
+  } else temp += ((done ? 4 : 25) - temp) * Math.min(1, dt * 2);
+  const h = clamp((temp - 25) / 70, 0, 1), c = clamp((25 - temp) / 21, 0, 1);
+  blockMat.emissive.setRGB(h * 0.8, h * 0.15, c * 0.6);
+  hist.push(temp);
+  if (t - lastDraw > 120) { lastDraw = t; drawGraph();
+    screen.userData.draw(`${temp.toFixed(0)}°C`, running ? `CYCLE ${cyc + 1}/${$('cycles').value}` : done ? 'HOLD 4°C' : 'IDLE', running ? 'COPIES ' + Math.pow(2, cyc).toExponential(0) : ''); }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+"""
+
+ECG = r"""
+<div id="wrap"><div id="ui"><h4>❤️ 3D ECG Machine</h4>
+ Place electrode: <b id="cur">RA</b><br><span id="curtxt"></span>
+ <div class="row"><button id="clean">Clean skin</button><button id="relax">Ask patient to relax</button></div>
+ <label><input type="checkbox" id="moving"> Patient moving / talking</label>
+ <div class="row"><button id="rec">▶ Record ECG</button><button id="stop">■ Stop</button></div>
+ <div id="msg"></div></div>
+ <div id="hint">Drag to rotate · Click the glowing spots on the patient to place electrodes</div><div id="err"></div></div>
+<script type="module">
+__COMMON__
+camera.position.set(0.6, 2.0, 4.2); controls.target.set(0.4, 1.2, 0);
+const skin = mat(0xe0ac69, 0, 0.8);
+const torso = at(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.38, 1.1, 24), skin), 0, 1.35, 0); torso.scale.z = 0.7; scene.add(torso);
+scene.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.22, 24, 16), skin), 0, 2.15, 0));
+scene.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.15, 12), skin), 0, 1.95, 0));
+[-1, 1].forEach(s => { scene.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 1.0, 12), skin), s * 0.6, 1.35, 0, 0, 0, s * 0.35));
+  scene.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.08, 1.0, 12), mat(0x1e3a8a, 0, 0.8)), s * 0.2, 0.5, 0)); });
+const cart = at(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.6), mat(0x334155)), 1.6, 0.9, -0.3); scene.add(cart);
+const ecgCv = document.createElement('canvas'); ecgCv.width = 512; ecgCv.height = 200; const eg = ecgCv.getContext('2d');
+const etex = new THREE.CanvasTexture(ecgCv); const emesh = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.5), new THREE.MeshBasicMaterial({map: etex}));
+emesh.position.set(1.6, 1.55, -0.2); scene.add(emesh);
+const SPOTS = [
+  ['RA', 'Right arm: inner right wrist or forearm (red).', [-0.78, 0.92, 0.12], 0xef4444],
+  ['LA', 'Left arm: inner left wrist or forearm (yellow).', [0.78, 0.92, 0.12], 0xfacc15],
+  ['RL', 'Right leg: right ankle (black, the ground).', [-0.2, 0.1, 0.13], 0x111827],
+  ['LL', 'Left leg: left ankle (green).', [0.2, 0.1, 0.13], 0x22c55e],
+  ['V1', 'V1: 4th intercostal space, just RIGHT of the breastbone.', [-0.07, 1.55, 0.31], 0xffffff],
+  ['V2', 'V2: 4th intercostal space, just LEFT of the breastbone.', [0.07, 1.55, 0.31], 0xffffff],
+  ['V3', 'V3: halfway between V2 and V4.', [0.16, 1.47, 0.3], 0xffffff],
+  ['V4', 'V4: 5th intercostal space, mid-clavicular line (below the middle of the left collarbone).', [0.25, 1.39, 0.28], 0xffffff],
+  ['V5', 'V5: same level as V4, front of the armpit (anterior axillary line).', [0.36, 1.39, 0.2], 0xffffff],
+  ['V6', 'V6: same level as V4, middle of the armpit (mid-axillary line).', [0.43, 1.39, 0.06], 0xffffff],
+];
+const spots = SPOTS.map(([n, , p, col], k) => { const m = at(new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({color:0x38bdf8, transparent:true, opacity:0.5})), ...p);
+  m.userData = {k, col}; scene.add(m); return m; });
+window.__lab3d = {camera, spots};
+let order = 0, cleaned = false, relaxed = false, recording = false, recorded = 0, phaseT = 0, x = 0, lastBeat = 0;
+function showCur() { $('cur').textContent = order < 10 ? SPOTS[order][0] : 'all placed ✓'; $('curtxt').textContent = order < 10 ? SPOTS[order][1] : ''; }
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+renderer.domElement.addEventListener('click', e => {
+  const r = renderer.domElement.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(spots)[0]; if (!hit || order >= 10) return;
+  if (!cleaned) return Tutor.wrong('Clean the skin first. Oil and sweat give a noisy trace.');
+  const k = hit.object.userData.k;
+  if (hit.object.userData.placed) return Tutor.tip('An electrode is already there.');
+  if (k !== order) return Tutor.wrong(`That is the ${SPOTS[k][0]} position, not ${SPOTS[order][0]}. ${SPOTS[order][1]}`);
+  hit.object.userData.placed = true; hit.object.material = new THREE.MeshStandardMaterial({color: hit.object.userData.col, emissive: hit.object.userData.col, emissiveIntensity: 0.4}); hit.object.scale.setScalar(1.4);
+  Sound.pop(); order++; showCur();
+  if (!Tutor.check(order === 10 ? 'All 10 electrodes placed. That gives the 12-lead ECG.' : undefined)) Tutor.tip(`✓ ${SPOTS[order - 1][0]} placed. Next electrode: ${order < 10 ? SPOTS[order][1] : ''}`, true);
+});
+$('clean').onclick = () => { cleaned = true; Sound.hiss(0.2, 4000); setTimeout(() => Sound.hiss(0), 500); Tutor.check('Skin cleaned with alcohol swab. Good contact means a clean signal.'); };
+$('relax').onclick = () => { relaxed = true; $('moving').checked = false; Sound.beep(); Tutor.check('The patient is lying still and breathing normally.'); };
+$('moving').onchange = () => { relaxed = !$('moving').checked; if (!relaxed) Tutor.warn('Movement makes a wobbly, noisy trace (artefact). Ask the patient to relax.'); };
+$('rec').onclick = () => {
+  if (order < 10) return Tutor.wrong(`Place all electrodes first. ${10 - order} still to go.`);
+  recording = true; recorded = 0; Sound.beep(); if (!relaxed) Tutor.warn('Recording, but the patient is moving. Look at the noise!'); else Tutor.check('Recording. Watch the waves and listen to the beeps.');
+};
+$('stop').onclick = () => { recording = false; Tutor.run(null); };
+Tutor.set([
+  {text: 'Clean the skin where the electrodes go.', ok: () => cleaned},
+  {text: 'Place all 10 electrodes: click the glowing spots in the order shown in the left panel.', hint: 'Start with the limbs (RA, LA, RL, LL), then the chest leads V1 to V6.', ok: () => order === 10},
+  {text: 'Ask the patient to relax and lie still.', ok: () => relaxed},
+  {text: 'Press Record ECG and record for 10 seconds.', ok: () => recorded >= 10 && relaxed},
+], 'Welcome! Let us record a 12-lead ECG.');
+showCur();
+function ecgAt(p) {   // p 0..1 within one beat
+  const g = (c, w, a) => a * Math.exp(-(((p - c) / w) ** 2));
+  return g(0.18, 0.035, 0.15) - g(0.36, 0.012, 0.15) + g(0.4, 0.014, 1.2) - g(0.43, 0.012, 0.3) + g(0.68, 0.06, 0.3);
+}
+eg.fillStyle = '#04150c'; eg.fillRect(0, 0, 512, 200);
+let prevY = 100;
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  spots.forEach(s => { if (!s.userData.placed) s.material.opacity = s.userData.k === order ? 0.5 + Math.sin(t / 200) * 0.4 : 0.15; });
+  if (recording) {
+    recorded += dt; Tutor.run(Math.min(recorded / 10, 1), `Recording… heart rate 75 bpm · ${Math.min(recorded, 10).toFixed(0)} of 10 s`);
+    phaseT += dt / 0.8;   // 75 bpm
+    if (Math.floor(phaseT) !== lastBeat) { lastBeat = Math.floor(phaseT); Sound.beep(1000); }
+    for (let s = 0; s < 3; s++) {
+      const p = (phaseT + s * dt / 3 / 0.8) % 1; const noise = relaxed ? 0 : (Math.sin(t / 90 + s) * 8 + (Math.random() - 0.5) * 14);
+      const y = 120 - ecgAt(p) * 80 + noise;
+      eg.fillStyle = '#04150c'; eg.fillRect(x, 0, 6, 200); eg.strokeStyle = '#4ade80'; eg.lineWidth = 2; eg.beginPath(); eg.moveTo(x - 1, prevY); eg.lineTo(x, y); eg.stroke();
+      prevY = y; x = (x + 1) % 512;
+    }
+    eg.fillStyle = '#4ade80'; eg.font = '16px monospace'; eg.fillText('HR 75', 440, 20); etex.needsUpdate = true;
+    if (recorded >= 10 && recorded - dt < 10) { Sound.done(); if (relaxed) Tutor.check('ECG recorded! Each beat: P wave (atria), QRS complex (ventricles), T wave (recovery). Normal sinus rhythm.'); }
+  }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+"""
+
+XRAY = r"""
+<div id="wrap"><div id="ui"><h4>☢️ 3D X-ray Machine</h4>
+ <div class="row"><button id="apron">Lead apron on patient</button><button id="pos">Position patient</button></div>
+ <label>Collimation (beam size): <b id="colv">40</b> cm <input type="range" id="col" min="10" max="45" value="45"></label>
+ <label>kVp (penetration): <b id="kvv">60</b> <input type="range" id="kv" min="40" max="130" value="60"></label>
+ <label>mAs (amount): <b id="mav">2</b> <input type="range" id="ma" min="1" max="20" value="2"></label>
+ <div class="row"><button id="shield">Go behind the shield</button><button id="hold">"Breathe in and hold"</button></div>
+ <div class="row"><button id="expose">☢️ Expose</button></div>
+ <div id="msg"></div></div>
+ <canvas id="view" width="150" height="150" style="border-radius:8px"></canvas>
+ <div id="hint">Drag to rotate · Scroll to zoom</div><div id="err"></div></div>
+<script type="module">
+__COMMON__
+camera.position.set(3.2, 2.6, 4.4); controls.target.set(0.3, 1.2, 0);
+const skin = mat(0xe0ac69, 0, 0.8);
+const detector = at(new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.5, 0.15), mat(0x475569)), 0, 1.4, -0.6); scene.add(detector);
+scene.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.5, 0.15), mat(0x94a3b8)), 0, 1.25, -0.8));
+const pat = new THREE.Group(); pat.position.set(1.4, 0, 0.6); scene.add(pat);
+pat.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.9, 20), skin), 0, 1.45, 0)); pat.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 14), skin), 0, 2.08, 0));
+pat.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 1.0, 12), mat(0x1e3a8a)), -0.12, 0.5, 0)); pat.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 1.0, 12), mat(0x1e3a8a)), 0.12, 0.5, 0));
+const apronM = at(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.5, 20, 1, true), mat(0x1d4ed8, 0.1, 0.6)), 0, 0.85, 0); apronM.visible = false; pat.add(apronM);
+const head = new THREE.Group(); head.position.set(0, 1.45, 2.4); scene.add(head);
+head.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.5), mat(0xe2e8f0)), 0, 0, 0));
+head.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.2), mat(0x334155)), 0, 0, -0.32));
+scene.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.6, 0.12), mat(0x94a3b8)), 0, 1.3, 2.75));
+const lightField = at(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({color:0xfef08a, transparent:true, opacity:0.25, side:THREE.DoubleSide})), 0, 1.45, -0.5); scene.add(lightField);
+const shieldM = at(new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.0, 0.1), glassMat(0x93c5fd, 0.4)), 2.6, 1.0, 2.2, 0, -0.6); scene.add(shieldM);
+const tech = new THREE.Group(); scene.add(tech); tech.position.set(1.0, 0, 2.0);
+tech.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 1.0, 16), mat(0x0d9488)), 0, 1.0, 0)); tech.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), skin), 0, 1.65, 0));
+const flash = new THREE.PointLight(0xc4b5fd, 0, 6); flash.position.set(0, 1.45, 1.6); scene.add(flash);
+let apron = false, positioned = false, behind = false, held = false, exposures = 0, good = false, flashT = 0;
+const V = id => +$(id).value;
+const view = $('view').getContext('2d');
+function drawXray() {
+  const e = V('kv') / 75 * Math.sqrt(V('ma') / 8);   // exposure index, 1 = ideal
+  view.fillStyle = '#000'; view.fillRect(0, 0, 150, 150);
+  const lung = clamp(0.95 - e * 0.55, 0, 1), bone = clamp(1.25 - e * 0.45, 0, 1), soft = clamp(1.1 - e * 0.5, 0, 1);
+  const c = v => `rgb(${(v * 255) | 0},${(v * 255) | 0},${(v * 255) | 0})`;
+  view.fillStyle = c(soft); view.fillRect(15, 10, 120, 140);
+  view.fillStyle = c(lung * 0.5); view.beginPath(); view.ellipse(52, 70, 26, 45, 0.08, 0, 6.28); view.ellipse(98, 70, 26, 45, -0.08, 0, 6.28); view.fill();
+  view.fillStyle = c(soft * 0.95); view.beginPath(); view.ellipse(82, 95, 22, 20, 0, 0, 6.28); view.fill();
+  view.strokeStyle = c(bone); view.lineWidth = 3;
+  for (let k = 0; k < 8; k++) { view.beginPath(); view.ellipse(75, 30 + k * 12, 52, 10, 0, 3.4, 6.0); view.stroke(); }
+  view.fillStyle = c(bone); view.fillRect(71, 10, 8, 135);
+  const col = V('col'); if (col < 25) { view.fillStyle = '#000'; const m = (25 - col) * 3; view.fillRect(0, 0, m, 150); view.fillRect(150 - m, 0, m, 150); }
+  if (!held) { view.filter = 'blur(2px)'; view.drawImage(view.canvas, 0, 0); view.filter = 'none'; }
+  return e;
+}
+function upd() {
+  const c = V('col'); lightField.scale.set(c / 30, c / 30, 1);
+  $('colv').textContent = c; $('kvv').textContent = V('kv'); $('mav').textContent = V('ma');
+}
+['col', 'kv', 'ma'].forEach(id => { $(id).oninput = () => { upd(); Sound.click(); }; });
+$('col').onchange = () => { const c = V('col'); if (c > 38) Tutor.warn('The beam is wider than the chest. That gives extra radiation to the patient. Narrow it to just the chest.'); else if (c < 25) Tutor.warn('Too narrow. Part of the lungs will be cut off.'); else Tutor.check('Collimated to the chest only. Less radiation and a sharper image.'); };
+$('kv').onchange = () => Tutor.check(); $('ma').onchange = () => Tutor.check();
+$('apron').onclick = () => { apron = true; apronM.visible = true; Sound.pop(); Tutor.check('Lead apron protects the abdomen and reproductive organs.'); };
+$('pos').onclick = () => { positioned = true; Sound.click(); Tutor.check('Patient standing with the chest against the detector, shoulders rolled forward.'); };
+$('shield').onclick = () => { behind = true; Sound.click(); Tutor.check('You are behind the lead glass shield. Distance and shielding protect you.'); };
+$('hold').onclick = () => { held = true; Sound.beep(); Tutor.check('Deep breath in expands the lungs and stops movement blur.'); setTimeout(() => { held = false; }, 12000); };
+$('expose').onclick = () => {
+  if (!positioned) return Tutor.wrong('Position the patient first.');
+  if (!behind) return Tutor.wrong('STOP! You are still in the room. Go behind the shield before exposing. Never expose yourself to radiation.');
+  if (!apron) Tutor.warn('Exposed without a lead apron. Always protect the parts of the patient that do not need imaging.');
+  exposures++; flashT = 1; Sound.beep(1400); setTimeout(() => Sound.beep(1400), 250);
+  const e = drawXray(); good = false;
+  if (!held) Tutor.wrong('The image is blurred because the patient was breathing. Say "Breathe in and hold" just before exposing.');
+  else if (e < 0.75) Tutor.wrong('Underexposed: the image is too white and the lungs are not visible. Increase kVp or mAs. Try about 75 kVp and 8 mAs.');
+  else if (e > 1.35) Tutor.wrong('Overexposed: the image is too dark, and the patient got extra dose. Lower kVp or mAs.');
+  else { good = true; Tutor.check('Great chest X-ray! Ribs, spine, heart and dark air-filled lungs are all clear.'); }
+  msg(`Exposure #${exposures}. ${good ? '✅ Diagnostic quality.' : 'Repeat needed.'} Remember ALARA: as low as reasonably achievable.`);
+};
+Tutor.set([
+  {text: 'Put the lead apron on the patient.', ok: () => apron},
+  {text: 'Position the patient against the detector.', ok: () => positioned},
+  {text: 'Narrow the beam (collimation) to just the chest, about 30 to 35 cm.', ok: () => V('col') >= 25 && V('col') <= 38},
+  {text: 'Set exposure for a chest: about 75 kVp and 8 mAs.', hint: 'kVp controls penetration, mAs controls the amount of X-rays.', ok: () => Math.abs(V('kv') - 75) <= 15 && V('ma') >= 5 && V('ma') <= 12},
+  {text: 'Go behind the shield.', ok: () => behind},
+  {text: 'Say "Breathe in and hold", then press Expose.', ok: () => good},
+], 'Welcome! Let us take a safe chest X-ray.');
+upd(); view.fillStyle = '#111'; view.fillRect(0, 0, 150, 150);
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  tech.position.x += ((behind ? 2.9 : 1.0) - tech.position.x) * 0.06; tech.position.z += ((behind ? 2.7 : 2.0) - tech.position.z) * 0.06;
+  pat.position.x += ((positioned ? 0 : 1.4) - pat.position.x) * 0.06; pat.position.z += ((positioned ? -0.3 : 0.6) - pat.position.z) * 0.06;
+  pat.scale.y = 1 + (held ? 0.02 : Math.sin(t / 600) * 0.01);
+  if (flashT > 0) { flashT -= dt * 2; flash.intensity = 30 * Math.max(flashT, 0); }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+"""
+
 MACHINES = {"microscope": MICROSCOPE, "centrifuge": CENTRIFUGE, "spectrophotometer": SPECTRO,
-            "micropipette": PIPETTE, "autoclave": AUTOCLAVE, "gel": GEL}
+            "micropipette": PIPETTE, "autoclave": AUTOCLAVE, "gel": GEL,
+            "pcr": PCR, "ecg": ECG, "xray": XRAY}
 
 
 def machine_page(name, height=HEIGHT):
@@ -964,13 +1256,28 @@ def gel_3d(k):
     render_machine("gel")
 
 
+def pcr_3d(k):
+    render_machine("pcr")
+
+
+def ecg_3d(k):
+    render_machine("ecg")
+
+
+def xray_3d(k):
+    render_machine("xray")
+
+
 _M = ("🧊 3D Microscope", microscope_3d)
 _C = ("🧊 3D Centrifuge", centrifuge_3d)
 _S = ("🧊 3D Spectrophotometer", spectrophotometer_3d)
 _P = ("🧊 3D Micropipette", micropipette_3d)
 _A = ("🧊 3D Autoclave", autoclave_3d)
 _G = ("🧊 3D Gel electrophoresis", gel_3d)
-TOOLS_3D = [_M, _C, _S, _P, _A, _G]
+_R = ("🧊 3D PCR thermocycler", pcr_3d)
+_E = ("🧊 3D ECG machine", ecg_3d)
+_X = ("🧊 3D X-ray machine", xray_3d)
+TOOLS_3D = [_M, _C, _S, _P, _A, _G, _R, _E, _X]
 
 # The older 2D tool each 3D machine replaces (by function name).
 REPLACES = {"microscope_3d": "virtual_microscope", "centrifuge_3d": "virtual_centrifuge",
@@ -988,6 +1295,16 @@ LAB3D_BY_FIELD = {
     "Pharm.D": [_C, _S, _P], "B.Sc Physics / Chemistry / Maths": [_S], "B.Sc Nutrition & Dietetics": [_S],
     "BAMS (Ayurveda)": [_M], "BHMS (Homoeopathy)": [_M],
 }
+
+
+for _f, _t in [
+    ("MBBS", [_E, _X]), ("BDS", [_X]), ("B.Sc Nursing", [_E]), ("GNM", [_E]), ("Pharm.D", [_E]),
+    ("BPT (Physiotherapy)", [_E]), ("B.Sc Radiology & Imaging", [_X]), ("BMLT (Medical Lab Technology)", [_R]),
+    ("B.Tech Biotechnology", [_R]), ("B.Sc Biotechnology", [_R]), ("B.Sc Microbiology", [_R]), ("B.Sc Biochemistry", [_R]),
+    ("B.Sc Genetics", [_R]), ("Bioinformatics", [_R]), ("B.Sc Forensic Science", [_R]), ("B.Sc Life Sciences (Zoology / Botany)", [_R]),
+    ("B.V.Sc & AH (Veterinary)", [_X]),
+]:
+    LAB3D_BY_FIELD[_f] = LAB3D_BY_FIELD.get(_f, []) + _t
 
 
 def tools_for(field_name, *tool_lists):

@@ -76,6 +76,7 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer
     border: 2px solid #7dd3fc !important; color: #ffffff !important; font-weight: 800 !important;
     background: linear-gradient(135deg, #1769aa, #7045b5) !important;
 }
+.st-key-topbar_pricing button { color: #fbbf24 !important; background: transparent !important; border: 1px solid rgba(251,191,36,0.6) !important; }
 </style>
 """
 
@@ -178,6 +179,8 @@ def render_topbar(login_page, menu_pages, student_page=None, idea_page=None, pro
                       horizontal_alignment="right", vertical_alignment="center"):
         st.markdown('<p class="orinnco-brand">ORINNCO</p>', unsafe_allow_html=True)
         sound_toggle_button()
+        if st.button("💎 Pricing", key="topbar_pricing"):
+            st.switch_page("pricing.py")
         if user and student_page is not None:
             if st.button("📚 Education", key="topbar_student_hub"):
                 st.switch_page(student_page)

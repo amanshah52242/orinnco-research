@@ -523,6 +523,7 @@ TOOLS_BY_FIELD = {
 
 
 def render_domain_tools(field_name):
+    from core.billing import lock_label, render_locked, tool_locked  # PRO_GATE
     from core.edu_tools2 import EXTRA_TOOLS
     from core.lab3d import tools_for
     tools = tools_for(field_name, TOOLS_BY_FIELD.get(field_name, []), EXTRA_TOOLS.get(field_name, []))
@@ -533,8 +534,13 @@ def render_domain_tools(field_name):
     st.caption("🧪 These are learning SIMULATIONS. Real machines and methods differ: always follow your lab manual, "
                "teacher or supervisor.")
     names = [t[0] for t in tools]
-    choice = st.radio("Tool", names, horizontal=True, key="tool_pick_" + field_name, label_visibility="collapsed")
+    choice = st.radio("Tool", names, format_func=lambda n, _t=dict(tools): lock_label(n, _t[n]), horizontal=True, key="tool_pick_" + field_name, label_visibility="collapsed")
     fn = dict(tools)[choice]
+    if tool_locked(fn):  # PRO_GATE
+        with st.container(border=True):
+            st.subheader(choice)
+            render_locked(choice)
+        return
     with st.container(border=True):
         st.subheader(choice)
         fn("t_" + field_name + "_" + fn.__name__ + "_")

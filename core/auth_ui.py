@@ -20,10 +20,6 @@ def render_auth_page():
     user = restore_session()
 
     if user:
-        st.sidebar.success(f"Signed in: {user['email']}")
-        if st.sidebar.button("Log out", key="orinnco_logout"):
-            sign_out()
-            st.rerun()
         return user
 
     st.markdown(

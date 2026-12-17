@@ -199,6 +199,10 @@ def render_topbar(login_page, menu_pages, student_page=None, idea_page=None, pro
         sound_toggle_button()
         if st.button("💎 Pricing", key="topbar_pricing"):
             st.switch_page("pricing.py")
+        from core.admin_tools import looks_like_admin
+        if user and looks_like_admin():
+            if st.button("🛠️ Admin", key="topbar_admin"):
+                st.switch_page("admin.py")
         if user and student_page is not None:
             if st.button("📚 Education", key="topbar_student_hub"):
                 st.switch_page(student_page)

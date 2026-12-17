@@ -6,6 +6,7 @@ from core.ai_popup import render_ai_button
 from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
 from core.footer import render_footer
+from core.admin_tools import looks_like_admin
 
 st.set_page_config(
     page_title="ORINNCO Research | Bioinformatics & Scientific Research",
@@ -25,10 +26,11 @@ education = st.Page("education_hub.py", title="Education Hub", icon="📚")
 profile_page = st.Page("profile_page.py", title="My Profile", icon="👤", url_path="profile")
 legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_path="legal")
 pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pricing")
+admin_page = st.Page("admin.py", title="Admin", icon="🛠️", url_path="admin")
 # LOGIN_GATE: before login only the home page (with the login form) exists
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
-    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page, pricing_page], position="hidden")
+    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page, pricing_page] + ([admin_page] if looks_like_admin() else []), position="hidden")
 else:
     pg = st.navigation([home, legal_page, pricing_page], position="hidden")
 

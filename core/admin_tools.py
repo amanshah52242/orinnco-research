@@ -1,0 +1,120 @@
+"""Founder-only admin tools. Every function here uses the server-side Supabase service key,
+so it must only be called after verify_admin() has passed.
+
+Who is an admin: the emails in the ADMIN_EMAILS secret (comma separated), or the default below.
+"""
+import datetime as dt
+
+import streamlit as st
+
+from core.auth import get_authenticated_supabase_client
+from core.billing import _secret, service_client
+
+DEFAULT_ADMIN_EMAILS = "amanshah52242@gmail.com"
+
+# Tables counted on the Overview tab: (table, label, emoji)
+ACTIVITY_TABLES = [
+    ("research_projects", "Research projects", "📝"),
+    ("research_notes", "Research notes", "🗒️"),
+    ("research_papers", "Saved papers", "📚"),
+    ("blast_results", "Saved BLAST results", "🧬"),
+    ("idea_submissions", "Idea submissions", "💡"),
+    ("institution_enquiries", "College enquiries", "🏫"),
+    ("certificates", "Certificates issued", "🎓"),
+    ("payments", "Payment attempts", "💳"),
+]
+IDEA_STATUSES = ["Submitted", "Under review", "Shortlisted", "Approved", "Rejected"]
+ENQUIRY_STATUSES = ["new", "contacted", "demo done", "pilot", "won", "lost"]
+
+
+def admin_emails():
+    raw = _secret("ADMIN_EMAILS", DEFAULT_ADMIN_EMAILS) or DEFAULT_ADMIN_EMAILS
+    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+
+
+def looks_like_admin():
+    """Cheap check (no network) used only to show the Admin button. The page itself calls verify_admin()."""
+    user = st.session_state.get("sb_user") or {}
+    return (user.get("email") or "").lower() in admin_emails()
+
+
+def verify_admin():
+    """Strong check: ask Supabase who owns the current login token, and compare that email."""
+    if not looks_like_admin():
+        return False
+    try:
+        client = get_authenticated_supabase_client()
+        user = client.auth.get_user().user
+    except Exception:
+        return False
+    return bool(user and (user.email or "").lower() in admin_emails() and getattr(user, "email_confirmed_at", None))
+
+
+def _now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def _time(v):
+    if not v:
+        return None
+    if isinstance(v, dt.datetime):
+        return v if v.tzinfo else v.replace(tzinfo=dt.timezone.utc)
+    try:
+        return dt.datetime.fromisoformat(str(v).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def list_users(max_users=5000):
+    """All sign-ups as simple dicts (email, created, last sign-in, confirmed)."""
+    db = service_client()
+    out, page = [], 1
+    while len(out) < max_users:
+        batch = db.auth.admin.list_users(page=page, per_page=1000) or []
+        for u in batch:
+            out.append({"id": u.id, "email": u.email, "created_at": _time(u.created_at),
+                        "last_sign_in_at": _time(getattr(u, "last_sign_in_at", None)),
+                        "confirmed": bool(getattr(u, "email_confirmed_at", None))})
+        if len(batch) < 1000:
+            break
+        page += 1
+    return out
+
+
+def count_rows(table):
+    """Number of rows in a table, or None if the table does not exist yet."""
+    try:
+        return service_client().table(table).select("*", count="exact", head=True).execute().count
+    except Exception:
+        return None
+
+
+def fetch(table, order="created_at", limit=500):
+    try:
+        return (service_client().table(table).select("*").order(order, desc=True).limit(limit).execute().data) or []
+    except Exception:
+        return []
+
+
+def subscriptions_by_user():
+    return {r["user_id"]: r for r in fetch("subscriptions", order="updated_at", limit=5000)}
+
+
+def set_status(table, row_id, status):
+    service_client().table(table).update({"status": status}).eq("id", row_id).execute()
+
+
+def grant_pro(user_id, days, plan="pro"):
+    end = _now() + dt.timedelta(days=int(days))
+    service_client().table("subscriptions").upsert({
+        "user_id": user_id, "plan": plan, "status": "active",
+        "current_period_end": end.isoformat(), "updated_at": _now().isoformat(),
+    }).execute()
+    return end
+
+
+def remove_pro(user_id):
+    service_client().table("subscriptions").upsert({
+        "user_id": user_id, "plan": "free", "status": "cancelled",
+        "current_period_end": _now().isoformat(), "updated_at": _now().isoformat(),
+    }).execute()

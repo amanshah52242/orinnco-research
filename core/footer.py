@@ -25,6 +25,8 @@ def render_footer(legal_page):
     st.markdown(FOOTER_CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_footer", horizontal=True, vertical_alignment="center", gap="small"):
         st.markdown('<p class="orinnco-copy">© 2026 ORINNCO Research</p>', unsafe_allow_html=True)
+        st.markdown('<p class="orinnco-copy"><a href="https://www.youtube.com/@heym.a.n" target="_blank">▶️ YouTube</a></p>',
+                    unsafe_allow_html=True)
         for i, doc in enumerate(DOCS):
             if st.button(doc, key=f"footer_legal_{i}", type="tertiary"):
                 st.session_state["legal_doc"] = doc

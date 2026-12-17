@@ -2,6 +2,9 @@ import streamlit as st
 
 LANGUAGES = ["English", "हिन्दी (Hindi)"]
 
+# Official ORINNCO YouTube channel (all tutorial videos)
+YOUTUBE_CHANNEL = "https://www.youtube.com/@heym.a.n"
+
 # ------------------------------------------------------------------
 # VIDEOS: paste a YouTube (or any video) link for a tool and language.
 # Leave it "" until the video is ready; the written steps show instead.
@@ -270,6 +273,8 @@ def _tutorial_body(home_page):
     tool = c2.selectbox("Tool", list(GUIDES), key="tutorial_tool")
     text = UI_TEXT[language]
     guide = GUIDES[tool]
+
+    st.link_button("▶️ Watch all tutorials on our YouTube channel", YOUTUBE_CHANNEL)
 
     video = TUTORIAL_VIDEOS.get(tool, {}).get(language, "")
     if video:

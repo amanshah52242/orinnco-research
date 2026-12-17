@@ -29,7 +29,30 @@ header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer
     font-weight: 800; letter-spacing: 6px; font-size: 22px;
     color: #7dd3fc; z-index: 999989; pointer-events: none;
 }
-.st-key-orinnco_topbar [data-testid="stPopover"] button {
+/* Purana sidebar band: saare options ab Menu panel me hain */
+[data-testid="stSidebar"],
+[data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapsedControl"] { display: none !important; }
+
+/* Menu panel ko left side drawer jaisa dikhao */
+[role="dialog"]:has(.st-key-orinnco_menu_panel) {
+    position: fixed !important; left: 0 !important; top: 0 !important;
+    margin: 0 !important; height: 100vh !important; max-height: 100vh !important;
+    width: 340px !important; max-width: 90vw !important;
+    border-radius: 0 16px 16px 0 !important;
+    background: #0f1424 !important; overflow-y: auto !important;
+}
+[role="dialog"]:has(.st-key-orinnco_menu_panel) h2,
+[role="dialog"]:has(.st-key-orinnco_menu_panel) [data-testid="stCaptionContainer"] {
+    color: #7dd3fc !important; letter-spacing: 2px;
+}
+.st-key-orinnco_menu_panel button { justify-content: flex-start !important; padding: 6px 14px !important; }
+
+.st-key-orinnco_menu {
+    position: fixed; top: 10px; left: 20px;
+    width: auto !important; z-index: 1000000;
+}
+.st-key-orinnco_menu button {
     color: #ffffff !important; background: transparent !important;
     border: 1px solid rgba(255,255,255,0.35) !important;
 }
@@ -99,8 +122,28 @@ HOME_SECTIONS = [
 ]
 
 
-def _open_section(name):
-    st.session_state["home_section"] = name
+def _go(page, section=None):
+    if section:
+        st.session_state["home_section"] = section
+    st.switch_page(page)
+
+
+@st.dialog("ORINNCO Menu")
+def menu_panel(login_page, menu_pages):
+    """Left side panel: saare options ek jagah. Option chunte hi band ho jaata hai."""
+    with st.container(key="orinnco_menu_panel"):
+        st.caption("RESEARCH")
+        for name, icon in HOME_SECTIONS:
+            if st.button(f"{icon} {name}", key=f"menu_{name}", use_container_width=True):
+                _go(login_page, name)
+
+        st.caption("TOOLS")
+        for page in menu_pages:
+            if page is not login_page:
+                if st.button(page.title, key=f"tool_{page.url_path}", use_container_width=True):
+                    _go(page)
+
+        st.caption("ORINNCO · SCIENCE • TECHNOLOGY • DISCOVERY")
 
 
 def render_topbar(login_page, menu_pages):
@@ -108,23 +151,16 @@ def render_topbar(login_page, menu_pages):
     st.markdown(TOPBAR_CSS, unsafe_allow_html=True)
     user = st.session_state.get("sb_user")
 
+    if user:
+        # Menu button: top bar me left side par
+        with st.container(key="orinnco_menu"):
+            if st.button("☰ Menu", key="open_menu_panel"):
+                menu_panel(login_page, menu_pages)
+
     with st.container(key="orinnco_topbar", horizontal=True,
                       horizontal_alignment="right", vertical_alignment="center"):
         st.markdown('<p class="orinnco-brand">ORINNCO</p>', unsafe_allow_html=True)
         if user:
-            with st.popover("☰ Menu"):
-                research_col, tools_col = st.columns(2, gap="medium")
-                with research_col:
-                    st.caption("RESEARCH")
-                    for name, icon in HOME_SECTIONS:
-                        if st.button(f"{icon} {name}", key=f"menu_{name}",
-                                     on_click=_open_section, args=(name,)):
-                            st.switch_page(login_page)
-                with tools_col:
-                    st.caption("TOOLS")
-                    for page in menu_pages:
-                        if page is not login_page:
-                            st.page_link(page)
             st.markdown(f'<p class="orinnco-email">{user.get("email", "")}</p>',
                         unsafe_allow_html=True)
             if st.button("Log out", key="topbar_logout"):

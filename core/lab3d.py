@@ -47,6 +47,19 @@ HEAD = """
   #tlist li.cur{color:#fde68a;font-weight:600}
   .shake{animation:shk .35s}
   @keyframes shk{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+  #bench{position:absolute;inset:0;z-index:4;overflow:auto;background:rgba(6,10,26,.96);padding:14px 314px 14px 16px;box-sizing:border-box;font-size:13px}
+  #bench h3{margin:0 0 6px;color:#7dd3fc}
+  #bench .bsub{margin:10px 0 6px;color:#fbbf24;font-weight:600}
+  #bench .bexp{display:flex;flex-wrap:wrap;gap:8px}
+  #bench .card{flex:1 1 170px;border:1px solid #2b3550;border-radius:10px;padding:8px;cursor:pointer;background:#111a33}
+  #bench .card span{display:block;color:#94a3b8;font-size:12px;margin-top:3px}
+  #bench .card.sel,#bench .chip.sel{border-color:#22c55e;background:#0f3d2a}
+  #bench .bcat{margin-top:8px}
+  #bench .chip{margin:4px 6px 0 0;padding:5px 9px;border:1px solid #2b3550;border-radius:999px;cursor:pointer;background:#111a33;font-size:12.5px}
+  #bench .row{display:flex;flex-wrap:wrap}
+  #bench button{margin:4px 6px 0 0;padding:6px 11px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;color:#e2e8ff;cursor:pointer}
+  #benchbtn{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:3;padding:5px 11px;border-radius:8px;border:1px solid #fbbf24;background:#2a1f05;color:#fde68a;cursor:pointer;font-size:12px}
+  #tutor{z-index:5}
   #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;color:#fca5a5}
 </style>
 <script type="importmap">
@@ -208,6 +221,70 @@ function makeParticles(n, color, size=0.05) {
   for (let k = 0; k < n; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), m); p.userData.t = Math.random(); grp.add(p); }
   grp.visible = false; return grp;
 }
+
+// ---------- lab bench: choose the experiment, materials, reagents and safety gear ----------
+const PPE = {
+  coat: ['coat', '🥼 Lab coat', 'Protects your skin and clothes from spills.'],
+  gloves: ['gloves', '🧤 Nitrile gloves', 'Protect your hands from samples and chemicals.'],
+  goggles: ['goggles', '🥽 Safety goggles', 'Protect your eyes from splashes.'],
+  mask: ['mask', '😷 Face mask', 'Protects you from aerosols and the sample from you.'],
+  sandals: ['sandals', '🩴 Open sandals', 'Footwear.'],
+};
+const NO_SANDALS = 'Never wear open footwear in a lab. Spills and broken glass can hurt your feet. Wear closed shoes.';
+const Bench = (() => {
+  let cfg = null, exp = null, ready = false, cb = null, helpN = 0;
+  const picked = new Set();
+  const el = document.createElement('div'); el.id = 'bench'; wrap.appendChild(el);
+  const btn = document.createElement('button'); btn.id = 'benchbtn'; btn.textContent = '🧪 Lab bench'; btn.onclick = () => { el.style.display = 'block'; render(); }; wrap.appendChild(btn);
+  const all = () => cfg.cats.flatMap(c => c.items);
+  const find = id => all().find(x => x[0] === id) || [id, id, ''];
+  function render() {
+    el.innerHTML = `<h3>🧪 Lab bench: ${cfg.title}</h3><div class="bsub">1. Choose your experiment</div><div class="bexp">`
+      + cfg.exps.map(e => `<div class="card ${exp === e ? 'sel' : ''}" data-e="${e.id}"><b>${e.name}</b><span>${e.aim}</span></div>`).join('')
+      + `</div><div class="bsub">2. Take everything you need from the shelves (tap again to put it back)</div>`
+      + cfg.cats.map(c => `<div class="bcat"><b>${c.name}</b><div class="row">${c.items.map(([id, l]) => `<div class="chip ${picked.has(id) ? 'sel' : ''}" data-i="${id}">${l}</div>`).join('')}</div></div>`).join('')
+      + `<div class="row" style="margin-top:10px"><button id="bgo">✅ Start experiment</button><button id="bhelp">💡 What do I still need?</button>${ready ? '<button id="bclose">Close</button>' : ''}</div>`;
+    el.querySelectorAll('[data-e]').forEach(c => c.onclick = () => {
+      exp = cfg.exps.find(e => e.id === c.dataset.e); helpN = 0; Sound.click(); render();
+      Tutor.tip(`${exp.name}. ${exp.aim} Now pick the materials for it.`);
+    });
+    el.querySelectorAll('[data-i]').forEach(c => c.onclick = () => {
+      const id = c.dataset.i; Sound.click();
+      if (picked.has(id)) picked.delete(id); else { picked.add(id); Tutor.tip(`${find(id)[1]}: ${find(id)[2]}`, true); }
+      c.classList.toggle('sel', picked.has(id));
+    });
+    $('bgo').onclick = start; $('bhelp').onclick = help;
+    if (ready) $('bclose').onclick = () => { el.style.display = 'none'; };
+  }
+  function check() {
+    if (!exp) return {msg: 'First choose an experiment at the top.'};
+    const need = new Set(exp.need), ok = new Set(exp.ok || []);
+    const extra = [...picked].filter(x => !need.has(x) && !ok.has(x));
+    if (extra.length) { const x = extra[0]; return {msg: `Put back ${find(x)[1]}. ${(cfg.no || {})[x] || 'It is not used in this experiment.'}`}; }
+    const missing = [...need].filter(x => !picked.has(x));
+    if (missing.length) return {msg: `Not ready yet: ${missing.length} needed item${missing.length > 1 ? 's are' : ' is'} missing. ` + (missing.length <= 2 ? 'You still need ' + missing.map(m => find(m)[1]).join(' and ') + '.' : 'Tap "What do I still need?" for a hint.'), missing};
+    return null;
+  }
+  function help() {
+    if (!exp) return Tutor.tip('First choose an experiment at the top.');
+    const r = check();
+    if (!r) return Tutor.tip('You have everything. Press Start experiment!');
+    if (!r.missing) return Tutor.warn(r.msg);
+    const m = find(r.missing[helpN++ % r.missing.length]); Tutor.tip(`You need ${m[1]}. ${m[2]}`);
+  }
+  function start() {
+    const r = check(); if (r) return Tutor.wrong(r.msg);
+    ready = true; el.style.display = 'none'; Sound.done(); cb(exp);
+  }
+  return {
+    setup(c, onReady) {
+      cfg = c; cb = onReady; render();
+      Tutor.set([{text: 'Prepare your lab bench: choose the experiment, then take the right specimen, instruments, reagents and safety gear.', hint: 'Use "What do I still need?" if you are stuck.', ok: () => ready}],
+        `Welcome to the virtual ${c.title} lab! First, set up your bench.`);
+    },
+    get ready() { return ready; }, get exp() { return exp; },
+  };
+})();
 """
 
 # ---------------------------------------------------------------------------
@@ -293,7 +370,7 @@ function update() {
   blur = Math.min(Math.abs(focusOf() - targetOf(objective)) * (objective >= 40 ? 2.2 : 1.1), 12);
   if (objective === 100 && !oil) blur = Math.max(blur, 6);
   inFocus = blur < 2.7 && light > 10;
-  msg(light < 10 ? 'It is dark. Switch on the light.' : `Total magnification: <b>${objective * 10}x</b> (eyepiece 10x × objective ${objective}x). ${inFocus ? '✅ Sharp!' : 'Not sharp yet.'}`);
+  msg(light < 10 ? 'It is dark. Switch on the light.' : `Total magnification: <b>${objective * 10}x</b> (eyepiece 10x × objective ${objective}x). ${inFocus ? '✅ Sharp! ' + (EXP && objective >= 10 ? EXP.see : '') : 'Not sharp yet.'}`);
 }
 const view = S('view').getContext('2d');
 const cells = Array.from({length: 40}, () => [Math.random() * 150, Math.random() * 150, Math.random() * 6.28]);
@@ -301,21 +378,64 @@ function drawView(t) {
   const light = +S('light').value, zoom = {4: 0.45, 10: 0.85, 40: 1.5, 100: 2.4}[objective];
   view.filter = `blur(${blur.toFixed(1)}px) brightness(${(0.05 + light / 100 * 1.1).toFixed(2)})`;
   view.fillStyle = '#fff'; view.fillRect(0, 0, 150, 150);
-  cells.forEach(([x, y, ph]) => {
-    const cx = 75 + (x - 75 + Math.sin(t / 900 + ph) * 3) * zoom / 1.2, cy = 75 + (y - 75 + Math.cos(t / 1100 + ph) * 3) * zoom / 1.2;
-    view.fillStyle = '#e11d48'; view.globalAlpha = 0.75; view.beginPath(); view.arc(cx, cy, 6 * zoom, 0, 6.28); view.fill();
-    view.fillStyle = '#fecdd3'; view.beginPath(); view.arc(cx, cy, 2.4 * zoom, 0, 6.28); view.fill();
-  });
+  const kind = EXP ? EXP.id : 'none', z = zoom / 1.2;
+  const P = (x, y, ph) => [75 + (x - 75 + Math.sin(t / 900 + ph) * 2) * z, 75 + (y - 75 + Math.cos(t / 1100 + ph) * 2) * z];
+  const dot = (x, y, r, c, a=0.8) => { view.globalAlpha = a; view.fillStyle = c; view.beginPath(); view.arc(x, y, r, 0, 6.28); view.fill(); };
+  if (kind === 'blood') cells.forEach(([x, y, ph], k) => { const [cx, cy] = P(x, y, ph);
+    if (k % 13 === 0) { dot(cx, cy, 9 * zoom, '#e9d5ff'); [[-3, -2], [3, -1], [0, 3]].forEach(([dx, dy]) => dot(cx + dx * zoom, cy + dy * zoom, 3.4 * zoom, '#6b21a8', 0.95)); }
+    else { dot(cx, cy, 6 * zoom, '#e11d48', 0.7); dot(cx, cy, 2.4 * zoom, '#fecdd3', 0.9); } });
+  else if (kind === 'onion') { view.globalAlpha = 1; view.fillStyle = '#fef3c7'; view.fillRect(0, 0, 150, 150); view.strokeStyle = '#92400e'; view.lineWidth = Math.max(1, 1.6 * zoom);
+    const w = 46 * z, h = 18 * z;
+    for (let r = -6; r < 12; r++) for (let c = -4; c < 8; c++) { const x = 75 + (c * 46 + (r % 2) * 23 - 75) * z, y = 75 + (r * 18 - 60) * z;
+      if (x > 160 || y > 160 || x + w < -10 || y + h < -10) continue; view.strokeRect(x, y, w, h); dot(x + w * 0.6, y + h / 2, 2.6 * zoom, '#78350f', 0.9); } }
+  else if (kind === 'cheek') cells.slice(0, 12).forEach(([x, y, ph]) => { const [cx, cy] = P(x, y, ph);
+    view.globalAlpha = 0.45; view.fillStyle = '#bfdbfe'; view.beginPath();
+    for (let a = 0; a < 6.28; a += 0.9) { const rr = (13 + Math.sin(a * 3 + ph) * 4) * zoom; view.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    view.closePath(); view.fill(); dot(cx, cy, 3.2 * zoom, '#1d4ed8', 0.9); });
+  else if (kind === 'gram') cells.forEach(([x, y, ph], k) => { const [cx, cy] = P(x, y, ph);
+    if (k % 2) [[0, 0], [2.2, 0.5], [1, 2], [-1.2, 1.6], [2.8, 2.4]].forEach(([dx, dy]) => dot(cx + dx * 1.7 * zoom, cy + dy * 1.7 * zoom, 1.5 * zoom, '#6d28d9', 0.95));
+    else { view.globalAlpha = 0.9; view.fillStyle = '#ec4899'; view.save(); view.translate(cx, cy); view.rotate(ph); view.fillRect(-4 * zoom, -1.2 * zoom, 8 * zoom, 2.4 * zoom); view.restore(); } });
   view.globalAlpha = 1;
 }
-Tutor.set([
+const BENCH = {title: 'microscope',
+ no: {sandals: NO_SANDALS, etbr: 'Ethidium bromide is a DNA gel stain, and it is toxic. It is not used on slides.',
+      tissue: 'Paper tissue scratches lenses. Use lens paper.', bunsen: 'No flame is needed: the smear is already fixed on the slide.'},
+ exps: [
+  {id: 'blood', name: '🩸 Blood smear', aim: 'See red and white blood cells.', oil: true, need: ['s_blood', 'leishman', 'oil', 'lenspaper', 'coat', 'gloves', 'p_two', 'p_low'], ok: ['goggles', 'mask', 'coverslip'],
+   see: 'Pink discs with pale centres are red blood cells. Larger cells with purple, lobed nuclei are white blood cells.'},
+  {id: 'onion', name: '🧅 Onion peel cells', aim: 'See plant cells and their cell walls.', oil: false, need: ['s_onion', 'iodine', 'coverslip', 'lenspaper', 'coat', 'p_two', 'p_low'], ok: ['gloves', 'goggles'],
+   see: 'Brick-shaped cells with thick cell walls, each with a dark nucleus stained by iodine.'},
+  {id: 'cheek', name: '👄 Cheek cells', aim: 'See human epithelial cells.', oil: false, need: ['s_cheek', 'mblue', 'coverslip', 'lenspaper', 'coat', 'gloves', 'p_two', 'p_low'], ok: ['goggles', 'mask'],
+   see: 'Flat, irregular cells with a blue nucleus and no cell wall: animal cells.'},
+  {id: 'gram', name: '🦠 Gram stain bacteria', aim: 'Tell Gram-positive from Gram-negative bacteria.', oil: true,
+   need: ['s_gram', 'cviolet', 'giodine', 'alcohol', 'safranin', 'oil', 'lenspaper', 'coat', 'gloves', 'goggles', 'p_two', 'p_low'], ok: ['mask'],
+   see: 'Purple round cocci in clusters are Gram-positive. Pink rods are Gram-negative.'},
+ ],
+ cats: [
+  {name: '🧫 Specimen slides', items: [['s_blood', '🩸 Blood smear slide', 'A thin film of blood spread on a slide.'], ['s_onion', '🧅 Onion peel slide', 'One thin layer of onion skin cells.'],
+    ['s_cheek', '👄 Cheek cell slide', 'Cells gently scraped from inside the cheek.'], ['s_gram', '🦠 Bacterial smear slide', 'Bacteria from a culture, heat-fixed on a slide.']]},
+  {name: '🧪 Stains and reagents', items: [['leishman', 'Leishman stain', 'Stains blood: red cells pink, white cell nuclei purple.'], ['iodine', 'Iodine solution', 'Stains plant cell nuclei and starch.'],
+    ['mblue', 'Methylene blue', 'A blue stain for animal cell nuclei.'], ['cviolet', 'Crystal violet', 'Gram stain step 1: the purple primary stain.'],
+    ['giodine', "Gram's iodine", 'Gram stain step 2: the mordant that locks crystal violet in.'], ['alcohol', 'Alcohol decolorizer', 'Gram stain step 3: washes purple out of Gram-negative cells.'],
+    ['safranin', 'Safranin', 'Gram stain step 4: the pink counterstain.'], ['etbr', 'Ethidium bromide', 'A DNA stain for gels.']]},
+  {name: '🔧 Instruments', items: [['coverslip', 'Coverslip', 'Thin glass square placed over a wet mount.'], ['oil', 'Immersion oil', 'Needed for the 100x oil-immersion lens.'],
+    ['lenspaper', 'Lens paper', 'Cleans lenses without scratching them.'], ['tissue', 'Paper tissue', 'Ordinary tissue.'], ['bunsen', 'Bunsen burner', 'A gas flame.']]},
+  {name: '🛡️ Safety gear', items: [PPE.coat, PPE.gloves, PPE.goggles, PPE.mask, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_two', 'Carry the microscope with two hands', 'One hand on the arm, one under the base.'], ['p_low', 'Start with the lowest power lens', '4x is easiest to focus and safest for the slide.']]},
+ ]};
+let EXP = null;
+Bench.setup(BENCH, exp => {
+  EXP = exp;
+  const steps = [
   {text: 'Switch on the light: move the Light slider above 30.', hint: 'The Light slider is in the left panel.', ok: () => +S('light').value > 30},
   {text: 'Start with the lowest power: click 4x.', hint: 'The 4x lens has the red ring.', ok: () => objective === 4},
   {text: 'Focus with the COARSE knob until the cells look sharp.', hint: 'Watch the round eyepiece view while you move Coarse focus. Sharp is around the middle.', ok: () => objective === 4 && inFocus},
   {text: 'Click 10x, then sharpen with the FINE knob.', hint: 'Microscopes are parfocal: after switching, only a small fine adjustment is needed.', ok: () => objective === 10 && inFocus},
   {text: 'Click 40x and sharpen with the FINE knob only.', hint: 'Move Fine focus a little to the right.', ok: () => objective === 40 && inFocus},
   {text: 'Tick Immersion oil, click 100x, and fine-focus.', hint: 'Oil bends light less than air, so 100x needs it.', ok: () => objective === 100 && S('oil').checked && inFocus},
-], 'Welcome! Let us learn to use a compound microscope.');
+  ];
+  Tutor.set(exp.oil ? steps : steps.slice(0, 5), 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 update();
 renderer.setAnimationLoop(t => {
   turret.rotation.y += (turretTarget - turret.rotation.y) * 0.12;
@@ -327,7 +447,7 @@ renderer.setAnimationLoop(t => {
 # ---------------------------------------------------------------------------
 CENTRIFUGE = r"""
 <div id="wrap"><div id="ui"><h4>🌀 3D Centrifuge</h4>
- Click the holes in the rotor to load or remove blood tubes.
+ Click the holes in the rotor to load or remove sample tubes.
  <label>Speed: <b id="rpmv">1000</b> RPM <input type="range" id="rpm" min="500" max="6000" step="100" value="1000"></label>
  <div class="row"><button id="lid">Close lid</button><button id="start">▶ Start</button><button id="stop">■ Stop</button></div>
  <div id="msg"></div></div>
@@ -353,7 +473,7 @@ for (let k = 0; k < 8; k++) {
   const t = new THREE.Group();
   const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 16), glassMat(0xe0f2fe, 0.5));
   const blood = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.42, 16), mat(0x991b1b, 0, 0.3)); blood.position.y = -0.1;
-  const plasma = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 16), mat(0xfacc15, 0, 0.3)); plasma.position.y = 0.0; plasma.visible = false;
+  const plasma = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 16), mat(0xfacc15, 0, 0.3)); plasma.userData.hi = true; plasma.position.y = 0.0; plasma.visible = false;
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16), mat(0x7c3aed)); cap.position.y = 0.38;
   t.add(glass, blood, plasma, cap); t.position.set(h.position.x, 0.25, h.position.z); t.visible = false; t.userData = {i: k, blood, plasma};
   rotor.add(t); tubes.push(t);
@@ -392,7 +512,7 @@ function status() {
 }
 const rpm = $('rpm');
 rpm.oninput = () => { $('rpmv').textContent = rpm.value; if (running) target = +rpm.value; Sound.click(); };
-rpm.onchange = () => { rpmTouched = true; if (+rpm.value > 4000) Tutor.tip('For separating plasma from blood, about 3000 RPM for 5 minutes is typical.'); else Tutor.check(); };
+rpm.onchange = () => { rpmTouched = true; if (Math.abs(+rpm.value - TARGET) > 500) Tutor.tip(`For this experiment about ${TARGET} RPM is typical.`); else Tutor.check(); };
 $('lid').onclick = () => {
   if (speed > 0.01) return Tutor.wrong('The lid stays locked while the rotor spins. Never open a running centrifuge!');
   lidClosed = !lidClosed; $('lid').textContent = lidClosed ? 'Open lid' : 'Close lid'; Sound.pop();
@@ -412,14 +532,36 @@ $('stop').onclick = () => {
   stopRun(); if (!runDone) Tutor.warn('You stopped early, so the blood may not be fully separated.');
 };
 function stopRun() { target = 0; running = false; ledG.color.set(0xf59e0b); }
-Tutor.set([
-  {text: 'Load two blood tubes in OPPOSITE holes (click the holes).', hint: 'Count 4 holes around from your first tube, so the second sits directly across.', ok: () => loaded().length >= 2 && balanced()},
+const BENCH = {title: 'centrifuge',
+ no: {sandals: NO_SANDALS},
+ exps: [
+  {id: 'plasma', name: '🩸 Separate plasma from blood', aim: 'Spin blood so cells sink and plasma rises.', rpm: 3000, mix: 0x991b1b, lo: 0x991b1b, hi: 0xfacc15,
+   need: ['blood', 'rack', 'coat', 'gloves', 'p_cap', 'p_rotor'], ok: ['goggles', 'mask', 'balance'], result: 'Red cells went to the bottom and yellow plasma is on top.'},
+  {id: 'urine', name: '🧪 Urine sediment test', aim: 'Collect crystals, cells and casts from urine for microscopy.', rpm: 1500, mix: 0xfacc15, lo: 0xb45309, hi: 0xfde047,
+   need: ['urine', 'conical', 'rack', 'coat', 'gloves', 'p_cap', 'p_rotor'], ok: ['goggles', 'balance', 'dropper'], result: 'A small sediment collected at the bottom. Pour off the top and look at the sediment under a microscope.'},
+  {id: 'pellet', name: '🦠 Pellet bacteria', aim: 'Collect bacterial cells from a liquid culture.', rpm: 5000, mix: 0xe7e5e4, lo: 0xd6d3d1, hi: 0xf1f5f9,
+   need: ['culture', 'microtube', 'dropper', 'rack', 'coat', 'gloves', 'p_cap', 'p_rotor'], ok: ['goggles', 'balance', 'mask'], result: 'The bacteria formed a pale pellet at the bottom, with clear medium on top.'},
+ ],
+ cats: [
+  {name: '🧫 Samples', items: [['blood', '🩸 EDTA blood tubes', 'Blood with EDTA so it does not clot.'], ['urine', '🧪 Urine sample', 'Fresh midstream urine.'], ['culture', '🦠 Bacterial culture', 'Bacteria grown in liquid broth.']]},
+  {name: '🔧 Tubes and instruments', items: [['conical', 'Conical tubes (15 mL)', 'Pointed bottom collects sediment.'], ['microtube', 'Microcentrifuge tubes (1.5 mL)', 'Small tubes for small volumes.'],
+    ['rack', 'Tube rack', 'Keeps tubes upright.'], ['dropper', 'Pipette / dropper', 'Transfers liquid into tubes.'], ['balance', 'Balance tube with water', 'A tube of water to pair with an odd tube.']]},
+  {name: '🛡️ Safety gear', items: [PPE.coat, PPE.gloves, PPE.goggles, PPE.mask, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_cap', 'Cap every tube', 'Open tubes spray aerosols that can carry infection.'], ['p_rotor', 'Check the rotor for cracks', 'A cracked rotor can break apart at high speed.']]},
+ ]};
+let EXP = null, TARGET = 3000;
+Bench.setup(BENCH, exp => {
+  EXP = exp; TARGET = exp.rpm; tubes.forEach(tb => tb.userData.blood.material.color.set(exp.mix));
+  const steps = [
+  {text: 'Load two sample tubes in OPPOSITE holes (click the holes).', hint: 'Count 4 holes around from your first tube, so the second sits directly across.', ok: () => loaded().length >= 2 && balanced()},
   {text: 'Close the lid.', ok: () => lidClosed},
-  {text: 'Set the speed to about 3000 RPM with the slider.', hint: 'Drag the Speed slider in the left panel.', ok: () => rpmTouched && Math.abs(+rpm.value - 3000) <= 500},
+  {text: `Set the speed to about ${exp.rpm} RPM with the slider.`, hint: 'Drag the Speed slider in the left panel.', ok: () => rpmTouched && Math.abs(+rpm.value - TARGET) <= 500},
   {text: 'Press Start.', ok: () => running && !unbalancedRun},
   {text: 'Wait while it spins. Watch the timer on the screen.', ok: () => runDone},
   {text: 'Wait for the rotor to stop completely, then open the lid.', hint: 'The green light turns off when the rotor has stopped.', ok: () => runDone && !lidClosed},
-], 'Welcome! Let us separate plasma from blood with a centrifuge.');
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 status(); screen.userData.draw('0 RPM', 'READY');
 let lastDraw = 0;
 renderer.setAnimationLoop(t => {
@@ -439,8 +581,8 @@ renderer.setAnimationLoop(t => {
       Tutor.run(runT / RUN_SECONDS, `Spinning… ${Math.round(speed * 6000)} RPM, ${mm}:${String(ss).padStart(2, '0')} left`);
       const sep = clamp(runT / RUN_SECONDS, 0, 1);
       tubes.forEach(tb => { if (tb.visible) { tb.userData.plasma.visible = sep > 0.05; tb.userData.plasma.scale.y = sep; tb.userData.plasma.position.y = 0.11 - 0.11 * (1 - sep) + 0.0;
-        tb.userData.blood.scale.y = 1 - 0.5 * sep; tb.userData.blood.position.y = -0.31 + 0.21 * (1 - 0.5 * sep); } });
-      if (runT >= RUN_SECONDS) { runDone = true; separated = true; stopRun(); Sound.done(); Tutor.run(1, 'Run complete'); Tutor.check('Run complete! The red cells went to the bottom and the yellow plasma is on top.'); }
+        tb.userData.blood.scale.y = 1 - 0.5 * sep; if (EXP) { tb.userData.blood.material.color.set(sep > 0.3 ? EXP.lo : EXP.mix); tb.userData.plasma.material.color.set(EXP.hi); } tb.userData.blood.position.y = -0.31 + 0.21 * (1 - 0.5 * sep); } });
+      if (runT >= RUN_SECONDS) { runDone = true; separated = true; stopRun(); Sound.done(); Tutor.run(1, 'Run complete'); Tutor.check('Run complete! ' + (EXP ? EXP.result : '')); }
     }
   } else if (speed === 0) Tutor.run(null);
   if (t - lastDraw > 150) { lastDraw = t;
@@ -492,12 +634,12 @@ $('power').onclick = () => {
 wl.oninput = () => { $('wlv').textContent = wl.value; beam.material.color = wlColor(+wl.value); Sound.click(); };
 wl.onchange = () => {
   if (zeroed) { zeroed = false; Tutor.warn('You changed the wavelength, so the zero is lost. Insert the blank and Set zero again.'); }
-  else if (Math.abs(+wl.value - 540) > 10 && Tutor.step === 1) Tutor.tip('Close, but this pink sample absorbs most near 540 nm (green light). Try 530 to 550.');
-  else Tutor.check('Good choice. 540 nm is where this sample absorbs most, called lambda max.');
+  else if (Math.abs(+wl.value - LAMBDA) > 10 && Tutor.step === 1) Tutor.tip(`Not quite. This sample absorbs most near ${LAMBDA} nm. Try within 10 nm of it.`);
+  else Tutor.check(`Good choice. ${LAMBDA} nm is where this sample absorbs most, called lambda max.`);
   if (ready()) screen.userData.draw('A ---', wl.value + ' nm');
 };
 c.oninput = () => { $('cv').textContent = c.value; if (inserted === 'sample') tint(); };
-function tint() { const k = +c.value / 200; liq.material.color.setRGB(1, 1 - 0.75 * k, 1 - 0.35 * k); }
+function tint() { const k = clamp(+c.value / 120, 0, 1), col = EXP ? EXP.col : [1, 0.3, 0.6]; liq.material.color.setRGB(1 - (1 - col[0]) * k, 1 - (1 - col[1]) * k, 1 - (1 - col[2]) * k); }
 function insert(kind) {
   if (!needReady()) return;
   inserted = kind; cuv.visible = true; cuv.position.y = 2.4; cuvTarget = 1.25; Sound.down();
@@ -517,7 +659,7 @@ $('read').onclick = () => {
   if (!inserted) return Tutor.wrong('Insert a cuvette first.');
   beamT = 1; Sound.up();
   if (inserted === 'blank') { screen.userData.draw(zeroed ? 'A 0.000' : 'A 0.120', wl.value + ' nm'); return Tutor.tip('That is the blank. Insert the sample to measure it.'); }
-  const peak = Math.exp(-((((+wl.value) - 540) / 60) ** 2));
+  const peak = Math.exp(-((((+wl.value) - LAMBDA) / 60) ** 2));
   const A = 15000 * (+c.value) / 1e6 * peak + (zeroed ? 0 : 0.12);
   screen.userData.draw('A ' + A.toFixed(3), wl.value + ' nm', 'T ' + (Math.pow(10, -A) * 100).toFixed(1) + '%');
   msg(`Beer-Lambert law: A = ε × l × c. Absorbance <b>${A.toFixed(3)}</b>.`);
@@ -527,14 +669,38 @@ $('read').onclick = () => {
   else if (!Tutor.check(`Reading done: absorbance ${A.toFixed(2)}. Try a higher concentration and read again; absorbance rises in proportion.`))
     Tutor.tip(`Absorbance ${A.toFixed(2)}. Double the concentration and the absorbance doubles.`, true);
 };
-Tutor.set([
+const BENCH = {title: 'spectrophotometer',
+ no: {sandals: NO_SANDALS, tissue: 'Paper tissue scratches cuvettes. Use lint-free wipes.'},
+ exps: [
+  {id: 'glucose', name: '🍬 Blood glucose (GOD-POD)', aim: 'The enzyme reagent turns pink in proportion to glucose.', lambda: 505, col: [1, 0.55, 0.7],
+   need: ['serum', 'godpod', 'dwater', 'cuvette', 'pipette', 'coat', 'gloves', 'p_frost'], ok: ['goggles', 'wipe', 'standard', 'tubes']},
+  {id: 'protein', name: '🥚 Total protein (Biuret)', aim: 'Biuret reagent turns violet with protein.', lambda: 540, col: [0.7, 0.5, 1],
+   need: ['serum', 'biuret', 'dwater', 'cuvette', 'pipette', 'coat', 'gloves', 'goggles', 'p_frost'], ok: ['wipe', 'standard', 'tubes']},
+  {id: 'od600', name: '🦠 Bacterial growth (OD600)', aim: 'Cloudiness at 600 nm shows how many bacteria have grown.', lambda: 600, col: [0.92, 0.88, 0.72],
+   need: ['culture', 'lb', 'cuvette', 'pipette', 'coat', 'gloves', 'p_frost'], ok: ['goggles', 'wipe', 'tubes']},
+ ],
+ cats: [
+  {name: '🧫 Samples', items: [['serum', '🩸 Serum sample', 'The clear liquid part of clotted blood.'], ['culture', '🦠 Bacterial culture', 'Bacteria growing in broth.']]},
+  {name: '🧪 Reagents and blanks', items: [['godpod', 'GOD-POD glucose reagent', 'Enzymes that make a pink colour with glucose.'], ['biuret', 'Biuret reagent', 'Copper in alkali: violet with protein. Corrosive.'],
+    ['dwater', 'Distilled water', 'Used to make the reagent blank.'], ['lb', 'Sterile LB broth', 'The blank for OD600: the same broth without bacteria.'], ['standard', 'Standard solution', 'A known concentration to compare with.']]},
+  {name: '🔧 Instruments', items: [['cuvette', 'Cuvettes', 'Clear cells that hold the liquid in the light beam.'], ['pipette', 'Micropipette and tips', 'Measures exact volumes.'],
+    ['tubes', 'Test tubes', 'For mixing sample and reagent.'], ['wipe', 'Lint-free wipes', 'Clean the cuvette without scratching.'], ['tissue', 'Paper tissue', 'Ordinary tissue.']]},
+  {name: '🛡️ Safety gear', items: [PPE.coat, PPE.gloves, PPE.goggles, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_frost', 'Hold cuvettes by the frosted sides', 'Fingerprints on the clear sides block light and change the reading.']]},
+ ]};
+let EXP = null, LAMBDA = 540;
+Bench.setup(BENCH, exp => {
+  EXP = exp; LAMBDA = exp.lambda;
+  const steps = [
   {text: 'Press Power and wait for the lamp to warm up.', hint: 'The Power button is at the top of the left panel.', ok: ready},
-  {text: 'Set the wavelength to about 540 nm.', hint: 'A pink sample absorbs green light, around 540 nm.', ok: () => ready() && Math.abs(+wl.value - 540) <= 10},
+  {text: `Set the wavelength to about ${exp.lambda} nm.`, hint: `${exp.aim} Its absorbance peak is near ${exp.lambda} nm.`, ok: () => ready() && Math.abs(+wl.value - LAMBDA) <= 10},
   {text: 'Insert the BLANK cuvette.', ok: () => inserted === 'blank'},
   {text: 'Press Set zero.', ok: () => zeroed},
   {text: 'Insert the SAMPLE cuvette.', ok: () => zeroed && inserted === 'sample'},
   {text: 'Press Read.', ok: () => reads > 0},
-], 'Welcome! Let us measure how much light a sample absorbs.');
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 screen.userData.draw('', ''); beam.material.color = wlColor(400);
 renderer.setAnimationLoop(t => {
   const dt = frameDt(t);
@@ -600,7 +766,7 @@ function refresh() {
   msg(`Pipette at: <b>${({home:'start',tips:'tip box',sample:'sample tube',dest:'empty tube',waste:'waste bin'})[pos]}</b> · Tip: ${tip.visible ? 'yes' : 'no'} · In tip: ${liquid.toFixed(0)} µL · Delivered: ${dispensed.toFixed(0)} µL`);
 }
 $('vol').oninput = () => { if (liquid > 0) { $('vol').value = vol; return Tutor.wrong('Never change the volume while there is liquid in the tip.'); } vol = +$('vol').value; $('volv').textContent = vol; Sound.click(); refresh(); };
-$('vol').onchange = () => { volTouched = true; if (vol !== 100 && Tutor.step === 0) Tutor.tip('For this exercise, set 100 µL.'); else Tutor.check('Volume set. Always set volume before taking liquid.'); };
+$('vol').onchange = () => { volTouched = true; if (vol !== TARGET && Tutor.step === 0) Tutor.tip(`For this exercise, set ${TARGET} µL.`); else Tutor.check('Volume set. Always set volume before taking liquid.'); };
 document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
   const p = b.dataset.p; pos = p; goal = [...POS[p]]; Sound.click();
   if ((p === 'sample' || p === 'dest') && !tip.visible) { goal = above(POS[p]); pos = 'home'; return Tutor.wrong('Attach a clean tip first. The pipette itself must never touch liquid.'); }
@@ -646,15 +812,36 @@ $('eject').onclick = () => {
   if (pos !== 'waste') return Tutor.wrong('Eject used tips only into the waste bin.');
   tip.visible = false; flyTip.visible = true; flyTip.position.copy(pip.position); flyV = 0; ejected = true; Sound.pop(); refresh(); Tutor.check('Tip discarded safely. Use a new tip for every sample.');
 };
-Tutor.set([
-  {text: 'Set the volume to 100 µL with the slider.', hint: 'The Volume slider is at the top of the left panel.', ok: () => volTouched && vol === 100},
+const BENCH = {title: 'micropipette',
+ no: {sandals: NO_SANDALS, p20: 'The P20 holds at most 20 µL. Use the P200 for this volume.', p1000: 'The P1000 is not accurate at this volume. Use the P200.',
+      btips: 'Blue tips fit the P1000, not the P200.', wtips: 'White tips are for the P20.'},
+ exps: [
+  {id: 'v100', name: '💧 Transfer 100 µL', aim: 'Move exactly 100 µL of protein standard to a new tube.', vol: 100, need: ['p200', 'ytips', 'bsa', 'empty', 'waste', 'coat', 'gloves', 'pr_side', 'pr_range'], ok: ['goggles']},
+  {id: 'v50', name: '💧 Transfer 50 µL', aim: 'Move exactly 50 µL of protein standard.', vol: 50, need: ['p200', 'ytips', 'bsa', 'empty', 'waste', 'coat', 'gloves', 'pr_side', 'pr_range'], ok: ['goggles']},
+  {id: 'v150', name: '💧 Transfer 150 µL', aim: 'Move exactly 150 µL of protein standard.', vol: 150, need: ['p200', 'ytips', 'bsa', 'empty', 'waste', 'coat', 'gloves', 'pr_side', 'pr_range'], ok: ['goggles']},
+ ],
+ cats: [
+  {name: '🔧 Pipettes', items: [['p20', 'P20 (2–20 µL)', 'For tiny volumes.'], ['p200', 'P200 (20–200 µL)', 'For 20 to 200 µL.'], ['p1000', 'P1000 (100–1000 µL)', 'For large volumes.']]},
+  {name: '🔺 Tips', items: [['wtips', 'White tips', 'Fit the P20.'], ['ytips', 'Yellow tips', 'Fit the P200.'], ['btips', 'Blue tips', 'Fit the P1000.']]},
+  {name: '🧫 Tubes', items: [['bsa', 'BSA standard tube', 'Protein solution to transfer.'], ['empty', 'Empty microtube', 'Where the liquid goes.'], ['waste', 'Tip waste bin', 'For used tips.']]},
+  {name: '🛡️ Safety gear', items: [PPE.coat, PPE.gloves, PPE.goggles, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['pr_side', 'Never lay a pipette down with liquid in the tip', 'Liquid runs into the pipette and damages it.'],
+    ['pr_range', 'Never turn the dial beyond its range', 'Turning past the limit breaks the mechanism.']]},
+ ]};
+let TARGET = 100;
+Bench.setup(BENCH, exp => {
+  TARGET = exp.vol;
+  const steps = [
+  {text: `Set the volume to ${exp.vol} µL with the slider.`, hint: 'The Volume slider is at the top of the left panel.', ok: () => volTouched && vol === TARGET},
   {text: 'Move to the Tip box and Attach a tip.', ok: () => tip.visible},
   {text: 'Press the plunger to the 1st stop, outside the liquid.', hint: 'Press first, THEN dip in. Pressing inside the liquid makes bubbles.', ok: () => armed === true || liquid > 0},
   {text: 'Move into the Sample tube and Release slowly.', ok: () => liquid > 0 && liquid <= vol + 0.1},
   {text: 'Move to the Empty tube and press to the 1st stop.', ok: () => stage1},
   {text: 'Press to the 2nd stop to blow out the last drop.', ok: () => blown},
   {text: 'Move to the Waste bin and Eject the tip.', ok: () => ejected},
-], 'Welcome! Let us transfer exactly 100 microlitres with a micropipette.');
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 refresh();
 renderer.setAnimationLoop(() => {
   const dip = (pos === 'sample' || pos === 'dest' || pos === 'tips') ? 0 : 0;
@@ -738,7 +925,23 @@ $('valve').onclick = () => {
   else if (ventOpen && psi > 2) Tutor.wrong('Opening the valve under pressure releases dangerous steam and drops the temperature.');
   else Tutor.check(!ventOpen ? 'Valve closed. Now pressure and temperature will rise.' : undefined);
 };
-Tutor.set([
+const BENCH = {title: 'autoclave',
+ no: {sandals: NO_SANDALS, tight: 'Tightly closed containers can burst under pressure. Loosen the caps.', nitrile: 'Thin nitrile gloves do not protect from heat. Use heat-resistant gloves.'},
+ exps: [
+  {id: 'media', name: '🧫 Sterilize culture media', aim: 'Make agar media sterile before pouring plates.', need: ['media', 'dwater', 'tape', 'plugs', 'heat', 'coat', 'p_loosen', 'p_fill'], ok: ['goggles']},
+  {id: 'glass', name: '🧪 Sterilize glassware', aim: 'Sterilize flasks and pipettes for clean work.', need: ['glass', 'dwater', 'tape', 'plugs', 'heat', 'coat', 'p_loosen'], ok: ['goggles', 'p_fill']},
+  {id: 'waste', name: '☣️ Decontaminate used cultures', aim: 'Kill microbes on used plates before disposal.', need: ['plates', 'dwater', 'tape', 'biobag', 'heat', 'coat', 'p_loosen'], ok: ['goggles', 'p_fill']},
+ ],
+ cats: [
+  {name: '📦 Load', items: [['media', 'Flasks of agar media', 'Nutrient agar, not yet sterile.'], ['glass', 'Empty glassware', 'Flasks, beakers and glass pipettes.'], ['plates', 'Used culture plates', 'Plates with grown microbes.']]},
+  {name: '🧪 Supplies', items: [['dwater', 'Distilled water', 'Makes the steam. Tap water leaves scale.'], ['tape', 'Autoclave indicator tape', 'Stripes turn dark when 121 °C was reached.'],
+    ['plugs', 'Cotton plugs / foil', 'Cover openings but let steam in.'], ['biobag', 'Autoclavable biohazard bag', 'Holds infectious waste during sterilization.'], ['tight', 'Tight screw caps', 'Caps closed fully.']]},
+  {name: '🛡️ Safety gear', items: [['heat', '🧤 Heat-resistant gloves', 'Protect hands from hot glass and steam.'], ['nitrile', '🧤 Thin nitrile gloves', 'Disposable gloves.'], PPE.coat, PPE.goggles, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_loosen', 'Loosen caps so steam can enter', 'Steam must touch every surface to sterilize it.'], ['p_fill', 'Fill containers only 2/3 full', 'Liquids boil up and can overflow.']]},
+ ]};
+Bench.setup(BENCH, exp => {
+  
+  const steps = [
   {text: 'Add water to the bottom of the autoclave.', ok: () => hasWater},
   {text: 'Load the items (flasks, media) into the basket.', ok: () => loaded},
   {text: 'Close and lock the lid.', ok: () => locked},
@@ -747,7 +950,9 @@ Tutor.set([
   {text: 'Wait at 121 °C and 15 psi for the 15-minute hold.', ok: () => holdDone},
   {text: 'Switch the heater OFF and wait until pressure is 0.', hint: 'The needle on the gauge must go back to zero.', ok: () => holdDone && !heating && psi <= 0.3},
   {text: 'Unlock and open the lid. Your items are sterile!', ok: () => opened},
-], 'Welcome! Let us sterilize lab items with an autoclave at 121 °C.');
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 btns(); msg('Sterilization needs moist heat: 121 °C at 15 psi for 15 minutes.');
 let lastDraw = 0;
 renderer.setAnimationLoop(t => {
@@ -880,7 +1085,25 @@ $('uv').onclick = () => {
   lanes.forEach(g => g.children.forEach(b => { if (b.userData.dye) b.visible = !uv; }));
   if (uv) Tutor.check('Under UV the DNA glows. Smaller pieces moved further. Compare each band with the ladder to read its size.');
 };
-Tutor.set([
+const BENCH = {title: 'gel electrophoresis',
+ no: {sandals: NO_SANDALS, blood: 'Blood is not DNA. You must extract the DNA first.', saline: 'Use TAE buffer: it keeps the pH stable so DNA stays negative.',
+      leishman: 'Leishman stains blood cells, not DNA in a gel.'},
+ exps: [
+  {id: 'pcr', name: '🧬 Check a PCR product', aim: 'See if your PCR made one band of the right size.', need: ['pcrprod', 'gelx', 'tae', 'ladder', 'dye', 'stain', 'pipette', 'shield', 'gloves', 'coat', 'p_uv', 'p_power'], ok: ['goggles']},
+  {id: 'plasmid', name: '🧬 Check a plasmid prep', aim: 'See if your plasmid DNA is clean and intact.', need: ['plasmid', 'gelx', 'tae', 'ladder', 'dye', 'stain', 'pipette', 'shield', 'gloves', 'coat', 'p_uv', 'p_power'], ok: ['goggles']},
+ ],
+ cats: [
+  {name: '🧫 Samples', items: [['pcrprod', 'PCR product', 'DNA copied by PCR.'], ['plasmid', 'Plasmid DNA', 'Small circular DNA from bacteria.'], ['blood', 'Blood sample', 'Whole blood.']]},
+  {name: '🧪 Gel and solutions', items: [['gelx', '1% agarose gel', 'A jelly with tiny pores that sieve DNA by size.'], ['tae', 'TAE running buffer', 'Carries the current and keeps pH steady.'],
+    ['ladder', 'DNA ladder', 'Pieces of known size to compare with.'], ['dye', '6x loading dye', 'Makes samples heavy and blue so you can see them.'],
+    ['stain', 'SYBR Safe DNA stain', 'Makes DNA glow under blue or UV light.'], ['saline', 'Saline', 'Salt water.'], ['leishman', 'Leishman stain', 'A blood stain.']]},
+  {name: '🔧 Instruments', items: [['pipette', 'Micropipette and tips', 'Loads tiny volumes into wells.']]},
+  {name: '🛡️ Safety gear', items: [['shield', '🛡️ UV face shield', 'UV light burns eyes and skin.'], PPE.gloves, PPE.coat, PPE.goggles, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_uv', 'Never look at UV light without a shield', 'UV can burn your eyes within seconds.'], ['p_power', 'Switch off the power before opening the lid', 'The buffer carries high voltage.']]},
+ ]};
+Bench.setup(BENCH, exp => {
+  
+  const steps = [
   {text: 'Pour the running buffer to cover the gel.', ok: () => hasBuffer},
   {text: 'Click well 1 to load the DNA ladder.', hint: 'Wells are the small dark slots at the left edge of the gel.', ok: () => loaded.has(0)},
   {text: 'Click two or more other wells to load your samples.', ok: () => loaded.size >= 3},
@@ -889,7 +1112,9 @@ Tutor.set([
   {text: 'Set about 100 V and press Run.', ok: () => running && !swapped},
   {text: 'Stop when the blue dye is about 3/4 down the gel.', ok: () => stopped && prog >= 0.6},
   {text: 'Turn on the UV view to see the DNA bands.', ok: () => uv},
-], 'Welcome! Let us separate DNA fragments by size.');
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 wiresShow(); msg('Wires start the WRONG way round. Can you fix them?');
 let lastDraw = 0;
 renderer.setAnimationLoop(t => {
@@ -984,7 +1209,23 @@ $('run').onclick = () => {
 $('abort').onclick = () => { if (!running) return; running = false; aborted = true; Tutor.run(null); Tutor.warn('Run aborted. The samples are incomplete.'); };
 const goodAnneal = () => +$('anneal').value >= 50 && +$('anneal').value <= 68;
 const goodCycles = () => +$('cycles').value >= 25 && +$('cycles').value <= 35;
-Tutor.set([
+const BENCH = {title: 'PCR',
+ no: {sandals: NO_SANDALS, blood: 'Blood contains PCR inhibitors such as heme. Use purified DNA.', hot: 'Heat damages the enzymes before the run. Keep them on ice.'},
+ exps: [
+  {id: 'gene', name: '🧬 Amplify a gene from DNA', aim: 'Copy one gene from purified DNA millions of times.', need: ['dna', 'ice', 'water', 'primers', 'pcrtubes', 'pipette', 'ftips', 'gloves', 'coat', 'p_ice', 'p_tips'], ok: ['goggles', 'spin']},
+  {id: 'colony', name: '🦠 Colony PCR', aim: 'Check bacterial colonies for an inserted gene.', need: ['colony', 'ice', 'water', 'primers', 'pcrtubes', 'pipette', 'ftips', 'gloves', 'coat', 'p_ice', 'p_tips'], ok: ['goggles', 'spin']},
+ ],
+ cats: [
+  {name: '🧫 Template', items: [['dna', 'Purified DNA', 'Clean DNA from an extraction kit.'], ['colony', 'Bacterial colony', 'A colony picked from a plate.'], ['blood', 'Whole blood tube', 'Untreated blood.']]},
+  {name: '🧪 Reagents', items: [['primers', 'Primer pair (forward + reverse)', 'Mark the start and end of the gene.'], ['water', 'Nuclease-free water', 'Water with no DNA-cutting enzymes.'], ['ice', '🧊 Ice box', 'Keeps enzymes and reagents cold.']]},
+  {name: '🔧 Instruments', items: [['pcrtubes', 'PCR tubes (0.2 mL)', 'Thin-walled so heat passes quickly.'], ['pipette', 'Micropipette', 'Measures tiny volumes.'],
+    ['ftips', 'Filter tips', 'Stop aerosols contaminating the pipette.'], ['spin', 'Mini centrifuge', 'A quick spin brings drops to the bottom.'], ['hot', 'Hot water bath', 'Keeps tubes warm.']]},
+  {name: '🛡️ Safety gear', items: [PPE.gloves, PPE.coat, PPE.goggles, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_ice', 'Keep the enzyme and reagents on ice', 'Taq and primers degrade when warm.'], ['p_tips', 'Use a new tip for every reagent and sample', 'Stops contamination, which gives false results.']]},
+ ]};
+Bench.setup(BENCH, exp => {
+  
+  const steps = [
   {text: 'Add all 5 ingredients to the master mix: buffer, dNTPs, primers, Taq and template DNA.', hint: 'Click each ingredient button once.', ok: () => added.size === 5},
   {text: 'Load the tubes into the machine.', ok: () => loaded},
   {text: 'Close the heated lid.', ok: () => lidClosed},
@@ -992,7 +1233,9 @@ Tutor.set([
   {text: 'Set 25 to 35 cycles.', ok: goodCycles},
   {text: 'Press Run program and watch the cycles.', ok: () => running || done},
   {text: 'Wait for the program to finish.', ok: () => done},
-], 'Welcome! Let us copy a piece of DNA millions of times with PCR.');
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 // one cycle = 95 (denature) -> anneal -> 72 (extend). Each stage 0.6 s here.
 const STAGE = 0.6;
 function phase(t) { const k = Math.floor(t / STAGE) % 3; return [95, +$('anneal').value, 72][k]; }
@@ -1084,12 +1327,30 @@ $('rec').onclick = () => {
   recording = true; recorded = 0; Sound.beep(); if (!relaxed) Tutor.warn('Recording, but the patient is moving. Look at the noise!'); else Tutor.check('Recording. Watch the waves and listen to the beeps.');
 };
 $('stop').onclick = () => { recording = false; Tutor.run(null); };
-Tutor.set([
+const BENCH = {title: 'ECG',
+ no: {apron: 'An ECG uses no radiation, so no lead apron is needed.'},
+ exps: [
+  {id: 'rest', name: '❤️ Resting 12-lead ECG', aim: 'Record the heart\'s electrical activity at rest.', need: ['electrodes', 'swabs', 'paper', 'p_consent', 'p_privacy', 'p_cal'], ok: ['gloves', 'gel', 'p_metal', 'coat']},
+  {id: 'hairy', name: '❤️ ECG on a hairy chest', aim: 'Get good electrode contact when there is chest hair.', need: ['electrodes', 'swabs', 'razor', 'paper', 'p_consent', 'p_privacy', 'p_cal'], ok: ['gloves', 'gel', 'p_metal', 'coat']},
+ ],
+ cats: [
+  {name: '🔧 Supplies', items: [['electrodes', '10 adhesive electrodes', '4 limb + 6 chest electrodes make 12 leads.'], ['swabs', 'Alcohol swabs', 'Remove skin oil for good contact.'],
+    ['razor', 'Disposable razor', 'Clears hair from electrode spots.'], ['paper', 'ECG paper', 'Prints the trace: 25 mm per second.'], ['gel', 'Conductive gel', 'Improves contact (many electrodes come pre-gelled).'],
+    ['apron', 'Lead apron', 'Radiation shield.']]},
+  {name: '🛡️ Safety gear', items: [PPE.gloves, PPE.coat]},
+  {name: '⚠️ Precautions', items: [['p_consent', 'Explain the test and get consent', 'The patient must agree and know it is painless.'], ['p_privacy', 'Ensure privacy (screen or drape)', 'The chest must be uncovered.'],
+    ['p_cal', 'Check calibration: 10 mm = 1 mV', 'Wrong calibration makes waves look too big or small.'], ['p_metal', 'Remove watches and jewellery', 'Metal can add noise.']]},
+ ]};
+Bench.setup(BENCH, exp => {
+  
+  const steps = [
   {text: 'Clean the skin where the electrodes go.', ok: () => cleaned},
   {text: 'Place all 10 electrodes: click the glowing spots in the order shown in the left panel.', hint: 'Start with the limbs (RA, LA, RL, LL), then the chest leads V1 to V6.', ok: () => order === 10},
   {text: 'Ask the patient to relax and lie still.', ok: () => relaxed},
   {text: 'Press Record ECG and record for 10 seconds.', ok: () => recorded >= 10 && relaxed},
-], 'Welcome! Let us record a 12-lead ECG.');
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 showCur();
 function ecgAt(p) {   // p 0..1 within one beat
   const g = (c, w, a) => a * Math.exp(-(((p - c) / w) ** 2));
@@ -1189,14 +1450,30 @@ $('expose').onclick = () => {
   else { good = true; Tutor.check('Great chest X-ray! Ribs, spine, heart and dark air-filled lungs are all clear.'); }
   msg(`Exposure #${exposures}. ${good ? '✅ Diagnostic quality.' : 'Repeat needed.'} Remember ALARA: as low as reasonably achievable.`);
 };
-Tutor.set([
+const BENCH = {title: 'X-ray',
+ no: {sandals: NO_SANDALS, phone: 'Keep phones out of the X-ray room. They distract and can show up in the image.'},
+ exps: [
+  {id: 'chest', name: '🫁 Chest X-ray (PA view)', aim: 'Image the lungs, heart and ribs from back to front.', need: ['detector', 'marker', 'apron', 'badge', 'p_preg', 'p_metal', 'p_id', 'p_door'], ok: ['coat', 'gloves']},
+ ],
+ cats: [
+  {name: '🔧 Equipment', items: [['detector', 'Detector / cassette', 'Captures the X-rays that pass through the body.'], ['marker', 'L / R marker', 'Shows which side is left or right on the image.'],
+    ['apron', 'Lead apron (for the patient)', 'Shields parts that do not need imaging.'], ['badge', 'Dosimeter badge (for you)', 'Measures the radiation dose you receive.'], ['phone', '📱 Mobile phone', 'Your phone.']]},
+  {name: '🛡️ Safety gear', items: [PPE.coat, PPE.gloves, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_preg', 'Ask female patients about pregnancy', 'X-rays can harm an unborn baby.'], ['p_metal', 'Remove necklaces and metal from the chest', 'Metal blocks X-rays and hides the lungs.'],
+    ['p_id', 'Check the patient\'s identity', 'X-raying the wrong person gives needless radiation.'], ['p_door', 'Close the door: warning light on', 'Stops others walking into the beam.']]},
+ ]};
+Bench.setup(BENCH, exp => {
+  
+  const steps = [
   {text: 'Put the lead apron on the patient.', ok: () => apron},
   {text: 'Position the patient against the detector.', ok: () => positioned},
   {text: 'Narrow the beam (collimation) to just the chest, about 30 to 35 cm.', ok: () => V('col') >= 25 && V('col') <= 38},
   {text: 'Set exposure for a chest: about 75 kVp and 8 mAs.', hint: 'kVp controls penetration, mAs controls the amount of X-rays.', ok: () => Math.abs(V('kv') - 75) <= 15 && V('ma') >= 5 && V('ma') <= 12},
   {text: 'Go behind the shield.', ok: () => behind},
   {text: 'Say "Breathe in and hold", then press Expose.', ok: () => good},
-], 'Welcome! Let us take a safe chest X-ray.');
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
 upd(); view.fillStyle = '#111'; view.fillRect(0, 0, 150, 150);
 renderer.setAnimationLoop(t => {
   const dt = frameDt(t);

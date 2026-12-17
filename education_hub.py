@@ -1,6 +1,7 @@
 import streamlit as st
 
 from core.edu_data import ALL_FIELDS, CATEGORIES, CONFIRM
+from core.edu_tools import render_domain_tools
 
 st.markdown("""
 <style>
@@ -47,8 +48,11 @@ def show_field(f):
             st.caption("REGULATOR")
             st.write(f["regulator"])
 
-    tabs = st.tabs(["📖 Subjects by year", "📝 Entrance exams", "🔗 Free resources",
-                    "❓ Practice questions", "💬 FAQs", "🚀 Careers & higher studies"])
+    tab_list = st.tabs(["📖 Subjects by year", "🛠️ Tools & Virtual Lab", "📝 Entrance exams", "🔗 Free resources",
+                        "❓ Practice questions", "💬 FAQs", "🚀 Careers & higher studies"])
+    tabs = [tab_list[0]] + list(tab_list[2:])
+    with tab_list[1]:
+        render_domain_tools(f["name"])
 
     with tabs[0]:
         for label, subjects in f["years"]:

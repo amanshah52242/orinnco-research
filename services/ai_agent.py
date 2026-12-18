@@ -3,11 +3,12 @@
 SPEED: answers are streamed, so the first words show in about a second instead of waiting for
 the whole answer.
 
-Which AI answers (first one that is set up):
-1. Claude (Anthropic API): add ANTHROPIC_API_KEY to Streamlit secrets.
-   Optional AI_MODEL secret picks the model (default claude-opus-5-5; claude-haiku-5-5 is the
-   cheapest and fastest), AI_EFFORT picks how hard it thinks (default "low" = fastest).
-2. A local Ollama server (only works when the app runs on your own computer).
+Which AI answers (the first one that has a key in Streamlit secrets):
+1. GROQ_API_KEY   - FREE, no card (console.groq.com). Very fast. Optional GROQ_MODEL.
+2. GEMINI_API_KEY - FREE, no card (aistudio.google.com/apikey). Optional GEMINI_MODEL.
+3. ANTHROPIC_API_KEY - Claude (paid). Optional AI_MODEL and AI_EFFORT.
+4. A local Ollama server (only works when the app runs on your own computer).
+With no key at all the app still works; the assistant only shows a friendly message.
 """
 import json
 import os
@@ -18,6 +19,10 @@ import streamlit as st
 OLLAMA_URL = "http://localhost:11434/api/generate"
 OLLAMA_MODEL = "qwen2.5:3b"
 DEFAULT_MODEL = "claude-opus-5-5"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
+GEMINI_DEFAULT_MODEL = "gemini-flash-lite-latest"  # the free tier gives Flash-Lite the most requests a day
 DEFAULT_EFFORT = "low"
 
 SYSTEM_PROMPT = """You are ORINNCO's AI Research Assistant for students and researchers in
@@ -27,8 +32,9 @@ Keep answers focused: usually under 400 words unless the question needs more.
 Never invent research papers, citations or experimental results.
 Say clearly when something is general knowledge rather than verified evidence."""
 
-NOT_READY = ("The AI assistant is not switched on yet. The owner needs to add an ANTHROPIC_API_KEY "
-             "in Streamlit secrets.")
+NOT_READY = "🤖 The AI assistant is not switched on yet. All other tools work as usual."
+OWNER_HINT = " (Owner: add a free GROQ_API_KEY or GEMINI_API_KEY in Streamlit secrets to switch it on.)"
+BUSY = "The free AI limit for now is used up. Please try again in a few minutes."
 
 
 def _secret(name, default=""):
@@ -39,6 +45,14 @@ def _secret(name, default=""):
         return str(st.secrets.get(name, default)).strip()
     except Exception:
         return default
+
+
+def _is_owner():
+    try:
+        from core.admin_tools import looks_like_admin
+        return looks_like_admin()
+    except Exception:
+        return False
 
 
 @st.cache_resource(show_spinner=False)
@@ -89,6 +103,78 @@ def _stream_claude(question, context, api_key):
         yield "Could not reach the AI service. Please try again in a moment."
 
 
+def _sse_lines(response):
+    """The data parts of a server-sent-events stream."""
+    for raw in response.iter_lines(decode_unicode=True):
+        if raw and raw.startswith("data:"):
+            yield raw[5:].strip()
+
+
+def _stream_groq(question, context, api_key):
+    """Groq's free plan (no card). It speaks the OpenAI chat format."""
+    model = _secret("GROQ_MODEL", GROQ_DEFAULT_MODEL) or GROQ_DEFAULT_MODEL
+    body = {"model": model, "stream": True, "max_tokens": 4000,
+            "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                         {"role": "user", "content": _user_prompt(question, context)}]}
+    if "gpt-oss" in model:
+        body["reasoning_effort"] = "low"  # think less, answer faster
+    try:
+        with _http().post(GROQ_URL, json=body, stream=True, timeout=(5, 120),
+                          headers={"Authorization": f"Bearer {api_key}"}) as response:
+            if response.status_code == 429:
+                yield BUSY
+                return
+            if response.status_code in (401, 403):
+                yield "The Groq key is not valid. The owner should check GROQ_API_KEY in Streamlit secrets."
+                return
+            response.raise_for_status()
+            for data in _sse_lines(response):
+                if data == "[DONE]":
+                    break
+                for choice in json.loads(data).get("choices") or []:
+                    text = (choice.get("delta") or {}).get("content")
+                    if text:
+                        yield text
+    except requests.exceptions.RequestException:
+        yield "The AI service is not available right now. Please try again in a moment."
+
+
+def _stream_gemini(question, context, api_key):
+    """Google Gemini's free tier (key from Google AI Studio, no card)."""
+    model = _secret("GEMINI_MODEL", GEMINI_DEFAULT_MODEL) or GEMINI_DEFAULT_MODEL
+    body = {"systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "contents": [{"role": "user", "parts": [{"text": _user_prompt(question, context)}]}],
+            "generationConfig": {"maxOutputTokens": 4000}}
+    try:
+        with _http().post(GEMINI_URL.format(model=model), json=body, stream=True, timeout=(5, 120),
+                          headers={"x-goog-api-key": api_key}) as response:
+            if response.status_code == 429:
+                yield BUSY
+                return
+            if response.status_code in (400, 401, 403) and "API key" in response.text:
+                yield "The Gemini key is not valid. The owner should check GEMINI_API_KEY in Streamlit secrets."
+                return
+            response.raise_for_status()
+            got_text = False
+            for data in _sse_lines(response):
+                chunk = json.loads(data)
+                for cand in chunk.get("candidates") or []:
+                    for part in (cand.get("content") or {}).get("parts") or []:
+                        if part.get("text") and not part.get("thought"):
+                            got_text = True
+                            yield part["text"]
+            if not got_text:
+                yield "Sorry, I could not answer that. Please ask the question in another way."
+    except requests.exceptions.RequestException:
+        yield "The AI service is not available right now. Please try again in a moment."
+
+
+@st.cache_resource(show_spinner=False)
+def _http():
+    """One shared HTTP session: it keeps connections open, so answers start faster."""
+    return requests.Session()
+
+
 def _stream_ollama(question, context):
     prompt = f"{SYSTEM_PROMPT}\n\n{_user_prompt(question, context)}"
     try:
@@ -104,7 +190,7 @@ def _stream_ollama(question, context):
                 if chunk.get("done"):
                     break
     except requests.exceptions.ConnectionError:
-        yield NOT_READY
+        yield NOT_READY + (OWNER_HINT if _is_owner() else "")
     except requests.exceptions.RequestException:
         yield "The AI service is not available right now. Please try again later."
 
@@ -114,9 +200,12 @@ def stream_answer(question, context=""):
     if not question or not question.strip():
         yield "Please enter a scientific question."
         return
-    api_key = _secret("ANTHROPIC_API_KEY")
-    if api_key:
-        yield from _stream_claude(question, context, api_key)
+    if _secret("GROQ_API_KEY"):
+        yield from _stream_groq(question, context, _secret("GROQ_API_KEY"))
+    elif _secret("GEMINI_API_KEY"):
+        yield from _stream_gemini(question, context, _secret("GEMINI_API_KEY"))
+    elif _secret("ANTHROPIC_API_KEY"):
+        yield from _stream_claude(question, context, _secret("ANTHROPIC_API_KEY"))
     else:
         yield from _stream_ollama(question, context)
 

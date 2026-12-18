@@ -206,7 +206,7 @@ def run_pending_action():
         ai_dialog()
     elif action == "login":
         login_dialog()
-    elif action == "lab_tools":
+    elif action == "lab_tools" and st.session_state.get("sb_user"):
         try:
             from core.lab_tools import labtools_dialog
             labtools_dialog()
@@ -264,15 +264,13 @@ def _handle_search_choice(items, user):
     target = dict(items).get(choice)
     if not target:
         return
-    if target[0] == "lab_machine":
-        st.session_state["lab_tools_query"] = target[1]
-        st.session_state["pending_action"] = "lab_tools"
-        return
-    if target == ("page", "lab_tools.py"):
-        st.switch_page("lab_tools.py")  # open to visitors too
     if not user:
         st.session_state["login_reason"] = "Sign in or create a free account to open " + choice.split(" · ")[0] + "."
         st.session_state["pending_action"] = "login"
+        return
+    if target[0] == "lab_machine":
+        st.session_state["lab_tools_query"] = target[1]
+        st.session_state["pending_action"] = "lab_tools"
         return
     if target[0] == "profile":
         st.session_state["profile_section"] = target[1]

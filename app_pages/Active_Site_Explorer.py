@@ -93,7 +93,7 @@ if result:
 
         st.dataframe(
             df,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -122,7 +122,7 @@ if result:
 
         st.dataframe(
             positions,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 

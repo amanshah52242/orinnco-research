@@ -3,23 +3,30 @@ from pathlib import Path
 import streamlit as st
 
 from core.ai_popup import render_ai_button
+from core.auth import restore_session
+from core.auth_ui import handle_auth_links, render_password_recovery, show_auth_flash
 from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
 from core.footer import render_footer
 from core.admin_tools import looks_like_admin
+from core.notices import render_notices
 
 st.set_page_config(
-    page_title="ORINNCO Research | Bioinformatics & Scientific Research",
+    page_title="ORINNCO Research | Bioinformatics, Literature & 3D Virtual Lab",
     page_icon="🧬",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
+
+# Finish email links (confirm account / reset password) and restore a saved login.
+handle_auth_links()
+if st.session_state.get("sb_access_token") and not st.session_state.get("sb_user"):
+    restore_session()
 
 home = st.Page("home.py", title="Dashboard", icon=":material/home:", default=True)
 other_pages = [st.Page(str(p)) for p in sorted(Path("app_pages").glob("*.py"))]
 all_pages = [home] + other_pages
 
-# Pages are not listed in the sidebar. After login, everything is in the "Menu" button at the top.
 student_hub = st.Page("student_hub.py", title="Student Learning Hub", icon="🎓")
 idea_page = st.Page("idea_submission.py", title="Submit Your Idea", icon="💡")
 education = st.Page("education_hub.py", title="Education Hub", icon="📚")
@@ -28,21 +35,32 @@ legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_pa
 pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pricing")
 admin_page = st.Page("admin.py", title="Admin", icon="🛠️", url_path="admin")
 lab_page = st.Page("lab_tools.py", title="Laboratory Tools", icon="🧪", url_path="lab-tools")
-# LOGIN_GATE: before login only the home page (with the login form) exists
+# LOGIN_GATE: before login only the home page (login / sign up), the policies and the plans exist.
+# Every tool, Laboratory Tools included, needs an account.
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
     pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page, pricing_page, lab_page] + ([admin_page] if looks_like_admin() else []), position="hidden")
 else:
-    pg = st.navigation([home, legal_page, pricing_page, lab_page], position="hidden")
+    pg = st.navigation([home, legal_page, pricing_page], position="hidden")
 
-render_topbar(home, all_pages, education, idea_page, profile_page)
-# Laboratory Tools popup button, right under the header (all users).
-try:
-    from core.lab_tools import render_lab_tools_button
-    with st.container(key="orinnco_subbar"):
+render_topbar()
+
+# Slot right under the header: Laboratory Tools button (signed-in users only) and messages for the user
+with st.container(key="orinnco_subbar"):
+    try:
+        from core.lab_tools import render_lab_tools_button
+    except ImportError:
+        render_lab_tools_button = None
+    if logged_in and render_lab_tools_button:
         render_lab_tools_button()
-except ImportError:
-    pass
+    if logged_in and pg.url_path != home.url_path:
+        from core.tool_grid import render_back_to_tools
+        render_back_to_tools()
+show_auth_flash()
+render_password_recovery()
+if logged_in:
+    render_notices()
+
 render_sound()
 render_dock()
 if logged_in:

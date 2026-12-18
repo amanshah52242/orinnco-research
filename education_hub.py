@@ -112,7 +112,7 @@ def domain_cards(fields, key_prefix):
     cols = st.columns(6)
     for i, f in enumerate(fields):
         cols[i % 6].button(f"{f['icon']} {f['name']}", key=f"{key_prefix}_{f['name']}", help=f["duration"],
-                           on_click=open_field, args=(f["name"],), use_container_width=True)
+                           on_click=open_field, args=(f["name"],), width="stretch")
 
 
 def show_grid():

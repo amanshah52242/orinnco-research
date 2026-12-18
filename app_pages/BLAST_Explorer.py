@@ -135,7 +135,7 @@ with tab1:
 
             st.dataframe(
                 df[columns],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True
             )
 
@@ -184,7 +184,7 @@ with tab2:
 
             st.dataframe(
                 library_df,
-                use_container_width=True,
+                width="stretch",
                 hide_index=True
             )
 

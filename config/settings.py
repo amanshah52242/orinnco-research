@@ -6,7 +6,7 @@ from pathlib import Path
 APP_NAME = "ORINNCO Research"
 BRAND_NAME = "ORINNCO"
 APP_TAGLINE = "Research Beyond Boundaries."
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 APP_MODE = "Personal Research"
 
 # Project directories

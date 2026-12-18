@@ -1,4 +1,6 @@
 
+import html
+
 import streamlit as st
 from core.errors import show_error
 import pandas as pd
@@ -35,20 +37,6 @@ from modules.field_content import FIELD_CONTENT
 from modules.dashboard_extras import render_dashboard_extras
 
 
-# ==================================================
-# PAGE CONFIGURATION
-# ==================================================
-
-st.set_page_config(
-    page_title="ORINNCO Research | Bioinformatics & Scientific Research",
-    page_icon="🧬",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
-
-
-
-
 @st.cache_resource
 def initialize_app_database():
     initialize_database()
@@ -57,31 +45,19 @@ def initialize_app_database():
 initialize_app_database()
 
 
-# SECURE FOUNDER ACCESS
-st.title("ORINNCO Research")
-st.subheader("Scientific Research & Bioinformatics Platform")
-st.write(
-    "ORINNCO Research provides online tools for DNA and RNA sequence analysis, "
-    "protein exploration, NCBI BLAST searches, biological databases, "
-    "scientific literature discovery and research project management."
-)
+from core.catalog import tool_count
+from core.tool_grid import render_tool_grid, render_back_to_tools
 
-
-
-current_user = render_auth_page()
+current_user = render_auth_page(tool_count())
 
 if not current_user:
     st.stop()
 
 try:
-    current_profile = get_current_profile()
+    current_profile = get_current_profile() or {}
 except Exception:
-    st.error("Your account could not be verified. Please sign in again.")
-    st.stop()
-
-if not current_profile:
-    st.error("Your researcher profile could not be found.")
-    st.stop()
+    # The tools still work; only the profile details are missing for now.
+    current_profile = {}
 
 
 # ==================================================
@@ -189,72 +165,10 @@ if "biological_database" not in st.session_state:
     st.session_state.biological_database = ""
 
 
-# ==================================================
-# SIDEBAR
-# ==================================================
-
-st.sidebar.markdown(
-    f"""
-    <div style="padding:10px 0;">
-        <div style="
-            font-size:27px;
-            font-weight:900;
-            letter-spacing:3px;
-            color:#ffffff;">
-            {BRAND_NAME}
-        </div>
-        <div style="
-            color:#9fc8ff;
-            font-size:12px;
-            margin-top:5px;">
-            SCIENCE • TECHNOLOGY • DISCOVERY
-        </div>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
-
-st.sidebar.caption("Multidisciplinary Research Ecosystem")
-st.sidebar.markdown("---")
-
-# The section is chosen from the "☰ Menu" panel at the top
+# The section is chosen from the tool grid on the Dashboard, the search bar or the Menu
 page = st.session_state.get("home_section", "Dashboard")
-
-st.sidebar.markdown("---")
-st.sidebar.markdown("**FOUNDER**")
-st.sidebar.markdown("Aman Shah")
-st.sidebar.caption(f"Version {APP_VERSION} | Research Platform")
-
-st.sidebar.markdown("---")
-st.sidebar.caption("Research Beyond Boundaries.")
-
-
-# ==================================================
-# MAIN HEADER
-# ==================================================
-
-st.markdown(
-    f"""
-    <div style="margin-bottom:20px;">
-        <div style="
-            color:#9fc8ff;
-            font-size:12px;
-            letter-spacing:3px;">
-            SCIENTIFIC INTELLIGENCE PLATFORM
-        </div>
-        <h1 style="
-            font-size:34px;
-            letter-spacing:2px;
-            margin-bottom:0;">
-            {APP_NAME}
-        </h1>
-        <p style="color:#a9b9dd;">
-            {APP_TAGLINE}
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+if page != "Dashboard":
+    render_back_to_tools()
 
 
 # ==================================================
@@ -265,33 +179,23 @@ if page == "Dashboard":
 
     papers = get_saved_papers() or []
 
-    st.header("Your Research Workspace")
-    st.caption("A central workspace for scientific discovery, analysis and knowledge management.")
+    display_name = (st.session_state.get("sb_user") or {}).get("full_name") or current_profile.get("full_name") \
+        or (st.session_state.get("sb_user") or {}).get("email", "").split("@")[0]
+    st.markdown(
+        f"<div class='orinnco-welcome'><div class='eyebrow'>YOUR RESEARCH WORKSPACE</div>"
+        f"<h2>Welcome, {html.escape(display_name)} 👋</h2>"
+        "<p>Every ORINNCO tool is below. Tap a tool to see what it does and open it, "
+        "or use the search bar at the top.</p></div>",
+        unsafe_allow_html=True,
+    )
 
     metric1, metric2, metric3, metric4 = st.columns(4)
-    metric1.metric("Scientific Fields", len(SCIENTIFIC_FIELDS))
+    metric1.metric("Research Tools", tool_count())
     metric2.metric("Saved Papers", len(papers))
-    metric3.metric("Research Tools", 6)
+    metric3.metric("Scientific Fields", len(SCIENTIFIC_FIELDS))
     metric4.metric("Data Sources", 5)
 
-    st.markdown("---")
-    st.subheader("Quick Research Access")
-    st.caption("Use the ☰ Menu button at the top to open any section or tool.")
-
-    quick = st.columns(4)
-    quick_items = [
-        ("Literature Search", "Find scientific publications", "📚"),
-        ("Research Library", "Review your saved papers", "🗂️"),
-        ("Scientific Fields", "Explore research disciplines", "🧬"),
-        ("Biological Database Explorer", "Search genes and organisms", "🔎"),
-    ]
-    for column, item in zip(quick, quick_items):
-        with column:
-            st.markdown(
-                f"<div class='research-card'><h3>{item[2]} {item[0]}</h3>"
-                f"<p class='small-note'>{item[1]}</p></div>",
-                unsafe_allow_html=True
-            )
+    render_tool_grid()
 
     st.markdown("---")
     left, right = st.columns([1.35, 1])

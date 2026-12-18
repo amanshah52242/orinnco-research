@@ -87,7 +87,7 @@ if data:
 
     st.dataframe(
         composition,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 

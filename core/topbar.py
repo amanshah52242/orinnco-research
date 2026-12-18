@@ -1,232 +1,411 @@
-from core.fx3d import apply_fx_css, sound_toggle_button
+"""ORINNCO header: menu (premium + account), brand, search for every feature, plan badge and profile."""
+import html
+
 import streamlit as st
 
+from core.auth import sign_out
+from core.catalog import PREMIUM_FEATURES, TOOL_GROUPS, lab_tools_available
+from core.fx3d import apply_fx_css, sound_toggle_button
 from core.profile_store import get_avatar_url
-from core.auth import sign_in, sign_out, sign_up
+
+HOME = "home.py"
 
 TOPBAR_CSS = """
 <style>
 /* Hide Streamlit's default toolbar (Share, star, edit, GitHub, menu) */
-[data-testid="stToolbarActions"],
-[data-testid="stMainMenu"],
-[data-testid="stAppDeployButton"],
-[data-testid="stStatusWidget"] { display: none !important; }
-header[data-testid="stHeader"] { background: transparent !important; pointer-events: none; }
+[data-testid="stToolbarActions"], [data-testid="stMainMenu"],
+[data-testid="stAppDeployButton"], [data-testid="stStatusWidget"] { display: none !important; }
+header[data-testid="stHeader"] { background: transparent !important; pointer-events: none; height: 0 !important; }
 header[data-testid="stHeader"] * { pointer-events: none; }
-header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"],
-header[data-testid="stHeader"] [data-testid="stExpandSidebarButton"] * { pointer-events: auto; color: #fff; }
-
-/* ORINNCO top bar */
-.st-key-orinnco_topbar {
-    position: fixed; top: 0; left: 0; right: 0;
-    height: 60px; z-index: 999989;
-    padding: 0 24px;
-    background: #14161c;
-    border-bottom: 1px solid rgba(255,255,255,0.08);
-}
-.st-key-orinnco_topbar > div { width: auto !important; }
-.orinnco-brand {
-    position: fixed; top: 0; left: 50%; transform: translateX(-50%);
-    height: 60px; line-height: 60px; margin: 0;
-    font-weight: 800; letter-spacing: 6px; font-size: 22px;
-    color: #7dd3fc; z-index: 999989; pointer-events: none;
-}
-/* Old sidebar hidden: all options are now in the Menu panel */
-[data-testid="stSidebar"],
-[data-testid="stExpandSidebarButton"],
+/* No sidebar: everything is in the header, the Menu drawer and the Dashboard */
+[data-testid="stSidebar"], [data-testid="stExpandSidebarButton"],
 [data-testid="stSidebarCollapsedControl"] { display: none !important; }
 
-/* Show the Menu panel as a left-side drawer */
-[role="dialog"]:has(.st-key-orinnco_menu_panel) {
-    position: fixed !important; left: 0 !important; top: 0 !important;
-    margin: 0 !important; height: 100vh !important; max-height: 100vh !important;
-    width: 340px !important; max-width: 90vw !important;
-    border-radius: 0 16px 16px 0 !important;
-    background: #0f1424 !important; overflow-y: auto !important;
+/* One background for every page */
+.stApp {
+    background:
+        radial-gradient(circle at 10% 10%, #182b55 0%, transparent 35%),
+        radial-gradient(circle at 90% 20%, #302052 0%, transparent 35%),
+        linear-gradient(135deg, #080d20, #101a35, #17102e) !important;
+    background-attachment: fixed !important;
 }
-[role="dialog"]:has(.st-key-orinnco_menu_panel) h2,
-[role="dialog"]:has(.st-key-orinnco_menu_panel) [data-testid="stCaptionContainer"] {
-    color: #7dd3fc !important; letter-spacing: 2px;
-}
-.st-key-orinnco_menu_panel button { justify-content: flex-start !important; padding: 6px 14px !important; }
 
-.st-key-orinnco_menu {
-    position: fixed; top: 10px; left: 20px;
-    width: auto !important; z-index: 1000000;
+/* ---------- Header bar ---------- */
+.st-key-orinnco_topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 999989;
+    height: 64px; padding: 0 20px; gap: 10px !important;
+    background: rgba(9, 13, 28, 0.92);
+    backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px);
+    border-bottom: 1px solid rgba(125, 211, 252, 0.16);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+    flex-wrap: nowrap !important; align-items: center !important;
 }
-.st-key-orinnco_menu button {
-    color: #ffffff !important; background: transparent !important;
-    border: 1px solid rgba(255,255,255,0.35) !important;
+.st-key-orinnco_topbar::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, #38bdf8 30%, #a78bfa 70%, transparent);
+    opacity: 0.55; pointer-events: none;
 }
-[data-testid="stPopoverBody"] { background: #14161c !important; border: 1px solid #2b3550 !important; }
-[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] { color: #7dd3fc !important; font-weight: 700; letter-spacing: 2px; }
-[data-testid="stPopoverBody"] [data-testid="stPageLink"] p { color: #e2e8ff !important; }
-[data-testid="stPopoverBody"] [class*="st-key-menu_"] button { width: 100%; justify-content: flex-start; padding: 6px 12px !important; }
-.st-key-orinnco_topbar p.orinnco-email { margin: 0; color: #a9b9dd; font-size: 14px; }
-/* Keep page content from hiding under the bar */
-.block-container { padding-top: 80px !important; }
-.st-key-topbar_idea button,
-.st-key-topbar_student_hub button {
-    color: #ffffff !important; background: transparent !important;
-    border: 1px solid rgba(255,255,255,0.35) !important;
+.st-key-orinnco_topbar > div { width: auto !important; flex: 0 0 auto; }
+.st-key-orinnco_topbar button {
+    min-height: 38px !important; border-radius: 10px !important; white-space: nowrap !important;
 }
+.st-key-topbar_menu button, .st-key-topbar_login button, .st-key-topbar_sound button {
+    color: #e2e8ff !important; background: rgba(255,255,255,0.04) !important;
+    border: 1px solid rgba(255,255,255,0.18) !important;
+}
+.st-key-topbar_menu button:hover { border-color: #7dd3fc !important; }
+
+/* Brand */
+.st-key-topbar_brand button {
+    background: transparent !important; border: none !important; box-shadow: none !important;
+    padding: 0 6px !important;
+}
+.st-key-topbar_brand button p {
+    font-weight: 900 !important; letter-spacing: 4px !important; font-size: 20px !important;
+    background: linear-gradient(90deg, #e0f2fe, #7dd3fc 50%, #c4b5fd);
+    -webkit-background-clip: text; background-clip: text; color: transparent !important;
+}
+.orinnco-sub { margin: 0; font-size: 10px; letter-spacing: 3px; color: #7c8db5; line-height: 1; }
+
+/* Search: takes the free space in the middle */
+.st-key-orinnco_topbar > div:has(.st-key-topbar_search_box) { flex: 1 1 auto !important; min-width: 0; }
+.st-key-topbar_search_box { max-width: 560px; margin: 0 auto; width: 100% !important; }
+.st-key-topbar_search_box [data-baseweb="select"] > div {
+    background: rgba(255,255,255,0.06) !important; border-radius: 12px !important;
+    border: 1px solid rgba(125,211,252,0.28) !important; min-height: 40px;
+}
+.st-key-topbar_search_box [data-baseweb="select"] > div:focus-within {
+    border-color: #7dd3fc !important; box-shadow: 0 0 0 3px rgba(56,189,248,0.18);
+}
+.st-key-topbar_search_box [data-baseweb="select"] * { color: #e2e8ff !important; }
+.st-key-topbar_search_box label { display: none !important; }
+
+/* Plan badge / upgrade */
+.st-key-topbar_upgrade button {
+    color: #111827 !important; font-weight: 800 !important; border: none !important;
+    background: linear-gradient(135deg, #fde68a, #f59e0b) !important;
+    box-shadow: 0 4px 16px rgba(245,158,11,0.35);
+}
+.st-key-topbar_plan button {
+    color: #fde68a !important; background: rgba(245,158,11,0.10) !important;
+    border: 1px solid rgba(245,158,11,0.45) !important; font-weight: 700 !important;
+}
+.st-key-topbar_signup button { font-weight: 800 !important; }
+
+/* Round profile button */
 .st-key-topbar_profile button {
     width: 40px !important; height: 40px !important; min-height: 40px !important;
     padding: 0 !important; border-radius: 50% !important;
     border: 2px solid #7dd3fc !important; color: #ffffff !important; font-weight: 800 !important;
     background: linear-gradient(135deg, #1769aa, #7045b5) !important;
 }
-.st-key-topbar_pricing button { color: #fbbf24 !important; background: transparent !important; border: 1px solid rgba(251,191,36,0.6) !important; }
-/* MOBILE_LAYOUT: on phones the bar gets two rows (Menu row on top, account buttons below) */
+.st-key-topbar_profile button [data-testid="stIconMaterial"],
+.st-key-topbar_profile button svg { display: none !important; }
+
+/* Popovers in the header */
+[data-testid="stPopoverBody"] { background: #0f1424 !important; border: 1px solid #2b3550 !important; border-radius: 14px !important; }
+[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] { color: #7dd3fc !important; }
+[data-testid="stPopoverBody"] p, [data-testid="stPopoverBody"] strong { color: #e2e8ff; }
+[data-testid="stPopoverBody"] [class*="st-key-pm_"] button { justify-content: flex-start !important; }
+
+/* Slot under the header (Laboratory Tools and notices) */
+.st-key-orinnco_subbar:empty { display: none; }
+
+/* ---------- Menu drawer ---------- */
+[role="dialog"]:has(.st-key-orinnco_menu_panel) {
+    position: fixed !important; left: 0 !important; top: 0 !important;
+    margin: 0 !important; height: 100vh !important; max-height: 100vh !important;
+    width: 360px !important; max-width: 92vw !important;
+    border-radius: 0 18px 18px 0 !important;
+    background: linear-gradient(180deg, #0f1424, #120f26) !important; overflow-y: auto !important;
+}
+[role="dialog"]:has(.st-key-orinnco_menu_panel) h2 { color: #7dd3fc !important; letter-spacing: 2px; }
+.st-key-orinnco_menu_panel [data-testid="stCaptionContainer"] { color: #7dd3fc !important; letter-spacing: 2px; font-weight: 700; }
+.st-key-orinnco_menu_panel button {
+    justify-content: flex-start !important; padding: 8px 14px !important; border-radius: 12px !important;
+    background: rgba(255,255,255,0.04) !important; border: 1px solid #2b3550 !important; color: #e2e8ff !important;
+}
+.st-key-orinnco_menu_panel button > div, .st-key-orinnco_menu_panel button p { justify-content: flex-start !important; text-align: left !important; width: 100%; }
+.st-key-orinnco_menu_panel button:hover { border-color: #7dd3fc !important; background: rgba(56,189,248,0.08) !important; }
+.st-key-menu_home button, .st-key-menu_upgrade button {
+    background: linear-gradient(90deg, #1769aa, #7045b5) !important; border: none !important; color: #fff !important; }
+.st-key-menu_upgrade button { background: linear-gradient(135deg, #fde68a, #f59e0b) !important; }
+.st-key-menu_upgrade button * { color: #111827 !important; font-weight: 800 !important; }
+.st-key-orinnco_menu_panel p, .st-key-orinnco_menu_panel small { color: #e2e8ff; }
+.orinnco-plan-card { border-radius: 14px; padding: 14px 16px; margin: 4px 0 10px 0;
+    background: linear-gradient(135deg, rgba(245,158,11,0.16), rgba(167,139,250,0.14));
+    border: 1px solid rgba(245,158,11,0.35); }
+.orinnco-plan-card b { color: #fde68a; font-size: 1.05rem; }
+.orinnco-plan-card small { color: #cbd5f5; display: block; margin-top: 4px; }
+
+/* Helpers with no height (styles, fixed bars, hidden scripts) must not add empty gaps */
+.block-container .stElementContainer:has(style):not(:has(p, h1, h2, h3, h4, img, button, input, canvas, iframe, span, svg)),
+.block-container .stElementContainer:has(iframe[height="0"]) { display: none !important; }
+[data-testid="stLayoutWrapper"]:has(> .st-key-orinnco_topbar),
+[data-testid="stLayoutWrapper"]:has(> .st-key-orinnco_ai_fab),
+[data-testid="stLayoutWrapper"]:has(> .st-key-orinnco_sound),
+[data-testid="stLayoutWrapper"]:has(> .st-key-orinnco_dock) { margin-bottom: -1rem; }
+.st-key-topbar_upgrade button * { color: #111827 !important; }
+
+/* Keep page content below the bar */
+.block-container { padding-top: 88px !important; }
+
+/* ---------- Phones: two rows (menu, brand, profile on top; search below) ---------- */
 @media (max-width: 760px) {
-    .orinnco-brand { display: none !important; }
     .st-key-orinnco_topbar {
-        height: 108px !important; padding: 0 8px 8px 8px !important;
-        align-items: flex-end !important; justify-content: flex-start !important;
-        flex-wrap: nowrap !important; overflow-x: auto !important; gap: 4px !important;
+        height: auto !important; min-height: 108px; padding: 8px 10px !important;
+        flex-wrap: wrap !important; row-gap: 8px !important; column-gap: 6px !important;
     }
-    .st-key-orinnco_menu { top: 8px !important; left: 8px !important; }
-    .st-key-orinnco_topbar p.orinnco-email { display: none !important; }
-    .st-key-orinnco_topbar button, .st-key-orinnco_menu button {
-        padding: 3px 7px !important; min-height: 32px !important; font-size: 12.5px !important; white-space: nowrap !important;
+    .st-key-orinnco_topbar > div:has(.st-key-topbar_search_box) {
+        order: 99; flex: 1 1 100% !important; width: 100% !important;
     }
-    .st-key-topbar_sound { display: none !important; }
-    .st-key-topbar_logout { position: fixed !important; top: 8px !important; right: 8px !important; z-index: 1000000 !important; }
-    .st-key-topbar_profile button { width: 34px !important; height: 34px !important; min-height: 34px !important; }
-    .block-container { padding-top: 124px !important; padding-left: 12px !important; padding-right: 12px !important; }
+    .st-key-orinnco_topbar > .st-key-topbar_brand { margin-right: auto; }
+    [data-testid="stHorizontalBlock"]:has(> div [data-testid="stMetric"]) { flex-wrap: wrap !important; gap: 8px !important; }
+    [data-testid="stHorizontalBlock"]:has(> div [data-testid="stMetric"]) > div {
+        flex: 1 1 calc(50% - 8px) !important; min-width: calc(50% - 8px) !important; }
+    div[data-testid="stMetric"] { padding: 10px 12px !important; }
+    .st-key-topbar_brand button p { font-size: 17px !important; letter-spacing: 3px !important; }
+    .orinnco-sub, .st-key-topbar_sound, .st-key-topbar_plan { display: none !important; }
+    .st-key-orinnco_topbar button { min-height: 34px !important; padding: 2px 10px !important; font-size: 13px !important; }
+    .st-key-topbar_profile button { width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; }
+    .block-container { padding-top: 128px !important; padding-left: 12px !important; padding-right: 12px !important; }
+}
+@media (max-width: 380px) {
+    .st-key-topbar_upgrade button p { font-size: 0 !important; }
+    .st-key-topbar_upgrade button p::before { content: "⭐ Pro"; font-size: 13px; }
 }
 </style>
 """
 
 
-@st.dialog("ORINNCO Research Login")
+# ------------------------------------------------------------------
+# Opening things
+# ------------------------------------------------------------------
+def open_target(target):
+    """Go to a tool. target is ("section", name), ("page", file) or ("action", name)."""
+    kind, value = target
+    if kind == "action":
+        st.session_state["pending_action"] = value
+        st.rerun()
+    if kind == "section":
+        st.session_state["home_section"] = value
+        st.switch_page(HOME)
+    if value == HOME:
+        st.session_state["home_section"] = "Dashboard"
+    st.switch_page(value)
+
+
+def run_pending_action():
+    """Open a popup that was asked for from the menu or search (only one popup can be open at a time)."""
+    action = st.session_state.pop("pending_action", None)
+    if action == "tutorials":
+        from core.tutorials import tutorials_dialog
+        tutorials_dialog(HOME)
+    elif action == "ai":
+        from core.ai_popup import ai_dialog
+        ai_dialog()
+    elif action == "login":
+        login_dialog()
+    elif action == "lab_tools" and st.session_state.get("sb_user"):
+        try:
+            from core.lab_tools import labtools_dialog
+            labtools_dialog()
+        except Exception:
+            st.session_state["home_section"] = "Dashboard"
+
+
+# ------------------------------------------------------------------
+# Search
+# ------------------------------------------------------------------
+def search_items(user, is_admin):
+    """Every feature a person can search for: (label, target)."""
+    items = [("🏠 Dashboard · all tools", ("page", HOME))]
+    for group, _, tools in TOOL_GROUPS:
+        for _, icon, name, desc, target, premium in tools:
+            star = " ⭐" if premium else ""
+            items.append((f"{icon} {name}{star} · {group} · {desc}", target))
+    if lab_tools_available():
+        items.append(("🧪 Laboratory Tools · virtual lab machines, instruments and tests", ("page", "lab_tools.py")))
+        try:
+            from core.lab_tools import search_entries
+            for label in search_entries():
+                items.append((f"🧪 {label} · Laboratory Tools", ("lab_machine", label)))
+        except Exception:
+            pass
+    for icon, name, desc, target in PREMIUM_FEATURES:
+        items.append((f"{icon} {name} ⭐ · Premium · {desc}", target))
+    items += [
+        ("💎 Plans & pricing · Upgrade to Pro", ("page", "pricing.py")),
+        ("✅ Verify a certificate · Plans", ("page", "pricing.py")),
+        ("⚖️ Privacy, terms & refund policy · Legal", ("page", "legal.py")),
+    ]
+    if user:
+        items += [
+            ("👤 My profile · name, photo", ("profile", "Overview")),
+            ("💳 My subscription · plan, renew, payment history", ("profile", "Subscription")),
+            ("🔒 Password & security · Account", ("profile", "Security")),
+            ("📦 Download my data / delete account · Account", ("profile", "Privacy & data")),
+            ("🕘 My activity · Account", ("profile", "Activity")),
+        ]
+        if is_admin:
+            items.append(("🛠️ Admin panel · users, Premium, ideas, payments", ("page", "admin.py")))
+    return items
+
+
+def _search_changed():
+    st.session_state["search_choice"] = st.session_state.get("topbar_search_box")
+    st.session_state["topbar_search_box"] = None
+
+
+def _handle_search_choice(items, user):
+    choice = st.session_state.pop("search_choice", None)
+    if not choice:
+        return
+    target = dict(items).get(choice)
+    if not target:
+        return
+    if not user:
+        st.session_state["login_reason"] = "Sign in or create a free account to open " + choice.split(" · ")[0] + "."
+        st.session_state["pending_action"] = "login"
+        return
+    if target[0] == "lab_machine":
+        st.session_state["lab_tools_query"] = target[1]
+        st.session_state["pending_action"] = "lab_tools"
+        return
+    if target[0] == "profile":
+        st.session_state["profile_section"] = target[1]
+        st.switch_page("profile_page.py")
+    open_target(target)
+
+
+# ------------------------------------------------------------------
+# Popups
+# ------------------------------------------------------------------
+@st.dialog("Welcome to ORINNCO")
 def login_dialog():
-    """Login / Create account popup (Supabase)."""
-    login_tab, signup_tab = st.tabs(["Sign in", "Create account"])
-
-    with login_tab:
-        with st.form("topbar_login_form"):
-            email = st.text_input("Email address")
-            password = st.text_input("Password", type="password")
-            submitted = st.form_submit_button("Sign in", type="primary", use_container_width=True)
-        if submitted:
-            if not email.strip() or not password:
-                st.warning("Please enter both email and password.")
-            else:
-                try:
-                    sign_in(email, password)
-                    st.rerun()
-                except Exception:
-                    st.error("Sign-in failed. Please check your email and password.")
-
-    with signup_tab:
-        with st.form("topbar_signup_form"):
-            email = st.text_input("Email address")
-            password = st.text_input("Create password", type="password")
-            confirm = st.text_input("Confirm password", type="password")
-            submitted = st.form_submit_button("Create account", use_container_width=True)
-        if submitted:
-            if not email.strip() or not password:
-                st.warning("Please enter both email and password.")
-            elif len(password) < 8:
-                st.warning("Use a password with at least 8 characters.")
-            elif password != confirm:
-                st.warning("The passwords do not match.")
-            else:
-                try:
-                    user, session = sign_up(email, password)
-                    if session is None:
-                        st.success("Account created. Please confirm your email, then sign in.")
-                    else:
-                        st.rerun()
-                except Exception:
-                    st.error("Account could not be created. Please try again later.")
+    from core.auth_ui import render_auth_forms
+    reason = st.session_state.pop("login_reason", None)
+    if reason:
+        st.info(reason)
+    render_auth_forms("dialog")
 
 
-HOME_SECTIONS = [
-    ("Dashboard", "🏠"),
-    ("Literature Search", "📚"),
-    ("Research Library", "🗂️"),
-    ("Scientific Fields", "🧬"),
-    ("Scientific Explorer", "🔭"),
-    ("Biological Database Explorer", "🔎"),
-    ("Research Project Workspace", "📝"),
-]
-
-
-def _go(page, section=None):
-    if section:
-        st.session_state["home_section"] = section
-    st.switch_page(page)
-
-
-@st.dialog("ORINNCO Menu")
-def menu_panel(login_page, menu_pages):
-    """Left side panel with all options in one place. It closes after an option is chosen."""
+@st.dialog("ORINNCO")
+def menu_panel(is_admin):
+    """Left drawer: Premium features and the account. All tools are on the Dashboard."""
+    from core import billing
     with st.container(key="orinnco_menu_panel"):
-        st.caption("RESEARCH")
-        for name, icon in HOME_SECTIONS:
-            if st.button(f"{icon} {name}", key=f"menu_{name}", use_container_width=True):
-                _go(login_page, name)
+        if st.button("🧰 All tools (Dashboard)", key="menu_home", width="stretch", type="primary"):
+            open_target(("page", HOME))
 
-        st.caption("TOOLS")
-        for page in menu_pages:
-            if page is not login_page:
-                if st.button(page.title, key=f"tool_{page.url_path}", use_container_width=True):
-                    _go(page)
+        st.caption("⭐ PREMIUM")
+        name, label = billing.plan_name(), billing.plan_label()
+        left = billing.days_left()
+        extra = f"{left} days left" if left is not None and left < 3650 else ""
+        st.markdown(f'<div class="orinnco-plan-card"><b>Your plan: {html.escape(name)}</b>'
+                    f"<small>{html.escape(label)}{' · ' + extra if extra else ''}</small></div>",
+                    unsafe_allow_html=True)
+        pro = billing.is_pro()
+        for i, (icon, fname, desc, target) in enumerate(PREMIUM_FEATURES):
+            lock = "" if pro else "🔒 "
+            if st.button(f"{icon} {lock}{fname}", key=f"menu_prem_{i}", width="stretch", help=desc):
+                open_target(target)
+        if not billing.has_paid_plan():
+            if st.button("⭐ Upgrade to Pro", key="menu_upgrade", width="stretch"):
+                open_target(("page", "pricing.py"))
 
+        st.caption("👤 ACCOUNT")
+        for label, section in [("👤 My profile", "Overview"), ("💳 My subscription", "Subscription"),
+                               ("🔒 Password & security", "Security"), ("📦 My data & privacy", "Privacy & data")]:
+            if st.button(label, key=f"menu_acc_{section}", width="stretch"):
+                st.session_state["profile_section"] = section
+                st.switch_page("profile_page.py")
+        if is_admin and st.button("🛠️ Admin panel", key="menu_admin", width="stretch"):
+            st.switch_page("admin.py")
+
+        st.caption("❓ HELP")
+        if st.button("🎬 How to use ORINNCO", key="menu_howto", width="stretch"):
+            open_target(("action", "tutorials"))
+        if st.button("⚖️ Legal & policies", key="menu_legal", width="stretch"):
+            st.switch_page("legal.py")
+        if st.button("🚪 Log out", key="menu_logout", width="stretch"):
+            sign_out()
+            st.switch_page(HOME)
         st.caption("ORINNCO · SCIENCE • TECHNOLOGY • DISCOVERY")
 
 
-def render_topbar(login_page, menu_pages, student_page=None, idea_page=None, profile_page=None):
-    """ORINNCO top bar with Login / Log out (Supabase auth)."""
+def _profile_menu(user, is_admin):
+    from core import billing
+    email = user.get("email", "")
+    name = user.get("full_name") or email.split("@")[0]
+    avatar_url = get_avatar_url()
+    if avatar_url and '"' not in avatar_url and ")" not in avatar_url:
+        st.markdown(
+            "<style>.st-key-topbar_profile button {"
+            f'background-image: url("{avatar_url}") !important;'
+            "background-size: cover !important; background-position: center !important;"
+            "color: transparent !important;}</style>",
+            unsafe_allow_html=True,
+        )
+    with st.popover((email[:1] or "?").upper(), key="topbar_profile", help="Your account"):
+        st.markdown(f"**{html.escape(name)}**")
+        st.caption(email)
+        st.caption(f"⭐ {billing.plan_label()}")
+        for label, section in [("👤 My profile", "Overview"), ("💳 My subscription", "Subscription"),
+                               ("🔒 Password & security", "Security")]:
+            if st.button(label, key=f"pm_{section}", width="stretch"):
+                st.session_state["profile_section"] = section
+                st.switch_page("profile_page.py")
+        if not billing.has_paid_plan() and st.button("⭐ Upgrade to Pro", key="pm_upgrade", width="stretch"):
+            st.switch_page("pricing.py")
+        if is_admin and st.button("🛠️ Admin panel", key="pm_admin", width="stretch"):
+            st.switch_page("admin.py")
+        if st.button("🚪 Log out", key="pm_logout", width="stretch"):
+            sign_out()
+            st.switch_page(HOME)
+
+
+# ------------------------------------------------------------------
+# Header
+# ------------------------------------------------------------------
+def render_topbar():
+    from core import billing
+    from core.admin_tools import looks_like_admin
+
     st.markdown(TOPBAR_CSS, unsafe_allow_html=True)
     apply_fx_css()
     user = st.session_state.get("sb_user")
+    is_admin = bool(user) and looks_like_admin()
+    items = search_items(user, is_admin)
 
-    if user:
-        # Menu button on the left side of the top bar
-        with st.container(key="orinnco_menu", horizontal=True, gap="small"):
-            if st.button("☰ Menu", key="open_menu_panel"):
-                menu_panel(login_page, menu_pages)
-            if st.button("🎬 How to use", key="open_tutorials"):
-                from core.tutorials import tutorials_dialog
-                tutorials_dialog(login_page)
+    with st.container(key="orinnco_topbar", horizontal=True, vertical_alignment="center", gap="small"):
+        if user and st.button("☰", key="topbar_menu", help="Menu: Premium features and your account"):
+            menu_panel(is_admin)
+        if st.button("ORINNCO", key="topbar_brand", help="Go to the Dashboard"):
+            open_target(("page", HOME))
 
-    with st.container(key="orinnco_topbar", horizontal=True,
-                      horizontal_alignment="right", vertical_alignment="center"):
-        st.markdown('<p class="orinnco-brand">ORINNCO</p>', unsafe_allow_html=True)
-        sound_toggle_button()
-        if st.button("💎 Pricing", key="topbar_pricing"):
-            st.switch_page("pricing.py")
-        from core.admin_tools import looks_like_admin
-        if user and looks_like_admin():
-            if st.button("🛠️ Admin", key="topbar_admin"):
-                st.switch_page("admin.py")
-        if user and student_page is not None:
-            if st.button("📚 Education", key="topbar_student_hub"):
-                st.switch_page(student_page)
-        if user and idea_page is not None:
-            if st.button("💡 Submit Idea", key="topbar_idea"):
-                st.switch_page(idea_page)
+        with st.container(key="topbar_search_wrap"):
+            st.selectbox(
+                "Search", [label for label, _ in items], index=None, key="topbar_search_box",
+                placeholder="🔍  Search tools and features...", label_visibility="collapsed",
+                on_change=_search_changed,
+            )
+
         if user:
-            # Round profile icon: shows the user's photo, or the first letter of their email
-            email = user.get("email", "")
-            avatar_url = get_avatar_url()
-            if avatar_url and '"' not in avatar_url and ")" not in avatar_url:
-                st.markdown(
-                    "<style>.st-key-topbar_profile button {"
-                    f'background-image: url("{avatar_url}") !important;'
-                    "background-size: cover !important; background-position: center !important;"
-                    "color: transparent !important;}</style>",
-                    unsafe_allow_html=True,
-                )
-            if st.button((email[:1] or "?").upper(), key="topbar_profile", help=f"My profile ({email})"):
-                if profile_page is not None:
-                    st.switch_page(profile_page)
-            if st.button("Log out", key="topbar_logout"):
-                sign_out()
-                st.switch_page(login_page)
+            sound_toggle_button()
+            if billing.has_paid_plan():
+                if st.button(f"⭐ {billing.plan_name()}", key="topbar_plan", help=billing.plan_label()):
+                    st.session_state["profile_section"] = "Subscription"
+                    st.switch_page("profile_page.py")
+            elif st.button("⭐ Upgrade", key="topbar_upgrade",
+                           help="Free during launch" if billing.free_for_me() else "See Pro plans"):
+                st.switch_page("pricing.py")
+            _profile_menu(user, is_admin)
         else:
-            if st.button("Login", key="topbar_login", type="primary"):
+            if st.button("Log in", key="topbar_login"):
                 login_dialog()
+            if st.button("Sign up free", key="topbar_signup", type="primary"):
+                login_dialog()
+
+    _handle_search_choice(items, user)
+    run_pending_action()

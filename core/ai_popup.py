@@ -3,7 +3,7 @@ import streamlit as st
 from services.ai_agent import generate_answer
 
 # Set to True to allow only signed-in users to use the AI
-AI_LOGIN_REQUIRED = False
+AI_LOGIN_REQUIRED = True
 
 AI_BUTTON_CSS = """
 <style>

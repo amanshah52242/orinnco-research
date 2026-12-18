@@ -1,3 +1,5 @@
+import datetime as dt
+
 import streamlit as st
 
 # Must match DOCS in legal.py
@@ -24,7 +26,7 @@ def render_footer(legal_page):
     """Footer with legal links, shown on every page."""
     st.markdown(FOOTER_CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_footer", horizontal=True, vertical_alignment="center", gap="small"):
-        st.markdown('<p class="orinnco-copy">© 2026 ORINNCO Research</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="orinnco-copy">© {dt.date.today().year} ORINNCO Research</p>', unsafe_allow_html=True)
         st.markdown('<p class="orinnco-copy"><a href="https://www.youtube.com/@heym.a.n" target="_blank">▶️ YouTube</a></p>',
                     unsafe_allow_html=True)
         for i, doc in enumerate(DOCS):

@@ -27,14 +27,22 @@ profile_page = st.Page("profile_page.py", title="My Profile", icon="👤", url_p
 legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_path="legal")
 pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pricing")
 admin_page = st.Page("admin.py", title="Admin", icon="🛠️", url_path="admin")
+lab_page = st.Page("lab_tools.py", title="Laboratory Tools", icon="🧪", url_path="lab-tools")
 # LOGIN_GATE: before login only the home page (with the login form) exists
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
-    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page, pricing_page] + ([admin_page] if looks_like_admin() else []), position="hidden")
+    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page, pricing_page, lab_page] + ([admin_page] if looks_like_admin() else []), position="hidden")
 else:
-    pg = st.navigation([home, legal_page, pricing_page], position="hidden")
+    pg = st.navigation([home, legal_page, pricing_page, lab_page], position="hidden")
 
 render_topbar(home, all_pages, education, idea_page, profile_page)
+# Laboratory Tools popup button, right under the header (all users).
+try:
+    from core.lab_tools import render_lab_tools_button
+    with st.container(key="orinnco_subbar"):
+        render_lab_tools_button()
+except ImportError:
+    pass
 render_sound()
 render_dock()
 if logged_in:

@@ -1,7 +1,19 @@
+import base64
+import json
 import os
 import re
+import time
+
 import streamlit as st
-from supabase import create_client
+from supabase import ClientOptions, create_client
+
+# SPEED: one Supabase client per browser session, reused on every rerun. Without this every
+# database call built a new client and asked Supabase "who is this token?" first (an extra
+# round trip each time), and each new client started its own token-refresh timer thread.
+CLIENT_KEY = "_sb_client_cache"
+PROFILE_KEY = "_sb_profile_cache"
+TOKEN_MARGIN = 60  # seconds: refresh the login a minute before the token runs out
+PROFILE_CACHE_SECONDS = 300
 
 
 def _user_dict(user):
@@ -26,7 +38,28 @@ def get_supabase_client():
             "Supabase configuration is missing. Check .streamlit/secrets.toml."
         )
 
-    return create_client(url, key)
+    # We refresh tokens ourselves (see get_authenticated_supabase_client), so no background timers.
+    return create_client(url, key, options=ClientOptions(auto_refresh_token=False, persist_session=False))
+
+
+def _token_expiry(access_token):
+    """The exp time inside a Supabase access token (JWT), or 0 if it cannot be read."""
+    try:
+        payload = access_token.split(".")[1]
+        payload += "=" * (-len(payload) % 4)
+        return int(json.loads(base64.urlsafe_b64decode(payload)).get("exp") or 0)
+    except Exception:
+        return 0
+
+
+def _remember_client(client, session):
+    """Keep a client that is signed in with this session, for reuse until the token nearly expires."""
+    st.session_state[CLIENT_KEY] = {
+        "client": client,
+        "token": session.access_token,
+        "user": getattr(getattr(session, "user", None), "id", None),
+        "exp": _token_expiry(session.access_token),
+    }
 
 
 def _save_session(session):
@@ -52,6 +85,7 @@ def exchange_auth_code(code):
         raise RuntimeError("Email confirmation did not return an authenticated session.")
 
     _save_session(session)
+    _remember_client(client, session)
     user_data = _user_dict(user)
     st.session_state["sb_user"] = user_data
     return user_data
@@ -67,6 +101,7 @@ def verify_email_link(token_hash, link_type):
     if session is None or user is None:
         raise RuntimeError("The link did not return a session.")
     _save_session(session)
+    _remember_client(client, session)
     st.session_state["sb_user"] = _user_dict(user)
     return st.session_state["sb_user"]
 
@@ -76,6 +111,8 @@ def clear_local_session():
     st.session_state.pop("sb_access_token", None)
     st.session_state.pop("sb_refresh_token", None)
     st.session_state.pop("sb_user", None)
+    st.session_state.pop(CLIENT_KEY, None)
+    st.session_state.pop(PROFILE_KEY, None)
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
@@ -159,6 +196,7 @@ def sign_in(email, password):
         raise RuntimeError("Supabase did not return an authenticated session.")
 
     _save_session(session)
+    _remember_client(client, session)
     st.session_state["sb_user"] = _user_dict(user)
     return st.session_state["sb_user"]
 
@@ -170,6 +208,18 @@ def restore_session():
 
     if not access_token or not refresh_token:
         return None
+
+    # SPEED: already checked in this session and the token is still fresh: no network call.
+    user = st.session_state.get("sb_user")
+    cached = st.session_state.get(CLIENT_KEY)
+    if user and cached and cached["token"] == access_token and cached["user"] == user.get("id"):
+        if time.time() < cached["exp"] - TOKEN_MARGIN:
+            return user
+        try:
+            get_authenticated_supabase_client()  # refreshes the token that is about to run out
+            return st.session_state.get("sb_user")
+        except Exception:
+            pass  # fall back to the full check below
 
     try:
         client = get_supabase_client()
@@ -189,6 +239,7 @@ def restore_session():
         if user is None:
             clear_local_session()
             return None
+        _remember_client(client, session)
 
         user_data = _user_dict(user)
         st.session_state["sb_user"] = user_data
@@ -200,30 +251,27 @@ def restore_session():
 
 
 
-def get_current_profile():
-    """Fetch the signed-in user's profile using their authenticated session."""
+def get_current_profile(force=False):
+    """The signed-in user's profile row. Cached for 5 minutes in this browser session."""
     user = st.session_state.get("sb_user")
-    access_token = st.session_state.get("sb_access_token")
-    refresh_token = st.session_state.get("sb_refresh_token")
-
-    if not user or not access_token or not refresh_token:
+    if not user or not st.session_state.get("sb_access_token") or not st.session_state.get("sb_refresh_token"):
         return None
-
-    client = get_supabase_client()
-    client.auth.set_session(access_token, refresh_token)
+    cached = st.session_state.get(PROFILE_KEY)
+    if cached and not force and cached["user"] == user["id"] and time.time() < cached["until"]:
+        return cached["row"]
 
     response = (
-        client.table("profiles")
+        get_authenticated_supabase_client().table("profiles")
         .select("id,email,full_name,role")
         .eq("id", user["id"])
         .limit(1)
         .execute()
     )
     rows = response.data or []
-    if rows:
-        return rows[0]
     # No profile row yet (for example an account made before profiles existed): use the login details.
-    return {"id": user["id"], "email": user.get("email"), "full_name": None, "role": None}
+    row = rows[0] if rows else {"id": user["id"], "email": user.get("email"), "full_name": None, "role": None}
+    st.session_state[PROFILE_KEY] = {"user": user["id"], "row": row, "until": time.time() + PROFILE_CACHE_SECONDS}
+    return row
 
 def sign_out():
     """Sign out from Supabase and clear the local Streamlit session."""
@@ -248,6 +296,23 @@ def get_authenticated_supabase_client():
     if not user or not access_token or not refresh_token:
         raise RuntimeError("Please sign in to continue.")
 
+    cached = st.session_state.get(CLIENT_KEY)
+    if (cached and cached["token"] == access_token and cached["user"] == user["id"]
+            and time.time() < cached["exp"] - TOKEN_MARGIN):
+        return cached["client"]
+
+    # First call in this session, or the token is about to expire: check it with Supabase
+    # (set_session refreshes it when it has expired) and keep the client for the next calls.
+    if cached and time.time() >= cached["exp"] - TOKEN_MARGIN:
+        try:
+            response = cached["client"].auth.refresh_session(refresh_token)
+            if response.session is not None and response.session.user.id == user["id"]:
+                _save_session(response.session)
+                _remember_client(cached["client"], response.session)
+                return cached["client"]
+        except Exception:
+            pass
+
     client = get_supabase_client()
     response = client.auth.set_session(access_token, refresh_token)
     session = getattr(response, "session", None)
@@ -264,6 +329,7 @@ def get_authenticated_supabase_client():
         raise RuntimeError("Session verification failed. Please sign in again.")
 
     _save_session(session)
+    _remember_client(client, session)
     return client
 
 
@@ -292,6 +358,7 @@ def update_full_name(full_name):
     except Exception:
         pass
     st.session_state["sb_user"] = {**user, "full_name": full_name.strip()}
+    st.session_state.pop(PROFILE_KEY, None)
 
 
 def sign_out_everywhere():

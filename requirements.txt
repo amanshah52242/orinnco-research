@@ -3,3 +3,4 @@ requests
 pandas
 supabase>=2.34.2
 fpdf2
+anthropic>=2.23.0

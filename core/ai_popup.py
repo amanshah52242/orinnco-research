@@ -1,6 +1,6 @@
 import streamlit as st
 
-from services.ai_agent import generate_answer
+from services.ai_agent import stream_answer
 
 # Set to True to allow only signed-in users to use the AI
 AI_LOGIN_REQUIRED = True
@@ -47,14 +47,19 @@ def ai_dialog():
         if not question.strip():
             st.warning("Please enter a question first.")
         else:
-            with st.spinner("AI is preparing your answer..."):
+            # SPEED: the answer appears word by word while the AI is still writing it.
+            with st.container(border=True):
+                st.markdown(f"**Q:** {question}")
                 try:
-                    answer = generate_answer(question)
+                    answer = st.write_stream(stream_answer(question))
                 except Exception:
                     answer = "The AI service is not available right now. Please try again later."
-            st.session_state.ai_history.append({"question": question, "answer": answer})
+                    st.markdown(answer)
+            st.session_state.ai_history.append({"question": question, "answer": answer if isinstance(answer, str) else "".join(map(str, answer))})
 
-    for item in reversed(st.session_state.ai_history):
+    # Older answers (the newest one is already shown above)
+    history = st.session_state.ai_history[:-1] if asked and question.strip() else st.session_state.ai_history
+    for item in reversed(history):
         with st.container(border=True):
             st.markdown(f"**Q:** {item['question']}")
             st.markdown(item["answer"])

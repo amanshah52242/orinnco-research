@@ -26,7 +26,7 @@ def latest_publications(limit=4):
                 "pageSize": limit,
                 "sort": "P_PDATE_D desc",
             },
-            timeout=15,
+            timeout=6,
         )
         response.raise_for_status()
         results = response.json().get("resultList", {}).get("result", [])

@@ -3,6 +3,7 @@
 PRIVATE_PAPERS: each signed-in user only sees and saves their own papers.
 """
 import logging
+import time
 
 import streamlit as st
 
@@ -11,6 +12,12 @@ from services.classifier import classify_research
 
 log = logging.getLogger("orinnco.papers")
 TABLE = "research_papers"
+CACHE_KEY = "_saved_papers_cache"
+CACHE_SECONDS = 120
+
+
+def _forget_cache():
+    st.session_state.pop(CACHE_KEY, None)
 
 
 def _user_id():
@@ -57,16 +64,23 @@ def save_paper(paper):
         "keywords": paper.get("keywords", ""),
     }
     client.table(TABLE).insert(row).execute()
+    _forget_cache()
     return True
 
 
 def get_saved_papers():
     """All papers saved by the signed-in user, newest first. Empty list if anything fails."""
+    user_id = (st.session_state.get("sb_user") or {}).get("id")
+    cached = st.session_state.get(CACHE_KEY)
+    if cached and cached["user"] == user_id and time.time() < cached["until"]:
+        return list(cached["rows"])
     try:
         client = get_authenticated_supabase_client()
         response = (client.table(TABLE).select("*").eq("user_id", _user_id())
                     .order("saved_at", desc=True).execute())
-        return response.data or []
+        rows = response.data or []
+        st.session_state[CACHE_KEY] = {"user": user_id, "rows": rows, "until": time.time() + CACHE_SECONDS}
+        return list(rows)
     except Exception:
         log.exception("Could not load saved papers")
         return []

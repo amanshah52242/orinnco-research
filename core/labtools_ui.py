@@ -230,7 +230,7 @@ def _use_tab(m, prefix):
             bar = st.progress(0.0, text="Starting…")
             for k, s_ in enumerate(setup["steps"]):
                 bar.progress((k + 1) / len(setup["steps"]), text=f"Step {k + 1}: {s_['text'][:70]}")
-                time.sleep(0.12)
+                time.sleep(0.04)
             run_no = st.session_state.get(f"labrun_{m['id']}", 0) + 1
             st.session_state[f"labrun_{m['id']}"] = run_no
             res = sim.run_test(vm, sample, values, run_no)
@@ -378,22 +378,33 @@ def _machine(mid, prefix):
     names = ["🧪 Use the machine", "🧑‍🏫 Tutorial", "📋 About & specs", "🛒 Buy / Enquiry", "💾 My saved results"]
     if m.get("sim"):
         names.insert(1, "🎮 Hands-on simulation")
-    tabs = dict(zip(names, st.tabs(names)))
-    with tabs["🧪 Use the machine"]:
-        _use_tab(m, prefix)
-    if m.get("sim"):
+    # SPEED: lazy tabs. Only the open tab is built, so the two 3D scenes (three.js) never load at
+    # the same time and "My saved results" asks the database only when that tab is opened.
+    tabs = dict(zip(names, st.tabs(names, key=f"{prefix}_tabs_{m['id']}", on_change="rerun")))
+
+    def is_open(name):
+        return tabs[name].open is not False  # None (older Streamlit) means "build every tab"
+
+    if is_open("🧪 Use the machine"):
+        with tabs["🧪 Use the machine"]:
+            _use_tab(m, prefix)
+    if m.get("sim") and is_open("🎮 Hands-on simulation"):
         with tabs["🎮 Hands-on simulation"]:
             st.caption("A fully interactive version: you press the machine's own buttons and the tutor checks every action.")
             from core.lab3d import render_machine
             render_machine(m["sim"])
-    with tabs["🧑‍🏫 Tutorial"]:
-        _tutorial_tab(m)
-    with tabs["📋 About & specs"]:
-        _about_tab(m)
-    with tabs["🛒 Buy / Enquiry"]:
-        _buy_tab(m, prefix)
-    with tabs["💾 My saved results"]:
-        _saved_tab(m, prefix)
+    if is_open("🧑‍🏫 Tutorial"):
+        with tabs["🧑‍🏫 Tutorial"]:
+            _tutorial_tab(m)
+    if is_open("📋 About & specs"):
+        with tabs["📋 About & specs"]:
+            _about_tab(m)
+    if is_open("🛒 Buy / Enquiry"):
+        with tabs["🛒 Buy / Enquiry"]:
+            _buy_tab(m, prefix)
+    if is_open("💾 My saved results"):
+        with tabs["💾 My saved results"]:
+            _saved_tab(m, prefix)
 
 
 def render_body(prefix="labdlg"):

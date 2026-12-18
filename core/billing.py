@@ -135,12 +135,18 @@ def is_test_mode():
 
 def service_client():
     """Supabase client with the service key. Server-side only: it can write plans and certificates."""
-    from supabase import create_client
     url = _secret("SUPABASE_URL")
     key = _secret("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
         raise RuntimeError("Payments are not set up yet.")
-    return create_client(url, key)
+    return _shared_service_client(url, key)
+
+
+@st.cache_resource(show_spinner=False)
+def _shared_service_client(url, key):
+    """SPEED: one service client for the whole server (it never signs in as a user, so sharing is safe)."""
+    from supabase import ClientOptions, create_client
+    return create_client(url, key, options=ClientOptions(auto_refresh_token=False, persist_session=False))
 
 
 def _razorpay(method, path, **kwargs):

@@ -471,6 +471,8 @@ class Atomic(Kind):
     def elements(self):
         if self.m["id"] == "flame-photometer":
             return ["Na", "K", "Li", "Ca"]
+        if self.m["id"] in ("icp-oes", "icp-ms"):  # plasma instruments measure many elements in one run
+            return ["Pb", "Cd", "As", "Zn", "Fe", "Hg", "Ca", "Na", "K", "Li"]
         return ["Pb", "Cd", "As", "Zn", "Fe", "Hg", "Ca", "Na"]
 
     def samples(self):

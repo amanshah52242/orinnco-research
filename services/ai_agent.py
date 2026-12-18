@@ -104,10 +104,13 @@ def _stream_claude(question, context, api_key):
 
 
 def _sse_lines(response):
-    """The data parts of a server-sent-events stream."""
-    for raw in response.iter_lines(decode_unicode=True):
-        if raw and raw.startswith("data:"):
-            yield raw[5:].strip()
+    """The data parts of a server-sent-events stream.
+    Always read as UTF-8: these streams say "text/event-stream" without a charset, and the
+    requests library then guesses Latin-1, which turned "FRET‑based" into "FRETâ\x80\x91based"."""
+    for raw in response.iter_lines():  # whole lines as bytes, so no character is cut in half
+        line = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+        if line.startswith("data:"):
+            yield line[5:].strip()
 
 
 def _stream_groq(question, context, api_key):
@@ -151,7 +154,7 @@ def _stream_gemini(question, context, api_key):
             if response.status_code == 429:
                 yield BUSY
                 return
-            if response.status_code in (400, 401, 403) and "API key" in response.text:
+            if response.status_code in (400, 401, 403) and "API key" in response.content.decode("utf-8", errors="replace"):
                 yield "The Gemini key is not valid. The owner should check GEMINI_API_KEY in Streamlit secrets."
                 return
             response.raise_for_status()
@@ -184,7 +187,7 @@ def _stream_ollama(question, context):
             for line in response.iter_lines():
                 if not line:
                     continue
-                chunk = json.loads(line)
+                chunk = json.loads(line.decode("utf-8", errors="replace"))
                 if chunk.get("response"):
                     yield chunk["response"]
                 if chunk.get("done"):

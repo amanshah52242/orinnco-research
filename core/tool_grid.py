@@ -50,9 +50,9 @@ def _tool_popup(key, icon, name, desc, target, premium, unlocked):
                     unsafe_allow_html=True)
         if premium and not unlocked:
             st.caption("Some parts of this tool need ORINNCO Pro.")
-        if st.button("Open " + name + " →", key=f"open_{key}", type="primary", width="stretch"):
+        if st.button("Open " + name + " →", key=f"grid_open_{key}", type="primary", width="stretch"):
             open_target(target)
-        if premium and not unlocked and st.button("⭐ See Pro plans", key=f"plans_{key}", width="stretch"):
+        if premium and not unlocked and st.button("⭐ See Pro plans", key=f"grid_plans_{key}", width="stretch"):
             st.switch_page("pricing.py")
 
 

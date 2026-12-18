@@ -1,0 +1,418 @@
+"""Laboratory Tools: one popup (and a full page) with every lab machine.
+
+Search a machine, open it, see its 3D model with a step-by-step tutor, run a virtual test,
+see the result and save it. Each machine also has a tutorial (when, what, how much, for whom,
+why), details and specifications, and a buy / enquiry form (Laboratory Equipment Directory).
+"""
+import json
+import time
+
+import pandas as pd
+import streamlit as st
+
+from core import labtools_3d, labtools_store as store
+from core import labtools_sim as sim
+from core import labtools_sim2, labtools_sim3  # noqa: F401  (register test kinds)
+from core.labdata import BY_ID, CATEGORIES, MACHINES, search
+from core.labtools_practical import conclusion, practical, record_text
+from core.labtools_tests import tests_for
+
+SEL = "lab_sel"
+
+CSS = """
+<style>
+.st-key-orinnco_labtools { align-items: center !important; margin: 0 0 4px; }
+.st-key-orinnco_labtools > div { width: auto !important; }
+.st-key-orinnco_labtools button {
+    border-radius: 999px !important; padding: 4px 22px !important; min-height: 36px !important;
+    background: linear-gradient(90deg, #0e7490, #6d28d9) !important; color: #fff !important; font-weight: 700 !important;
+    border: 1px solid rgba(125,211,252,0.6) !important; box-shadow: 0 4px 18px rgba(56,189,248,0.35);
+}
+[class*="st-key-labgrid"] button { min-height: 44px !important; font-size: 0.85rem !important; line-height: 1.15 !important;
+    justify-content: flex-start !important; text-align: left !important; border: 1px solid rgba(56,189,248,0.3) !important;
+    background: rgba(15,23,42,0.6) !important; color: #e2e8ff !important; }
+[class*="st-key-labgrid"] button:hover { box-shadow: 0 0 12px rgba(56,189,248,0.5) !important; }
+[class*="st-key-labgrid"] button p { white-space: normal !important; }
+.lab-chip { display:inline-block; margin:2px 6px 2px 0; padding:2px 10px; border-radius:999px; background:#13203d;
+    border:1px solid #2b3550; color:#bae6fd; font-size:0.8rem; }
+.lab-chip.main { background:#0f3d2a; border-color:#22c55e; color:#bbf7d0; }
+.lab-svg { margin: 6px 0 4px; }
+.lab-kv b { color:#7dd3fc; }
+</style>
+"""
+
+
+def render_button():
+    """The 'Laboratory Tools' button just below the header."""
+    st.markdown(CSS, unsafe_allow_html=True)
+    with st.container(key="orinnco_labtools"):
+        if st.button(f"🧪 Laboratory Tools · {len(MACHINES)} machines", key="open_labtools"):
+            labtools_dialog()
+
+
+def _open(mid):
+    st.session_state[SEL] = mid
+
+
+def _close():
+    st.session_state[SEL] = None
+
+
+def _chips(m):
+    out = [f'<span class="lab-chip main">Most used in {m["domains"][0]}</span>'] + [f'<span class="lab-chip">{d}</span>' for d in m["domains"][1:]]
+    return "".join(out)
+
+
+# ---------------- list / search ----------------
+def _catalog(prefix):
+    pre = st.session_state.pop("lab_tools_query", None)
+    if pre:
+        st.session_state[f"{prefix}_q"] = pre
+    c1, c2 = st.columns([3, 2])
+    q = c1.text_input("Search", key=f"{prefix}_q", placeholder="🔎 Search a machine by name: PCR, autoclave, HPLC, pipette ...",
+                      label_visibility="collapsed")
+    cats = ["All categories"] + [f"{i} {c}" for c, i in CATEGORIES]
+    cat = c2.selectbox("Category", cats, key=f"{prefix}_cat", label_visibility="collapsed")
+    cat_name = None if cat == cats[0] else cat.split(" ", 1)[1]
+    found = search(q, cat_name)
+    st.caption(f"{len(found)} of {len(MACHINES)} machines · click a machine to open it, use it in 3D, run a test and save the result.")
+    if not found:
+        st.info("No machine found. Try another word, for example 'centrifuge' or 'microscope'.")
+        return
+    if q:
+        groups = [("Search results", "🔎", found)]
+    else:
+        groups = [(c, i, [m for m in found if m["category"] == c or c in m["also"]]) for c, i in CATEGORIES]
+    for cname, icon, items in groups:
+        if not items:
+            continue
+        st.markdown(f"**{icon} {cname}** · {len(items)}")
+        with st.container(key=f"labgrid_{prefix}_{cname[:12].replace(' ', '_')}"):
+            cols = st.columns(4)
+            for k, m in enumerate(items):
+                cols[k % 4].button(f"{m['cat_icon']} {m['name']}", key=f"{prefix}_open_{cname[:6]}_{m['id']}", help=f"Most used in: {', '.join(m['domains'][:3])}",
+                                   on_click=_open, args=(m["id"],), use_container_width=True)
+
+
+# ---------------- one machine ----------------
+def _widget(p, prefix, mid):
+    key = f"{prefix}_{mid}_{p['key']}"
+    lab = p["label"] + (f" ({p['unit']})" if p.get("unit") and p["type"] == "slider" else "")
+    if p["type"] == "select":
+        return st.selectbox(lab, p["options"], index=p["options"].index(p["default"]), key=key, help=p.get("help") or None)
+    is_float = any(isinstance(x, float) for x in (p["lo"], p["hi"], p["default"], p["step"]))
+    conv = float if is_float else int
+    return st.slider(lab, conv(p["lo"]), conv(p["hi"]), conv(p["default"]), conv(p["step"]), key=key, help=p.get("help") or None)
+
+
+def _settings_lines(params, values):
+    out = []
+    for p in params:
+        v = values.get(p["key"], p["default"])
+        out.append(f"{p['label']}: {v}{(' ' + p['unit']) if p['type'] == 'slider' and p.get('unit') else ''}")
+    return out
+
+
+def _show_result(m, rec_key, prefix, pr):
+    data = st.session_state.get(rec_key)
+    if not data:
+        st.info("Get ready (step 1), set up the test on the right and press **▶ Run test**. The observation, result and conclusion appear here, and you can save them.")
+        return
+    res, sample, values = data["res"], data["sample"], data["values"]
+    lvl, text = res["verdict"]
+    st.markdown(f"#### 📊 Observation and result: {res['headline']}")
+    st.caption(f"Test: {data['test']} · Sample: {sample} · Run {data['run']} · {data['time']}")
+    {"good": st.success, "warn": st.warning, "bad": st.error}.get(lvl, st.info)(text)
+    if res.get("metrics"):
+        cols = st.columns(min(4, len(res["metrics"])))
+        for k, (a, b) in enumerate(res["metrics"]):
+            cols[k % len(cols)].metric(a, b)
+    left, right = st.columns([3, 2]) if res.get("svg") and res.get("chart") else (st.container(), st.container())
+    if res.get("chart") is not None:
+        ch = res["chart"]
+        with left:
+            st.caption(ch.get("title", ""))
+            (st.bar_chart if ch.get("kind") == "bar" else st.line_chart)(ch["data"], height=280)
+    if res.get("svg"):
+        with right:
+            st.markdown(f'<div class="lab-svg">{res["svg"]}</div>', unsafe_allow_html=True)
+    if res.get("table"):
+        st.markdown("**Observation table**")
+        st.dataframe(pd.DataFrame(res["table"]), hide_index=True, width="stretch")
+    for n in res.get("notes", []):
+        st.caption(f"⚠️ {n}")
+    if data.get("skipped"):
+        st.caption("⚠️ You started before finishing the preparation: " + ", ".join(data["skipped"]) + ". In a real lab this is a safety or quality mistake.")
+    if res.get("explain"):
+        st.info(f"💡 {res['explain']}")
+    st.markdown(f"**📝 Conclusion:** {conclusion(m, sample, res)}")
+    rec = store.result_record(m, sample, values, res)
+    rec["created_at"] = data["time"]
+    report = store.report_text(rec) + "\n\n" + "=" * 46 + "\nPRACTICAL RECORD\n" + "=" * 46 + "\n" + record_text(m, pr, sample, res)
+    c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
+    title = c1.text_input("Result name", value=f"{m['name']} · {data['test']} · {sample}"[:150], key=f"{prefix}_title_{m['id']}", label_visibility="collapsed")
+    if c2.button("💾 Save result", key=f"{prefix}_save_{m['id']}", type="primary", use_container_width=True):
+        ok, msg = store.save_result(m, sample, dict(values, test=data["test"]), res, title)
+        (st.success if ok else st.info)(msg)
+    c3.download_button("⬇️ Practical record", report, file_name=f"orinnco_{m['id']}_practical.txt", key=f"{prefix}_dl_{m['id']}", use_container_width=True)
+    ch = res.get("chart")
+    if ch is not None and isinstance(ch.get("data"), pd.DataFrame):
+        c4.download_button("⬇️ Data (CSV)", ch["data"].to_csv(), file_name=f"orinnco_{m['id']}_data.csv", key=f"{prefix}_csv_{m['id']}", use_container_width=True)
+    elif res.get("table"):
+        c4.download_button("⬇️ Data (CSV)", pd.DataFrame(res["table"]).to_csv(index=False), file_name=f"orinnco_{m['id']}_data.csv",
+                           key=f"{prefix}_csv_{m['id']}", use_container_width=True)
+
+
+def _prep_panel(m, pr, kp):
+    """Step 1 of the practical: aim, requirements and precautions as a checklist. Returns the list of skipped items."""
+    st.markdown(f"**🎯 Aim:** {pr['aim']}")
+    with st.expander("📦 Step 1 · Get ready: requirements, safety gear and precautions", expanded=True):
+        c1, c2 = st.columns(2)
+        with c1:
+            st.markdown("**Requirements** (tick each item as you collect it)")
+            got = [st.checkbox(x, key=f"{kp}_need_{i}") for i, x in enumerate(pr["need"])]
+            st.button("✅ Collect everything", key=f"{kp}_all", on_click=_collect_all, args=(kp, len(pr["need"]), len(pr["ppe"])))
+        with c2:
+            st.markdown("**Safety gear** (put it on)")
+            ppe = [st.checkbox(x, key=f"{kp}_ppe_{i}") for i, x in enumerate(pr["ppe"])]
+            st.markdown("**⚠️ Precautions**")
+            for i, x in enumerate(pr["precautions"], 1):
+                st.markdown(f"{i}. {x}")
+            read = st.checkbox("I have read and will follow the precautions", key=f"{kp}_read")
+        done = sum(got) + sum(ppe) + int(read)
+        total = len(got) + len(ppe) + 1
+        st.progress(done / total, text=f"Ready: {done} of {total}" + (" · You are ready to start ✅" if done == total else ""))
+    skipped = []
+    if not all(got):
+        skipped.append("not all requirements collected")
+    if not all(ppe):
+        skipped.append("safety gear not worn")
+    if not read:
+        skipped.append("precautions not read")
+    return skipped
+
+
+def _collect_all(kp, n_need, n_ppe):
+    for i in range(n_need):
+        st.session_state[f"{kp}_need_{i}"] = True
+    for i in range(n_ppe):
+        st.session_state[f"{kp}_ppe_{i}"] = True
+
+
+def _use_tab(m, prefix):
+    tests = tests_for(m)
+    labels = [t for t, _ in tests]
+    if len(tests) > 1:
+        st.markdown(f"**🧪 This machine can perform {len(tests)} tests.** Choose one:")
+        ti = st.radio("Test to perform", range(len(tests)), format_func=lambda i: labels[i], key=f"{prefix}_test_{m['id']}",
+                      horizontal=True, label_visibility="collapsed")
+    else:
+        ti = 0
+        st.markdown(f"**🧪 Test:** {labels[0]}")
+    tlabel, vm = tests[ti]
+    setup = sim.setup(vm)
+    kp = f"{prefix}_{m['id']}_t{ti}"
+    rec_key = f"labres_{m['id']}"
+    sample_now = st.session_state.get(f"{kp}_sample") or (setup["samples"][0] if setup["samples"] else "")
+    pr = practical(vm, setup, sample_now)
+    skipped = _prep_panel(vm, pr, kp)
+    st.markdown("**🔧 Step 2 · Operate the machine.** Follow the tutor in 3D (▶ Do next step), set the test on the right and press ▶ Run test.")
+    view, form_col = st.columns([3, 2])
+    holder = view.empty()
+    with form_col:
+        with st.form(f"{kp}_form", border=True):
+            sample = st.selectbox("Sample / task", setup["samples"], key=f"{kp}_sample")
+            values = {p["key"]: _widget(p, kp, "") for p in setup["params"]}
+            go = st.form_submit_button("▶ Run test", type="primary", use_container_width=True)
+        if go:
+            if skipped:
+                st.warning("You started without finishing step 1 (" + ", ".join(skipped) + "). In a real lab, get ready first.")
+            bar = st.progress(0.0, text="Starting…")
+            for k, s_ in enumerate(setup["steps"]):
+                bar.progress((k + 1) / len(setup["steps"]), text=f"Step {k + 1}: {s_['text'][:70]}")
+                time.sleep(0.12)
+            run_no = st.session_state.get(f"labrun_{m['id']}", 0) + 1
+            st.session_state[f"labrun_{m['id']}"] = run_no
+            res = sim.run_test(vm, sample, values, run_no)
+            st.session_state[rec_key] = dict(res=res, sample=sample, values=values, test=tlabel, ti=ti, skipped=skipped,
+                                             time=pd.Timestamp.now().strftime("%Y-%m-%d %H:%M"), run=run_no)
+            bar.empty()
+    data = st.session_state.get(rec_key)
+    if data and data.get("ti") != ti:
+        data = None
+    with holder.container():
+        settings = [f"Test: {tlabel}"] + _settings_lines(setup["params"], data["values"] if data else {p["key"]: p["default"] for p in setup["params"]})
+        result = None
+        if data:
+            r = data["res"]
+            result = {"line1": r["headline"][:22], "line2": (r["metrics"][0][1] if r.get("metrics") else "")[:22]}
+        labtools_3d.render(vm, setup["steps"], settings=settings, result=result, autoplay=bool(go), height=470,
+                           intro=f"Aim: {pr['aim'][:150]}")
+    st.markdown("**📊 Step 3 · Observation, result and conclusion**")
+    if data:
+        _show_result(vm, rec_key, prefix, practical(vm, setup, data["sample"]))
+    else:
+        _show_result(vm, "__none__", prefix, pr)
+
+
+def _tutorial_tab(m):
+    tests = tests_for(m)
+    st.markdown(f"### 🧑‍🏫 How to use the {m['name']}")
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown(f"**❓ What is it? (kya)**  \n{m['principle']}")
+        st.markdown(f"**⏰ When to use it? (kab)**  \n{m['when']}")
+        st.markdown(f"**📏 How much sample? (kitna)**  \n{m['amount']}")
+    with c2:
+        st.markdown(f"**👩‍🎓 For whom? (kiske liye)**  \n{m['who']}")
+        st.markdown(f"**💡 Why is it important? (kyu)**  \n{m['why']}")
+        st.markdown("**🧭 Used for**  \n" + "\n".join(f"- {u}" for u in m["uses"]))
+    st.markdown(f"#### 🧪 Tests this machine can perform ({len(tests)})")
+    for label, vm in tests:
+        smp = sim.setup(vm)["samples"]
+        st.markdown(f"- **{label}**: " + ", ".join(smp[:6]) + (" …" if len(smp) > 6 else ""))
+    names = [t for t, _ in tests]
+    ti = st.selectbox("Show the full practical for", range(len(tests)), format_func=lambda i: names[i], key=f"tut_{m['id']}") if len(tests) > 1 else 0
+    vm = tests[ti][1]
+    setup = sim.setup(vm)
+    pr = practical(vm, setup)
+    st.markdown(f"#### 🎯 Aim\n{pr['aim']}")
+    st.markdown(f"#### 📖 Principle\n{pr['principle']}")
+    c1, c2 = st.columns(2)
+    c1.markdown("#### 📦 Requirements\n" + "\n".join(f"- {x}" for x in pr["need"]))
+    c2.markdown("#### 🥽 Safety gear\n" + "\n".join(f"- {x}" for x in pr["ppe"]))
+    st.markdown("#### ⚠️ Precautions\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(pr["precautions"], 1)))
+    st.markdown("#### 📝 Procedure")
+    n = 0
+    for part, items in (("A. Before you start", [(x, "") for x in pr["before"]]), ("B. Operating the machine", [(d["text"], d["why"]) for d in pr["during"]]),
+                        ("C. After the test", [(x, "") for x in pr["after"]])):
+        st.markdown(f"**{part}**")
+        for text, why in items:
+            n += 1
+            st.markdown(f"{n}. {text}" + (f"  \n<span style='color:#94a3b8'>Why: {why}</span>" if why else ""), unsafe_allow_html=True)
+    rec = []
+    for p in setup["params"]:
+        if p.get("good"):
+            rec.append(f"- **{p['label']}:** " + (", ".join(p["good"]) if p["type"] == "select" else f"{p['good'][0]} to {p['good'][1]} {p.get('unit', '')}")
+                       + (f" · {p['help']}" if p.get("help") else ""))
+    if rec:
+        st.markdown("#### ✅ Correct settings and common mistakes")
+        st.markdown("\n".join(rec))
+    st.markdown("#### 📊 Observation, result and conclusion\nRun the test in the 'Use the machine' tab. The observation table, result and conclusion are filled in for you, and you can download the full practical record.")
+    st.download_button("⬇️ Download this practical (aim, requirements, precautions, procedure)", record_text(vm, pr, ""), file_name=f"orinnco_{m['id']}_practical.txt",
+                       key=f"tutdl_{m['id']}_{ti}")
+
+
+def _about_tab(m):
+    st.markdown(f"### 📋 {m['name']}")
+    st.markdown(_chips(m), unsafe_allow_html=True)
+    st.markdown(f"**Category:** {m['cat_icon']} {m['category']}" + (f" (also in {', '.join(m['also'])})" if m["also"] else ""))
+    st.markdown(f"**Working principle:** {m['principle']}")
+    st.markdown("**Uses and applications:**\n" + "\n".join(f"- {u}" for u in m["uses"]))
+    st.markdown("**Technical specifications (typical):**")
+    st.dataframe(pd.DataFrame([{"Specification": s} for s in m["specs"]]), hide_index=True, width="stretch")
+    c1, c2 = st.columns(2)
+    c1.metric("Estimated price range (India)", m["price"])
+    c2.markdown(f"**Manufacturers and suppliers:**  \n{m['makers']}")
+    st.caption("Prices are approximate guides for 2026 and change with model, brand and features. They are not quotes.")
+
+
+def _buy_tab(m, prefix):
+    st.markdown(f"### 🛒 Buy or enquire: {m['name']}")
+    st.markdown(f"**Estimated price:** {m['price']} · **Brands:** {m['makers']}")
+    st.caption("Fill this form and ORINNCO will connect you with verified suppliers for a quote. Your details are only shared with suppliers for this enquiry.")
+    kind = st.radio("I am", ["Buyer (student, lab, college, hospital)", "Supplier / manufacturer (list my product)"], key=f"{prefix}_kind_{m['id']}", horizontal=True)
+    with st.form(f"{prefix}_enq_{m['id']}", clear_on_submit=True):
+        c1, c2 = st.columns(2)
+        name = c1.text_input("Your name *")
+        email = c2.text_input("Email *")
+        phone = c1.text_input("Phone")
+        org = c2.text_input("College / lab / company")
+        city = c1.text_input("City")
+        qty = c2.number_input("Quantity needed" if kind.startswith("Buyer") else "Units you can supply per month", 0, 100000, 1)
+        msg = st.text_area("Message", placeholder="Model, budget, delivery time, or product details …", max_chars=1500)
+        sent = st.form_submit_button("📨 Send enquiry", type="primary")
+    if sent:
+        if len(name.strip()) < 2 or "@" not in email:
+            st.warning("Please enter your name and a valid email.")
+        else:
+            try:
+                store.save_enquiry({"kind": "buyer" if kind.startswith("Buyer") else "supplier", "machine_id": m["id"], "machine_name": m["name"],
+                                    "contact_name": name.strip()[:100], "email": email.strip()[:150], "phone": phone.strip()[:20] or None,
+                                    "organisation": org.strip()[:150] or None, "city": city.strip()[:100] or None, "quantity": int(qty), "message": msg.strip() or None})
+                st.success("Thank you! Your enquiry was sent. We will contact you soon.")
+            except Exception:
+                st.error("The enquiry could not be sent right now. Please try again later.")
+
+
+def _saved_tab(m, prefix):
+    rows = store.list_results(m["id"])
+    if not st.session_state.get("sb_user"):
+        st.info("Sign in to keep results in your account. Results saved now stay only for this session.")
+    if not rows:
+        st.caption("No saved results for this machine yet. Run a test and press 💾 Save result.")
+        return
+    for r in rows:
+        with st.expander(f"{r.get('title') or r['machine_name']} · {str(r.get('created_at'))[:16]}"):
+            st.markdown(f"**Result:** {r['headline']}  \n**Verdict:** {r['verdict']}  \n**Sample:** {r.get('sample') or '-'}")
+            if r.get("metrics"):
+                st.dataframe(pd.DataFrame(r["metrics"], columns=["Measurement", "Value"]), hide_index=True, width="stretch")
+            if r.get("settings"):
+                st.caption("Settings: " + ", ".join(f"{k} = {v}" for k, v in r["settings"].items()))
+            c1, c2 = st.columns(2)
+            c1.download_button("⬇️ Report", store.report_text(r), file_name=f"orinnco_{r['machine_id']}_{str(r['id'])[:8]}.txt", key=f"{prefix}_rdl_{r['id']}")
+            if c2.button("🗑️ Delete", key=f"{prefix}_del_{r['id']}"):
+                try:
+                    store.delete_result(r["id"])
+                    st.rerun(scope="fragment")
+                except Exception:
+                    st.error("Could not delete. Please try again.")
+
+
+def _machine(mid, prefix):
+    m = BY_ID[mid]
+    top = st.columns([1, 5])
+    top[0].button("← All machines", key=f"{prefix}_back", on_click=_close, use_container_width=True)
+    top[1].markdown(f"### {m['cat_icon']} {m['name']}")
+    st.markdown(_chips(m) + f'<span class="lab-chip">{m["category"]}</span>', unsafe_allow_html=True)
+    names = ["🧪 Use the machine", "🧑‍🏫 Tutorial", "📋 About & specs", "🛒 Buy / Enquiry", "💾 My saved results"]
+    if m.get("sim"):
+        names.insert(1, "🎮 Hands-on simulation")
+    tabs = dict(zip(names, st.tabs(names)))
+    with tabs["🧪 Use the machine"]:
+        _use_tab(m, prefix)
+    if m.get("sim"):
+        with tabs["🎮 Hands-on simulation"]:
+            st.caption("A fully interactive version: you press the machine's own buttons and the tutor checks every action.")
+            from core.lab3d import render_machine
+            render_machine(m["sim"])
+    with tabs["🧑‍🏫 Tutorial"]:
+        _tutorial_tab(m)
+    with tabs["📋 About & specs"]:
+        _about_tab(m)
+    with tabs["🛒 Buy / Enquiry"]:
+        _buy_tab(m, prefix)
+    with tabs["💾 My saved results"]:
+        _saved_tab(m, prefix)
+
+
+def render_body(prefix="labdlg"):
+    mid = st.session_state.get(SEL)
+    if mid and mid in BY_ID:
+        _machine(mid, prefix)
+    else:
+        st.caption("A complete virtual laboratory: every machine, instrument and apparatus, in 3D with a tutor, real-style tests and results. "
+                   "Also a Laboratory Equipment Directory with specifications, prices and enquiries.")
+        _catalog(prefix)
+
+
+def _dialog_body():
+    if st.button("⛶ Open as full page", key="labdlg_full"):
+        st.switch_page("lab_tools.py")
+    render_body("labdlg")
+
+
+try:
+    labtools_dialog = st.dialog("🧪 Laboratory Tools", width=1180)(_dialog_body)
+except Exception:  # older Streamlit without pixel widths
+    labtools_dialog = st.dialog("🧪 Laboratory Tools", width="large")(_dialog_body)

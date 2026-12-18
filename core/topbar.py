@@ -264,6 +264,12 @@ def _handle_search_choice(items, user):
     target = dict(items).get(choice)
     if not target:
         return
+    if target[0] == "lab_machine":
+        st.session_state["lab_tools_query"] = target[1]
+        st.session_state["pending_action"] = "lab_tools"
+        return
+    if target == ("page", "lab_tools.py"):
+        st.switch_page("lab_tools.py")  # open to visitors too
     if not user:
         st.session_state["login_reason"] = "Sign in or create a free account to open " + choice.split(" · ")[0] + "."
         st.session_state["pending_action"] = "login"
@@ -271,10 +277,6 @@ def _handle_search_choice(items, user):
     if target[0] == "profile":
         st.session_state["profile_section"] = target[1]
         st.switch_page("profile_page.py")
-    if target[0] == "lab_machine":
-        st.session_state["lab_tools_query"] = target[1]
-        st.session_state["pending_action"] = "lab_tools"
-        return
     open_target(target)
 
 

@@ -104,17 +104,47 @@ def set_status(table, row_id, status):
     service_client().table(table).update({"status": status}).eq("id", row_id).execute()
 
 
-def grant_pro(user_id, days, plan="pro"):
-    end = _now() + dt.timedelta(days=int(days))
-    service_client().table("subscriptions").upsert({
-        "user_id": user_id, "plan": plan, "status": "active",
-        "current_period_end": end.isoformat(), "updated_at": _now().isoformat(),
-    }).execute()
+LIFETIME_DAYS = 36500  # "lifetime" = 100 years
+
+
+def _upsert_subscription(user_id, **fields):
+    row = {"user_id": user_id, "updated_at": _now().isoformat(), **fields}
+    db = service_client()
+    try:
+        db.table("subscriptions").upsert(row).execute()
+    except Exception:
+        # Older database without the new columns (run 20261218120000_admin_controls.sql): save the basics.
+        for extra in ("source", "note", "launch_excluded"):
+            row.pop(extra, None)
+        db.table("subscriptions").upsert(row).execute()
+
+
+def grant_pro(user_id, days, plan="pro", note=None):
+    """Give a user Premium for free (owner gift). days=None means lifetime."""
+    end = _now() + dt.timedelta(days=int(days or LIFETIME_DAYS))
+    _upsert_subscription(user_id, plan=plan, status="active", current_period_end=end.isoformat(),
+                         source="admin_gift", note=note, launch_excluded=False)
     return end
 
 
-def remove_pro(user_id):
-    service_client().table("subscriptions").upsert({
-        "user_id": user_id, "plan": "free", "status": "cancelled",
-        "current_period_end": _now().isoformat(), "updated_at": _now().isoformat(),
-    }).execute()
+def remove_pro(user_id, ask_to_upgrade=False, note=None):
+    """End a user's Premium. ask_to_upgrade=True also removes the free-launch access for this user,
+    so they must buy Pro to use the Pro tools."""
+    _upsert_subscription(user_id, plan="free", status="cancelled", current_period_end=_now().isoformat(),
+                         source="admin", note=note, launch_excluded=bool(ask_to_upgrade))
+
+
+def allow_free_launch(user_id):
+    """Undo ask_to_upgrade: the user gets the free-launch access again."""
+    _upsert_subscription(user_id, launch_excluded=False)
+
+
+def send_notice(user_id, message, kind="info"):
+    service_client().table("user_notices").insert(
+        {"user_id": user_id, "kind": kind, "message": message.strip()[:600]}).execute()
+
+
+def set_app_setting(key, value):
+    service_client().table("app_settings").upsert(
+        {"key": key, "value": str(value), "updated_at": _now().isoformat()}).execute()
+    st.session_state.pop("app_settings_cache", None)

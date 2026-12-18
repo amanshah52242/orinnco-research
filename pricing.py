@@ -46,7 +46,7 @@ def handle_razorpay_return():
 st.title("💎 ORINNCO Plans")
 st.caption("Learn lab skills with 3D virtual machines and a tutor. Prices are in Indian rupees and include all taxes.")
 handle_razorpay_return()
-if billing.free_launch():
+if billing.free_for_me():
     st.success("🎉 **Free during launch!** Every 3D lab machine, the tutor and the certificates are unlocked "
                "for everyone. No payment needed.")
 
@@ -70,7 +70,7 @@ with tab_plans:
     with pro:
         with st.container(border=True):
             st.subheader("Pro ⭐")
-            if billing.free_launch():
+            if billing.free_for_me():
                 st.markdown("### ₹0 during launch")
                 st.caption(f"Later from ₹{billing.PLANS['pro_month']['price']}/month. Everyone who joins now gets it free.")
             else:
@@ -80,7 +80,7 @@ with tab_plans:
                         "- Tutor with voice, hints and sounds\n- **Completion certificates (PDF)** with a verify ID\n"
                         "- Priority email support")
 
-    st.markdown("#### Pro prices after the launch period" if billing.free_launch() else "#### Choose your Pro plan")
+    st.markdown("#### Pro prices after the launch period" if billing.free_for_me() else "#### Choose your Pro plan")
     cols = st.columns(len(billing.PLANS))
     for col, (plan_id, plan) in zip(cols, billing.PLANS.items()):
         with col:
@@ -88,13 +88,13 @@ with tab_plans:
                 st.markdown(f"**{plan['name']}**")
                 st.markdown(f"## ₹{plan['price']}")
                 st.caption(plan["note"])
-                if billing.free_launch():
+                if billing.free_for_me():
                     st.caption("✅ Free during launch")
                 elif not user:
-                    st.button("Sign in to buy", key=f"buy_{plan_id}", disabled=True, use_container_width=True)
+                    st.button("Sign in to buy", key=f"buy_{plan_id}", disabled=True, width="stretch")
                 elif not billing.payments_ready():
-                    st.button("Coming soon", key=f"buy_{plan_id}", disabled=True, use_container_width=True)
-                elif st.button("Get " + plan["name"], key=f"buy_{plan_id}", type="primary", use_container_width=True):
+                    st.button("Coming soon", key=f"buy_{plan_id}", disabled=True, width="stretch")
+                elif st.button("Get " + plan["name"], key=f"buy_{plan_id}", type="primary", width="stretch"):
                     try:
                         st.session_state["checkout_url"] = billing.create_checkout(plan_id)
                         st.session_state["checkout_plan"] = plan["name"]
@@ -108,8 +108,8 @@ with tab_plans:
                    "if Pro does not switch on by itself.")
     if not user:
         st.info("Please use the **Login** button at the top to sign in or create a free account"
-                + (" to use everything for free." if billing.free_launch() else " first."))
-    elif not billing.payments_ready() and not billing.free_launch():
+                + (" to use everything for free." if billing.free_for_me() else " first."))
+    elif not billing.payments_ready() and not billing.free_for_me():
         st.caption("Online payment is being set up. Until then, email "
                    f"**{billing.support_email()}** to get Pro.")
 

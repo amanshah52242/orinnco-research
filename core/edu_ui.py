@@ -37,6 +37,6 @@ def render_dashboard_education():
         cols = st.columns(6)
         for i, f in enumerate(fields):
             if cols[i % 6].button(f"{f['icon']} {f['name']}", key=f"dash_edu_{f['name']}",
-                                  help=f["duration"], use_container_width=True):
+                                  help=f["duration"], width="stretch"):
                 st.session_state["edu_field"] = f["name"]
                 st.switch_page("education_hub.py")

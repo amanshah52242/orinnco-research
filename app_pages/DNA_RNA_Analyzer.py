@@ -111,7 +111,7 @@ if result and result["type"] == sequence_type:
 
     st.dataframe(
         composition_rows,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 

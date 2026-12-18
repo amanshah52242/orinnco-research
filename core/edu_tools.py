@@ -351,7 +351,7 @@ def floor_plan_designer(k):
         {"Room": "Bedroom", "x": 0.0, "y": 4.0, "Width": 4.0, "Depth": 3.5},
         {"Room": "Bath", "x": 5.0, "y": 3.0, "Width": 2.0, "Depth": 2.0},
     ])
-    rooms = st.data_editor(default, num_rows="dynamic", key=k + "rooms", use_container_width=True)
+    rooms = st.data_editor(default, num_rows="dynamic", key=k + "rooms", width="stretch")
     rooms = rooms.dropna()
     if rooms.empty:
         return

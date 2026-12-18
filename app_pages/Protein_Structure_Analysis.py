@@ -81,7 +81,7 @@ if result:
             details.items(),
             columns=["Parameter", "Value"]
         ),
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 

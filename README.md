@@ -61,3 +61,19 @@ ORINNCO Research is actively evolving with continuous improvements to its resear
 https://orinnco-research.streamlit.app/
 
 © ORINNCO Research — Research Beyond Boundaries.
+
+---
+
+## Owner setup (one time, after the redesign)
+
+1. **Database:** in Supabase → SQL Editor, run `supabase/migrations/20261218120000_admin_controls.sql`.
+   It adds the Premium switch, the "ask to upgrade" option and in-app messages used by the Admin panel.
+2. **Admin panel:** open `/admin` while signed in with an email listed in the `ADMIN_EMAILS` secret
+   (comma separated). Nobody else can open it. It also needs `SUPABASE_SERVICE_ROLE_KEY` in Streamlit secrets.
+3. **Login links that always work:** in Supabase → Authentication → URL Configuration set the Site URL to
+   `https://orinnco-research.streamlit.app` and add it to Redirect URLs. Then in Authentication → Email Templates change the link in
+   - *Confirm signup* to `{{ .SiteURL }}/?token_hash={{ .TokenHash }}&type=signup`
+   - *Reset password* to `{{ .SiteURL }}/?token_hash={{ .TokenHash }}&type=recovery`
+
+   With these links a student can open the email on any phone or browser and is signed in straight away.
+   The old links still work, but they only confirm the email and then ask the student to sign in.

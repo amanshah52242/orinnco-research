@@ -138,7 +138,7 @@ if sequence_data and details:
     with col1:
         st.dataframe(
             composition_data,
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 

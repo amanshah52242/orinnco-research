@@ -1,96 +1,275 @@
+"""Login, account creation, password reset and email-link handling for ORINNCO.
+
+The same forms are used on the home page and in the Login popup in the header.
+"""
 import streamlit as st
 
-from core.auth import restore_session, sign_in, sign_out, sign_up, exchange_auth_code
+from core.auth import (clean_email, exchange_auth_code, friendly_error, resend_confirmation, restore_session,
+                       send_password_reset, sign_in, sign_up, update_password, valid_email, verify_email_link)
+
+LINK_TYPES = {"signup", "email", "recovery", "magiclink", "invite", "email_change"}
+
+AUTH_CSS = """
+<style>
+.orinnco-auth-note { font-size: 0.85rem; color: #a9b9dd; margin: 4px 0 0 0; }
+.st-key-auth_card { max-width: 520px; margin: 0 auto; }
+.orinnco-hero { text-align: center; max-width: 860px; margin: 18px auto 22px auto; }
+.orinnco-hero .eyebrow { font-size: 12px; letter-spacing: 4px; color: #7dd3fc; font-weight: 700; }
+.orinnco-hero h1 { font-size: clamp(30px, 5vw, 48px) !important; line-height: 1.1; margin: 10px 0 8px 0;
+    background: linear-gradient(90deg, #e0f2fe, #7dd3fc 45%, #c4b5fd); -webkit-background-clip: text;
+    background-clip: text; color: transparent !important; }
+.orinnco-hero p { color: #b9c6e4; font-size: 1.05rem; margin: 0 auto; max-width: 640px; }
+.orinnco-trust { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 18px 0 6px 0; }
+.orinnco-trust span { padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; color: #e2e8ff;
+    border: 1px solid rgba(125,211,252,0.35); background: rgba(15,23,42,0.6); }
+.orinnco-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;
+    max-width: 980px; margin: 26px auto 8px auto; }
+.orinnco-features div { padding: 16px; border-radius: 14px; border: 1px solid #2b3a63;
+    background: linear-gradient(135deg, rgba(23,39,71,0.85), rgba(36,28,67,0.85)); }
+.orinnco-features b { color: #e0f2fe; display: block; margin-bottom: 4px; }
+.orinnco-features small { color: #a9b9dd; }
+</style>
+"""
 
 
-def render_auth_page():
-    """Render ORINNCO Research login and account creation UI."""
-    confirmation_code = st.query_params.get("code")
+def handle_auth_links():
+    """Finish email links (confirm account, reset password). Call once, early, on every run."""
+    params = st.query_params
+    token_hash, link_type = params.get("token_hash"), params.get("type")
+    code = params.get("code")
 
-    if confirmation_code:
+    if token_hash and link_type in LINK_TYPES:
         try:
-            exchange_auth_code(confirmation_code)
-            st.query_params.clear()
-            st.success("Email confirmed. Your account is now signed in.")
-            st.rerun()
+            verify_email_link(token_hash, link_type)
+            if link_type == "recovery":
+                st.session_state["password_recovery"] = True
+            else:
+                st.session_state["auth_flash"] = ("success", "✅ Your email is confirmed and you are signed in. Welcome to ORINNCO!")
         except Exception:
-            st.query_params.clear()
-            st.error("Email confirmation could not be completed. Please try signing in or request a new confirmation email.")
+            st.session_state["auth_flash"] = ("warning", "This link has expired or was already used. "
+                                              "Please sign in, or ask for a new link.")
+        st.query_params.clear()
+        st.rerun()
 
-    user = restore_session()
+    if code:
+        is_reset = params.get("reset") == "1"
+        try:
+            exchange_auth_code(code)
+            if is_reset:
+                st.session_state["password_recovery"] = True
+            else:
+                st.session_state["auth_flash"] = ("success", "✅ Your email is confirmed and you are signed in.")
+        except Exception:
+            # The link was opened in a new tab or browser, so it cannot sign in by itself.
+            # Supabase has still confirmed the email when the link was opened.
+            if is_reset:
+                st.session_state["auth_flash"] = ("warning", "Please open the reset link in the same browser where you asked "
+                                                  "for it, or ask for a new link with Forgot password.")
+            else:
+                st.session_state["auth_flash"] = ("success", "✅ Your email is confirmed. Please sign in with your email "
+                                                  "and password.")
+        st.query_params.clear()
+        st.rerun()
 
-    if user:
-        return user
 
+def show_auth_flash():
+    flash = st.session_state.pop("auth_flash", None)
+    if flash:
+        kind, text = flash
+        (st.success if kind == "success" else st.warning)(text)
+
+
+def render_password_recovery():
+    """Shown after a password-reset link: lets the user choose a new password."""
+    if not st.session_state.get("password_recovery") or not st.session_state.get("sb_user"):
+        return
+    with st.container(border=True):
+        st.subheader("🔑 Choose a new password")
+        with st.form("recovery_form"):
+            new = st.text_input("New password", type="password")
+            confirm = st.text_input("Confirm new password", type="password")
+            save = st.form_submit_button("Save new password", type="primary")
+        if save:
+            problem = password_problem(new, confirm)
+            if problem:
+                st.warning(problem)
+            else:
+                try:
+                    update_password(new)
+                    st.session_state.pop("password_recovery", None)
+                    st.session_state["auth_flash"] = ("success", "✅ Your password has been changed.")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(friendly_error(exc, "change the password"))
+
+
+def password_problem(password, confirm=None):
+    if not password:
+        return "Please enter a password."
+    if len(password) < 8:
+        return "Use a password with at least 8 characters."
+    if password.isalpha() or password.isdigit():
+        return "Mix letters and numbers so your password is harder to guess."
+    if confirm is not None and password != confirm:
+        return "The two passwords do not match."
+    return None
+
+
+def _resend_box(prefix, email):
+    if st.button("📧 Resend confirmation email", key=f"{prefix}_resend"):
+        try:
+            resend_confirmation(email)
+            st.success(f"We sent a new confirmation link to **{clean_email(email)}**. Check your inbox and spam folder.")
+        except Exception as exc:
+            st.error(friendly_error(exc, "send the email"))
+
+
+def render_auth_forms(prefix="auth"):
+    """Sign in / Create account / Forgot password tabs. Returns nothing; reruns the app after a login."""
+    st.markdown(AUTH_CSS, unsafe_allow_html=True)
+    login_tab, signup_tab, reset_tab = st.tabs(["Sign in", "Create free account", "Forgot password"])
+
+    with login_tab:
+        with st.form(f"{prefix}_login_form"):
+            email = st.text_input("Email address", key=f"{prefix}_login_email", placeholder="you@example.com",
+                                  autocomplete="email")
+            password = st.text_input("Password", type="password", key=f"{prefix}_login_password",
+                                     autocomplete="current-password")
+            submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
+        if submitted:
+            if not email.strip() or not password:
+                st.warning("Please enter your email address and password.")
+            elif not valid_email(email):
+                st.warning("This email address does not look right. Please check it.")
+            else:
+                try:
+                    with st.spinner("Signing you in..."):
+                        sign_in(email, password)
+                    st.session_state["auth_flash"] = ("success", "👋 Welcome back!")
+                    st.rerun()
+                except Exception as exc:
+                    message = friendly_error(exc)
+                    st.session_state[f"{prefix}_unconfirmed"] = "confirm your email" in message.lower()
+                    st.error(message)
+            if st.session_state.get(f"{prefix}_unconfirmed"):
+                _resend_box(prefix, email)
+
+    with signup_tab:
+        with st.form(f"{prefix}_signup_form"):
+            full_name = st.text_input("Your name", key=f"{prefix}_signup_name", placeholder="e.g. Priya Sharma",
+                                      autocomplete="name")
+            email = st.text_input("Email address", key=f"{prefix}_signup_email", placeholder="you@example.com",
+                                  autocomplete="email")
+            password = st.text_input("Create password", type="password", key=f"{prefix}_signup_password",
+                                     help="At least 8 characters, with letters and numbers.", autocomplete="new-password")
+            confirm = st.text_input("Confirm password", type="password", key=f"{prefix}_signup_confirm",
+                                    autocomplete="new-password")
+            agree = st.checkbox("I agree to the Terms & Conditions and Privacy Policy", key=f"{prefix}_signup_agree")
+            submitted = st.form_submit_button("Create free account", type="primary", width="stretch")
+        if submitted:
+            problem = None
+            if not email.strip():
+                problem = "Please enter your email address."
+            elif not valid_email(email):
+                problem = "This email address does not look right. Please check it."
+            else:
+                problem = password_problem(password, confirm)
+            if not problem and not agree:
+                problem = "Please tick the box to agree to the Terms and Privacy Policy."
+            if problem:
+                st.warning(problem)
+            else:
+                try:
+                    with st.spinner("Creating your account..."):
+                        user, session = sign_up(email, password, full_name)
+                    if session is not None:
+                        st.session_state["auth_flash"] = ("success", "🎉 Your account is ready. Welcome to ORINNCO!")
+                        st.rerun()
+                    elif user is not None and getattr(user, "identities", None) == []:
+                        st.warning("An account with this email already exists. Please sign in, or use Forgot password.")
+                    else:
+                        st.success(f"📧 Almost done! We sent a confirmation link to **{clean_email(email)}**. "
+                                   "Open it, then sign in. Check the spam folder if you don't see it.")
+                        st.session_state[f"{prefix}_signup_sent"] = clean_email(email)
+                except Exception as exc:
+                    st.error(friendly_error(exc, "create the account"))
+        if st.session_state.get(f"{prefix}_signup_sent"):
+            _resend_box(prefix + "_su", st.session_state[f"{prefix}_signup_sent"])
+        st.markdown('<p class="orinnco-auth-note">Free forever plan. No card needed.</p>', unsafe_allow_html=True)
+
+    with reset_tab:
+        with st.form(f"{prefix}_reset_form"):
+            email = st.text_input("Email address of your account", key=f"{prefix}_reset_email",
+                                  placeholder="you@example.com", autocomplete="email")
+            submitted = st.form_submit_button("Send reset link", width="stretch")
+        if submitted:
+            if not valid_email(email):
+                st.warning("Please enter the email address you signed up with.")
+            else:
+                try:
+                    send_password_reset(email)
+                    st.success("If an account exists for this email, a reset link is on its way. "
+                               "Open it in this same browser to choose a new password.")
+                except Exception as exc:
+                    st.error(friendly_error(exc, "send the reset email"))
+
+
+def render_landing_hero(tool_count):
+    st.markdown(AUTH_CSS, unsafe_allow_html=True)
     st.markdown(
-        """
-        <div style="max-width:760px;margin:35px auto 18px auto;text-align:center;">
-            <div style="font-size:13px;letter-spacing:4px;color:#9fc8ff;">
-                ORINNCO RESEARCH
-            </div>
-            <h1 style="font-size:36px;margin-bottom:4px;">Research Beyond Boundaries.</h1>
-            <p style="color:#a9b9dd;">Create an account or sign in to access the research workspace.</p>
+        f"""
+        <div class="orinnco-hero">
+          <div class="eyebrow">ORINNCO RESEARCH · SCIENCE PLATFORM</div>
+          <h1>Research Beyond Boundaries.</h1>
+          <p>Bioinformatics tools, scientific literature, 3D virtual lab machines and a research
+             workspace for students and researchers, in one place.</p>
+          <div class="orinnco-trust">
+            <span>🧬 {tool_count}+ research tools</span><span>🔬 3D virtual lab</span>
+            <span>📚 Europe PMC · PubMed · UniProt · NCBI</span><span>🔒 Your data stays private</span>
+          </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    left, center, right = st.columns([1, 2, 1])
+
+def render_landing_features():
+    st.markdown(
+        """
+        <div class="orinnco-features">
+          <div><b>🧬 DNA, RNA & protein tools</b><small>Analyse sequences, find ORFs, explore 3D protein
+            structures and active sites.</small></div>
+          <div><b>🔎 BLAST & databases</b><small>Search NCBI BLAST, UniProt, NCBI Gene and Taxonomy
+            without leaving the app.</small></div>
+          <div><b>📚 Literature search</b><small>Find papers from Europe PMC and PubMed and save them to
+            your private library.</small></div>
+          <div><b>🔬 3D virtual lab ⭐</b><small>Learn lab machines with a guided tutor and earn
+            completion certificates.</small></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_auth_page(tool_count=15):
+    """Home page for visitors: a short hero, the login forms and the features. Returns the user when signed in."""
+    user = restore_session()
+    if user:
+        return user
+
+    render_landing_hero(tool_count)
+    _, center, _ = st.columns([1, 2, 1])
     with center:
-        login_tab, signup_tab = st.tabs(["Sign in", "Create account"])
+        with st.container(key="auth_card", border=True):
+            render_auth_forms("home")
+    render_landing_features()
 
-        with login_tab:
-            with st.form("orinnco_login_form"):
-                email = st.text_input("Email address", key="orinnco_login_email")
-                password = st.text_input(
-                    "Password", type="password", key="orinnco_login_password"
-                )
-                submitted = st.form_submit_button("Sign in", use_container_width=True)
-
-            if submitted:
-                if not email.strip() or not password:
-                    st.warning("Enter your email address and password.")
-                else:
-                    try:
-                        sign_in(email, password)
-                        st.success("Signed in successfully.")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error("Sign-in failed. Please check your email and password.")
-
-        with signup_tab:
-            with st.form("orinnco_signup_form"):
-                email = st.text_input("Email address", key="orinnco_signup_email")
-                password = st.text_input(
-                    "Create password", type="password", key="orinnco_signup_password"
-                )
-                confirm = st.text_input(
-                    "Confirm password", type="password", key="orinnco_signup_confirm"
-                )
-                submitted = st.form_submit_button("Create account", use_container_width=True)
-
-            if submitted:
-                if not email.strip() or not password:
-                    st.warning("Enter your email address and choose a password.")
-                elif len(password) < 8:
-                    st.warning("Use a password with at least 8 characters.")
-                elif password != confirm:
-                    st.warning("The passwords do not match.")
-                else:
-                    try:
-                        user, session = sign_up(email, password)
-                        if session is None:
-                            st.success("Account request received. Check your email and confirm your address before signing in.")
-                        else:
-                            st.success("Account created and signed in.")
-                            st.rerun()
-                    except Exception as exc:
-                        st.error("The account could not be created. Please try again later.")
-
+    _, center, _ = st.columns([1, 2, 1])
+    with center:
         # ABOUT_FOUNDER_BLOCK
         st.markdown(
             """
-            <div style="margin-top:28px;padding:22px 24px;border:1px solid rgba(255,255,255,0.12);
+            <div style="margin-top:24px;padding:20px 22px;border:1px solid rgba(255,255,255,0.12);
                         border-radius:12px;background:rgba(125,211,252,0.04);">
                 <div style="font-size:12px;letter-spacing:4px;color:#9fc8ff;margin-bottom:10px;">
                     ABOUT THE FOUNDER
@@ -107,5 +286,4 @@ def render_auth_page():
             """,
             unsafe_allow_html=True,
         )
-
     return None

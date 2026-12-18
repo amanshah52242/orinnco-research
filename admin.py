@@ -34,8 +34,8 @@ This key can read and change everything, so keep it only in Streamlit secrets. N
 """)
     st.stop()
 
-st.title("🛠️ Admin Dashboard")
-st.caption("Only you can see this page. Times are in IST.")
+st.title("🛠️ Admin Panel")
+st.caption("Only you can see this page. Give Premium for free, ask users to upgrade, and see everything. Times are in IST.")
 if st.button("🔄 Refresh data"):
     st.cache_data.clear()
 
@@ -59,10 +59,7 @@ active7 = sum(1 for u in users if u["last_sign_in_at"] and u["last_sign_in_at"] 
 
 
 def _is_pro(row):
-    if not row or row.get("status") != "active" or row.get("plan") not in billing.PRO_PLANS:
-        return False
-    end = at._time(row.get("current_period_end"))
-    return end is None or end > now
+    return billing.has_paid_plan(row) if row else False
 
 
 pro_count = sum(1 for r in subs.values() if _is_pro(r))
@@ -77,16 +74,35 @@ c[3].metric("Active (7 days)", active7)
 c[4].metric("New ideas", sum(1 for i in ideas if i.get("status") == "Submitted"))
 c[5].metric("New college leads", sum(1 for e in enquiries if e.get("status") == "new"))
 
-if billing.free_launch():
-    st.info(f"🎉 **Free launch is ON**: everyone has every Pro feature. Paid Pro / college accounts on record: {pro_count}. "
-            "To start charging, set `FREE_LAUNCH = False` in core/billing.py and add the Razorpay keys.")
-else:
-    st.info(f"💳 **Paid plans are ON**. Active Pro / college accounts: {pro_count}. "
-            f"Razorpay keys: {'✅ set' if billing.payments_ready() else '❌ missing'}"
-            f"{' (TEST mode)' if billing.is_test_mode() else ''}.")
+with st.container(border=True):
+    st.markdown("#### ⭐ Premium switch")
+    secret_override = billing._truthy(billing._secret("FREE_LAUNCH"))
+    launch_on = billing.free_launch()
+    sw1, sw2 = st.columns([3, 2], vertical_alignment="center")
+    with sw1:
+        if launch_on:
+            st.success(f"🎉 **Free launch is ON**: every user gets every Pro feature (except users you asked to upgrade). "
+                       f"Pro / college accounts on record: {pro_count}.")
+        else:
+            st.info(f"💳 **Paid plans are ON**: only Pro / college users get Pro features. Active: {pro_count}. "
+                    f"Razorpay keys: {'✅ set' if billing.payments_ready() else '❌ missing'}"
+                    f"{' (TEST mode)' if billing.is_test_mode() else ''}.")
+    with sw2:
+        if secret_override is not None:
+            st.caption("The FREE_LAUNCH line in Streamlit secrets decides this. Remove it to use this switch.")
+        else:
+            want = st.toggle("Free launch (everything free)", value=launch_on, key="admin_free_launch")
+            if want != launch_on:
+                try:
+                    at.set_app_setting("free_launch", "true" if want else "false")
+                    st.success("Saved. Every user sees the change within a minute.")
+                    st.rerun()
+                except Exception:
+                    st.error("Could not save. Run supabase/migrations/20261218120000_admin_controls.sql in Supabase first.")
 
-t_over, t_users, t_ideas, t_leads, t_money = st.tabs(
-    ["📊 Overview", "👥 Users & Pro", "💡 Ideas", "🏫 College enquiries", "💳 Payments & certificates"])
+t_over, t_users, t_ideas, t_leads, t_equip, t_money = st.tabs(
+    ["📊 Overview", "👥 Users & Premium", "💡 Ideas", "🏫 College enquiries", "🧪 Equipment enquiries",
+     "💳 Payments & certificates"])
 
 # ---------------- Overview ----------------
 with t_over:
@@ -106,36 +122,119 @@ with t_over:
         cols[i % 4].metric(f"{icon} {label}", "-" if n is None else n)
     st.caption("A dash (-) means that table has not been created in Supabase yet.")
 
-# ---------------- Users & Pro ----------------
+# ---------------- Users & Premium ----------------
+def _plan_text(row):
+    if _is_pro(row):
+        end = at._time(row.get("current_period_end"))
+        until = "lifetime" if end and end.year > now.year + 50 else "until " + _d(row["current_period_end"])[:11]
+        kind = "College" if row["plan"] == "college" else "Pro"
+        return f"{kind} {until}" + (" 🎁" if row.get("source") == "admin_gift" else "")
+    if row and row.get("launch_excluded"):
+        return "Free · must pay ⚠️"
+    return "Free"
+
+
 with t_users:
-    search = st.text_input("Search by email", placeholder="e.g. gmail.com")
+    f1, f2 = st.columns([3, 2])
+    search = f1.text_input("Search by email", placeholder="e.g. gmail.com")
+    plan_filter = f2.selectbox("Show", ["Everyone", "Premium only", "Free only", "Asked to upgrade"])
     rows = []
     for u in sorted(users, key=lambda x: x["created_at"] or now, reverse=True):
         if search and search.lower() not in (u["email"] or "").lower():
             continue
-        s = subs.get(u["id"])
-        plan = "Free"
-        if _is_pro(s):
-            plan = ("College" if s["plan"] == "college" else "Pro") + " until " + _d(s["current_period_end"])[:11]
-        rows.append({"Email": u["email"], "Signed up": _d(u["created_at"]), "Last login": _d(u["last_sign_in_at"]),
-                     "Email confirmed": "✅" if u["confirmed"] else "❌", "Plan": plan})
+        s_row = subs.get(u["id"])
+        if plan_filter == "Premium only" and not _is_pro(s_row):
+            continue
+        if plan_filter == "Free only" and _is_pro(s_row):
+            continue
+        if plan_filter == "Asked to upgrade" and not (s_row and s_row.get("launch_excluded")):
+            continue
+        rows.append({"Email": u["email"], "Plan": _plan_text(s_row), "Signed up": _d(u["created_at"]),
+                     "Last login": _d(u["last_sign_in_at"]), "Email confirmed": "✅" if u["confirmed"] else "❌",
+                     "Note": (s_row or {}).get("note") or ""})
     st.caption(f"{len(rows)} users")
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
-    st.subheader("Give or remove Pro")
+    st.subheader("Manage one user")
     by_email = {u["email"]: u for u in users if u["email"]}
-    pick = st.selectbox("User", sorted(by_email), index=None, placeholder="Choose a user email")
+    pick = st.selectbox("User", sorted(by_email), index=None, placeholder="Type or choose a user email")
     if pick:
-        col1, col2, col3 = st.columns(3)
-        days_n = col1.number_input("Days", min_value=1, max_value=3650, value=365)
-        kind = col2.selectbox("Plan", ["pro", "college"])
-        if col3.button("✅ Give Pro", type="primary", width="stretch"):
-            end = at.grant_pro(by_email[pick]["id"], days_n, kind)
-            st.success(f"{pick} now has {kind} until {_d(end)[:11]}.")
+        uid = by_email[pick]["id"]
+        current = subs.get(uid)
+        st.markdown(f"**Now:** {_plan_text(current)}" + (f" · note: {current.get('note')}" if current and current.get("note") else ""))
+
+        give, ask, msg = st.tabs(["🎁 Give Premium free", "⭐ Ask to buy Premium", "📣 Send a message"])
+        with give:
+            with st.form("admin_give"):
+                g1, g2, g3 = st.columns(3)
+                length = g1.selectbox("For how long", ["30 days", "6 months", "1 year", "Lifetime", "Custom days"])
+                custom = g2.number_input("Custom days", min_value=1, max_value=3650, value=90)
+                kind = g3.selectbox("Plan", ["pro", "college"])
+                note = st.text_input("Private note (only you see it)", placeholder="e.g. topper of BSc batch, beta tester")
+                tell = st.checkbox("Tell the user with a message in the app", value=True)
+                if st.form_submit_button("🎁 Give Premium", type="primary"):
+                    days = {"30 days": 30, "6 months": 182, "1 year": 365, "Lifetime": None}.get(length, custom)
+                    try:
+                        end = at.grant_pro(uid, days, kind, note or None)
+                        if tell:
+                            at.send_notice(uid, "🎁 You have been given ORINNCO "
+                                           + ("College" if kind == "college" else "Pro")
+                                           + (" for lifetime" if days is None else f" until {_d(end)[:11]}")
+                                           + ". Enjoy every Premium feature!", "gift")
+                        st.success(f"{pick} now has {kind} " + ("for lifetime." if days is None else f"until {_d(end)[:11]}."))
+                        st.cache_data.clear()
+                    except Exception:
+                        st.error("Could not save. Check the service key and run the latest Supabase migration.")
+        with ask:
+            st.caption("Ends the user's Premium now. They keep every free tool. During the free launch they also "
+                       "lose the free Pro access until they buy a plan.")
+            with st.form("admin_ask"):
+                text = st.text_area("Message to the user", value="Your free Premium access has ended. Upgrade to "
+                                    "ORINNCO Pro to keep using the 3D labs, certificates and every Pro feature.")
+                note = st.text_input("Private note", key="ask_note")
+                if st.form_submit_button("⭐ Ask to buy Premium", type="primary"):
+                    try:
+                        at.remove_pro(uid, ask_to_upgrade=True, note=note or None)
+                        if text.strip():
+                            at.send_notice(uid, text, "upgrade")
+                        st.success(f"{pick} now has to buy Premium. They will see your message.")
+                        st.cache_data.clear()
+                    except Exception:
+                        st.error("Could not save. Check the service key and run the latest Supabase migration.")
+            c1, c2 = st.columns(2)
+            if current and current.get("launch_excluded") and c1.button("↩️ Give back free-launch access", width="stretch"):
+                at.allow_free_launch(uid)
+                st.success("Done. This user gets the free launch again.")
+                st.cache_data.clear()
+            if _is_pro(current) and c2.button("❌ Remove Premium quietly (no message)", width="stretch"):
+                at.remove_pro(uid)
+                st.success(f"Premium removed from {pick}.")
+                st.cache_data.clear()
+        with msg:
+            with st.form("admin_msg", clear_on_submit=True):
+                text = st.text_area("Message", placeholder="It appears at the top of the app until the user dismisses it.")
+                kind = st.selectbox("Type", ["info", "upgrade", "gift"],
+                                    format_func=lambda k: {"info": "📣 Information", "upgrade": "⭐ Upgrade request",
+                                                           "gift": "🎁 Good news"}[k])
+                if st.form_submit_button("Send", type="primary"):
+                    if not text.strip():
+                        st.warning("Please write a message.")
+                    else:
+                        try:
+                            at.send_notice(uid, text, kind)
+                            st.success("Sent.")
+                        except Exception:
+                            st.error("Could not send. Run the latest Supabase migration first.")
+
+    with st.expander("🎁 Give Premium to many users at once"):
+        many = st.multiselect("Users", sorted(by_email))
+        m1, m2 = st.columns(2)
+        days_n = m1.number_input("Days", min_value=1, max_value=3650, value=30, key="bulk_days")
+        if m2.button("Give Premium to all selected", disabled=not many, type="primary"):
+            for email_ in many:
+                at.grant_pro(by_email[email_]["id"], days_n, "pro", "bulk gift")
+            st.success(f"Gave {days_n} days of Pro to {len(many)} users.")
             st.cache_data.clear()
-        if col3.button("❌ Remove Pro", width="stretch"):
-            at.remove_pro(by_email[pick]["id"])
-            st.success(f"Pro removed from {pick}.")
     st.caption("To block or delete a user, use Supabase → Authentication → Users.")
 
 # ---------------- Ideas ----------------
@@ -177,6 +276,19 @@ with t_leads:
             if new != cur and st.button("Save status", key=f"save_enq_{e['id']}", type="primary"):
                 at.set_status("institution_enquiries", e["id"], new)
                 st.rerun()
+
+# ---------------- Equipment enquiries (Laboratory Tools) ----------------
+with t_equip:
+    equip = at.fetch("equipment_enquiries")
+    st.caption(f"{len(equip)} enquiries" if equip else "No equipment enquiries yet.")
+    for e in equip:
+        with st.expander(f"{e.get('status') or 'new'} · {e.get('machine_name')} · {e.get('contact_name')} · "
+                         f"{_d(e.get('created_at'))[:11]}"):
+            st.markdown(f"**Type:** {e.get('kind') or '-'} · **Quantity:** {e.get('quantity') or '-'}")
+            st.markdown(f"**Contact:** {e.get('contact_name')} · {e.get('email')} · {e.get('phone') or '-'}")
+            st.markdown(f"**Organisation:** {e.get('organisation') or '-'} · **City:** {e.get('city') or '-'}")
+            if e.get("message"):
+                st.markdown(f"**Message:** {e['message']}")
 
 # ---------------- Payments & certificates ----------------
 with t_money:

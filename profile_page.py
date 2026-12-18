@@ -1,11 +1,34 @@
+"""👤 My Profile (/profile): account details, subscription controls, security, privacy and activity."""
+import datetime as dt
 import html
+import json
 
 import streamlit as st
 
-from core.auth import get_authenticated_supabase_client, get_current_profile, sign_in
+from core import billing
+from core.auth import (friendly_error, get_authenticated_supabase_client, get_current_profile, sign_in,
+                       sign_out_everywhere, update_full_name, update_password, delete_my_account)
+from core.auth_ui import password_problem
 from core.profile_store import get_avatar_url, remove_avatar, upload_avatar
 
 MAX_PHOTO_MB = 2
+SECTIONS = ["Overview", "Subscription", "Security", "Privacy & data", "Activity"]
+SECTION_ICONS = {"Overview": "👤", "Subscription": "💳", "Security": "🔒", "Privacy & data": "📦", "Activity": "🕘"}
+
+st.markdown("""
+<style>
+.orinnco-avatar { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; border: 3px solid #7dd3fc;
+    display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 800; color: #fff;
+    background: linear-gradient(135deg, #1769aa, #7045b5); }
+.orinnco-plan-hero { border-radius: 16px; padding: 18px 20px; margin: 6px 0 14px 0;
+    background: linear-gradient(135deg, rgba(245,158,11,0.18), rgba(167,139,250,0.16));
+    border: 1px solid rgba(245,158,11,0.4); }
+.orinnco-plan-hero .k { font-size: 12px; letter-spacing: 3px; color: #fcd34d; font-weight: 700; }
+.orinnco-plan-hero .v { font-size: 26px; font-weight: 800; color: #fff7ed; margin: 2px 0; }
+.orinnco-plan-hero small { color: #e2e8ff; }
+@media (max-width: 760px) { .orinnco-avatar { width: 84px; height: 84px; font-size: 36px; } }
+</style>
+""", unsafe_allow_html=True)
 
 user = st.session_state.get("sb_user")
 if not user:
@@ -19,77 +42,171 @@ except Exception:
     profile = {}
 
 email = user.get("email", "")
-name = profile.get("full_name") or email.split("@")[0]
+name = user.get("full_name") or profile.get("full_name") or email.split("@")[0]
 avatar_url = get_avatar_url()
 
-# ---------- Profile header ----------
-photo_col, info_col = st.columns([1, 4], vertical_alignment="center")
+# ---------- Header ----------
+photo_col, info_col = st.columns([1, 5], vertical_alignment="center")
 with photo_col:
     if avatar_url:
-        st.markdown(
-            f'<img src="{html.escape(avatar_url, quote=True)}" '
-            'style="width:120px;height:120px;border-radius:50%;object-fit:cover;'
-            'border:3px solid #7dd3fc;">',
-            unsafe_allow_html=True,
-        )
+        st.markdown(f'<img class="orinnco-avatar" src="{html.escape(avatar_url, quote=True)}">', unsafe_allow_html=True)
     else:
-        initial = html.escape((email[:1] or "?").upper())
-        st.markdown(
-            '<div style="width:120px;height:120px;border-radius:50%;display:flex;'
-            'align-items:center;justify-content:center;font-size:52px;font-weight:800;'
-            'color:#fff;background:linear-gradient(135deg,#1769aa,#7045b5);">'
-            f"{initial}</div>",
-            unsafe_allow_html=True,
-        )
+        st.markdown(f'<div class="orinnco-avatar">{html.escape((name[:1] or "?").upper())}</div>', unsafe_allow_html=True)
 with info_col:
     st.title(name)
-    st.caption(email)
-    if profile.get("role"):
-        st.caption(f"Role: {profile['role']}")
+    st.caption(f"{email} · ⭐ {billing.plan_label()}")
 
-photo_tab, password_tab, history_tab = st.tabs(["🖼️ Profile photo", "🔒 Change password", "🕘 My activity"])
+if st.session_state.get("profile_section") not in SECTIONS:
+    st.session_state["profile_section"] = "Overview"
+section = st.segmented_control("Section", SECTIONS, key="profile_section", label_visibility="collapsed",
+                               format_func=lambda s: f"{SECTION_ICONS[s]} {s}") or "Overview"
+st.divider()
 
-# ---------- Photo ----------
-with photo_tab:
-    uploaded = st.file_uploader(
-        f"Upload a photo (PNG, JPG or WEBP, up to {MAX_PHOTO_MB} MB)",
-        type=["png", "jpg", "jpeg", "webp"],
-    )
-    c1, c2 = st.columns(2)
-    if c1.button("Save photo", type="primary", disabled=uploaded is None):
-        data = uploaded.getvalue()
-        if len(data) > MAX_PHOTO_MB * 1024 * 1024:
-            st.warning(f"Please choose a photo smaller than {MAX_PHOTO_MB} MB.")
-        else:
+
+def _date(value):
+    t = billing._parse_time(value) if value else None
+    return t.astimezone(billing.IST).strftime("%d %b %Y") if t else "-"
+
+
+# ---------- Overview ----------
+if section == "Overview":
+    left, right = st.columns([3, 2])
+    with left:
+        st.subheader("Your details")
+        with st.form("profile_name"):
+            new_name = st.text_input("Display name", value=name, max_chars=60)
+            st.text_input("Email", value=email, disabled=True, help="Your login email cannot be changed here.")
+            if st.form_submit_button("Save details", type="primary"):
+                if len(new_name.strip()) < 2:
+                    st.warning("Please enter your name.")
+                else:
+                    try:
+                        update_full_name(new_name)
+                        st.success("Saved.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(friendly_error(exc, "save your details"))
+    with right:
+        st.subheader("Profile photo")
+        uploaded = st.file_uploader(f"PNG, JPG or WEBP, up to {MAX_PHOTO_MB} MB", type=["png", "jpg", "jpeg", "webp"])
+        c1, c2 = st.columns(2)
+        if c1.button("Save photo", type="primary", disabled=uploaded is None, width="stretch"):
+            data = uploaded.getvalue()
+            if len(data) > MAX_PHOTO_MB * 1024 * 1024:
+                st.warning(f"Please choose a photo smaller than {MAX_PHOTO_MB} MB.")
+            else:
+                try:
+                    upload_avatar(data, uploaded.type or "image/png")
+                    st.success("Photo saved.")
+                    st.rerun()
+                except Exception:
+                    st.error("The photo could not be saved right now. Please try again later.")
+        if avatar_url and c2.button("Remove photo", width="stretch"):
             try:
-                upload_avatar(data, uploaded.type or "image/png")
-                st.success("Photo saved.")
+                remove_avatar()
                 st.rerun()
             except Exception:
-                st.error("The photo could not be saved right now. Please try again later.")
-    if avatar_url and c2.button("Remove photo"):
-        try:
-            remove_avatar()
-            st.rerun()
-        except Exception:
-            st.error("The photo could not be removed right now. Please try again later.")
+                st.error("The photo could not be removed right now. Please try again later.")
 
-# ---------- Password ----------
-with password_tab:
+    st.subheader("Quick links")
+    q = st.columns(3)
+    q[0].button("💳 Manage subscription", width="stretch",
+                on_click=lambda: st.session_state.update(profile_section="Subscription"))
+    if q[1].button("🎓 My certificates", width="stretch"):
+        st.switch_page("pricing.py")
+    if q[2].button("🧰 All tools", width="stretch"):
+        st.session_state["home_section"] = "Dashboard"
+        st.switch_page("home.py")
+
+# ---------- Subscription ----------
+elif section == "Subscription":
+    row = billing.get_subscription(force=True)
+    paid = billing.has_paid_plan(row)
+    left = billing.days_left()
+    if paid:
+        end = billing.plan_end()
+        lifetime = end and end.year > dt.datetime.now().year + 50
+        detail = "Lifetime access" if lifetime else f"Valid until {_date(row.get('current_period_end'))} · {left} days left"
+        source = {"admin_gift": "🎁 Given free by ORINNCO", "payment": "💳 Paid", "college": "🏫 College plan"}.get(
+            row.get("source") or "", "")
+    elif billing.free_for_me():
+        detail, source = "Every Pro feature is free for everyone during the launch.", "🎉 Free launch"
+    else:
+        detail, source = "Basic tools are free. Upgrade to unlock every Pro feature.", ""
+    st.markdown(f'<div class="orinnco-plan-hero"><div class="k">CURRENT PLAN</div>'
+                f'<div class="v">{html.escape(billing.plan_name())}</div>'
+                f'<small>{html.escape(detail)}{" · " + html.escape(source) if source else ""}</small></div>',
+                unsafe_allow_html=True)
+    if paid and left is not None and not lifetime:
+        total = 365 if left > 182 else (182 if left > 30 else 30)
+        st.progress(min(1.0, left / total), text=f"{left} days left in this plan")
+        if left <= 7:
+            st.warning("Your plan ends soon. Renew now so you don't lose access to the Pro tools.")
+
+    st.subheader("What you can do")
+    a, b, c = st.columns(3)
+    with a:
+        with st.container(border=True):
+            st.markdown("**⭐ Upgrade or renew**")
+            st.caption("Buy 1, 6 or 12 months. Renewing early adds the days on top of your current plan.")
+            if st.button("See plans", key="sub_plans", type="primary", width="stretch"):
+                st.switch_page("pricing.py")
+    with b:
+        with st.container(border=True):
+            st.markdown("**🔄 Paid but not active?**")
+            st.caption("UPI can take a minute. Check again for any payment that is still pending.")
+            if st.button("Check my payment", key="sub_check", width="stretch", disabled=not billing.payments_ready()):
+                try:
+                    n = billing.check_my_pending_payments()
+                    billing.get_subscription(force=True)
+                    st.success("Payment found. Pro is now active. 🎉") if n else st.info("No new paid payment found yet.")
+                except Exception:
+                    st.warning("Could not reach the payment service right now. Please try again in a minute.")
+    with c:
+        with st.container(border=True):
+            st.markdown("**✋ Cancel / auto-renew**")
+            st.caption("ORINNCO plans never renew by themselves, so there is nothing to cancel. "
+                       "Your plan simply ends on its last day and you are never charged again.")
+
+    st.subheader("Payment history")
+    pays = billing.my_payments()
+    if not pays:
+        st.caption("No payments yet.")
+    for i, p in enumerate(pays):
+        plan = billing.PLANS.get(p["plan_id"], {}).get("name", p["plan_id"])
+        with st.container(border=True):
+            cols = st.columns([3, 2, 2, 2], vertical_alignment="center")
+            cols[0].markdown(f"**{html.escape(str(plan))}**")
+            cols[1].write(f"₹{p['amount_paise'] // 100}")
+            cols[2].write({"paid": "✅ Paid", "created": "⏳ Not paid", "refunded": "↩️ Refunded"}.get(p["status"], p["status"]))
+            if p["status"] == "paid":
+                receipt = (f"ORINNCO Research - Payment receipt\n\nName: {name}\nEmail: {email}\nPlan: {plan}\n"
+                           f"Amount: Rs {p['amount_paise'] // 100} (inclusive of all taxes)\n"
+                           f"Paid on: {_date(p.get('paid_at') or p.get('created_at'))}\n\n"
+                           f"Questions or refunds: {billing.support_email()}\n")
+                cols[3].download_button("Receipt", receipt, file_name=f"orinnco-receipt-{i + 1}.txt", key=f"rcpt_{i}")
+            else:
+                cols[3].caption(_date(p.get("created_at")))
+
+    st.subheader("Help with billing")
+    st.markdown(f"For a refund or any payment problem, email **{billing.support_email()}** from your login email. "
+                "See the refund rules on the Plans page.")
+    st.link_button("📧 Email billing support", f"mailto:{billing.support_email()}?subject=ORINNCO%20billing%20help")
+
+# ---------- Security ----------
+elif section == "Security":
+    st.subheader("Change password")
     with st.form("change_password", clear_on_submit=True):
-        current = st.text_input("Current password", type="password")
-        new = st.text_input("New password", type="password")
-        confirm = st.text_input("Confirm new password", type="password")
+        current = st.text_input("Current password", type="password", autocomplete="current-password")
+        new = st.text_input("New password", type="password", autocomplete="new-password")
+        confirm = st.text_input("Confirm new password", type="password", autocomplete="new-password")
         change = st.form_submit_button("Change password", type="primary")
     if change:
-        if not current or not new:
-            st.warning("Please fill in all the fields.")
-        elif len(new) < 8:
-            st.warning("Use a new password with at least 8 characters.")
-        elif new != confirm:
-            st.warning("The new passwords do not match.")
-        elif new == current:
-            st.warning("The new password must be different from the current one.")
+        problem = "Please enter your current password." if not current else password_problem(new, confirm)
+        if not problem and new == current:
+            problem = "The new password must be different from the current one."
+        if problem:
+            st.warning(problem)
         else:
             try:
                 sign_in(email, current)  # checks the current password
@@ -97,50 +214,99 @@ with password_tab:
                 st.error("Your current password is not correct.")
             else:
                 try:
-                    get_authenticated_supabase_client().auth.update_user({"password": new})
+                    update_password(new)
                     st.success("Your password has been changed.")
+                except Exception as exc:
+                    st.error(friendly_error(exc, "change the password"))
+
+    st.subheader("Sessions")
+    st.caption("Lost your phone or used a shared computer? Sign out from every device where you are logged in.")
+    if st.button("🚪 Sign out of all devices"):
+        try:
+            sign_out_everywhere()
+        finally:
+            st.switch_page("home.py")
+
+# ---------- Privacy & data ----------
+elif section == "Privacy & data":
+    st.subheader("Download my data")
+    st.caption("A copy of your projects, notes, saved papers, BLAST results, ideas, payments and certificates (JSON).")
+    if st.button("Prepare my data"):
+        bundle = {"account": {"email": email, "name": name, "plan": billing.plan_label()},
+                  "exported_at": dt.datetime.now(dt.timezone.utc).isoformat()}
+        try:
+            client = get_authenticated_supabase_client()
+            for table in ["research_projects", "research_notes", "research_papers", "blast_results",
+                          "idea_submissions", "payments", "certificates"]:
+                try:
+                    bundle[table] = client.table(table).select("*").eq("user_id", user["id"]).execute().data or []
                 except Exception:
-                    st.error("The password could not be changed right now. Please try again later.")
+                    bundle[table] = "not available"
+            st.session_state["my_data_export"] = json.dumps(bundle, indent=2, default=str)
+        except Exception:
+            st.error("Your data could not be loaded right now. Please log in again.")
+    if st.session_state.get("my_data_export"):
+        st.download_button("⬇️ Download my data", st.session_state["my_data_export"],
+                           file_name="orinnco-my-data.json", mime="application/json", type="primary")
 
-# ---------- Activity history ----------
-SOURCES = [
-    # (table, columns, date column, icon, label, text builder)
-    ("research_projects", "project_name,research_field,status,created_at", "created_at", "📁", "Project",
-     lambda r: f"Created project “{r.get('project_name')}” ({r.get('research_field') or 'no field'}) · {r.get('status')}"),
-    ("research_notes", "title,created_at", "created_at", "📝", "Note",
-     lambda r: f"Wrote research note “{r.get('title')}”"),
-    ("blast_results", "title,accession,program,identity,saved_at", "saved_at", "🧬", "BLAST",
-     lambda r: f"Saved {r.get('program') or 'BLAST'} hit {r.get('accession') or ''}: {r.get('title') or ''}"),
-    ("idea_submissions", "title,status,created_at", "created_at", "💡", "Idea",
-     lambda r: f"Submitted idea “{r.get('title')}” · {r.get('status')}"),
-]
+    st.subheader("Delete my account")
+    st.caption("This deletes your login and everything you saved in ORINNCO. It cannot be undone. "
+               "Paid plan days are not refunded when you delete your account.")
+    with st.expander("I want to delete my account"):
+        with st.form("delete_account"):
+            pw = st.text_input("Your password", type="password")
+            typed = st.text_input('Type DELETE to confirm')
+            go = st.form_submit_button("Delete my account forever")
+        if go:
+            if typed.strip() != "DELETE":
+                st.warning("Please type DELETE in capital letters.")
+            else:
+                try:
+                    sign_in(email, pw)
+                except Exception:
+                    st.error("Your password is not correct.")
+                else:
+                    try:
+                        delete_my_account()
+                        st.session_state["auth_flash"] = ("success", "Your account has been deleted. Thank you for using ORINNCO.")
+                        st.switch_page("home.py")
+                    except Exception:
+                        st.error("The account could not be deleted right now. Please email "
+                                 f"{billing.support_email()} and we will delete it for you.")
+    st.caption("Read how we use your data in the Privacy Policy (footer, bottom of the page).")
 
-with history_tab:
+# ---------- Activity ----------
+else:
+    SOURCES = [
+        ("research_projects", "project_name,research_field,status,created_at", "created_at", "📁", "Project",
+         lambda r: f"Created project “{r.get('project_name')}” ({r.get('research_field') or 'no field'}) · {r.get('status')}"),
+        ("research_notes", "title,created_at", "created_at", "📝", "Note",
+         lambda r: f"Wrote research note “{r.get('title')}”"),
+        ("blast_results", "title,accession,program,identity,saved_at", "saved_at", "🧬", "BLAST",
+         lambda r: f"Saved {r.get('program') or 'BLAST'} hit {r.get('accession') or ''}: {r.get('title') or ''}"),
+        ("idea_submissions", "title,status,created_at", "created_at", "💡", "Idea",
+         lambda r: f"Submitted idea “{r.get('title')}” · {r.get('status')}"),
+    ]
     events, failed = [], []
     try:
         client = get_authenticated_supabase_client()
     except Exception:
         client = None
         st.error("Your activity could not be loaded right now. Please log in again.")
-
     if client:
         for table, columns, date_col, icon, label, text in SOURCES:
             try:
-                rows = (
-                    client.table(table).select(columns).eq("user_id", user["id"])
-                    .order(date_col, desc=True).limit(200).execute()
-                ).data or []
+                rows = (client.table(table).select(columns).eq("user_id", user["id"])
+                        .order(date_col, desc=True).limit(200).execute()).data or []
             except Exception:
                 failed.append(label)
                 continue
             for row in rows:
                 events.append((str(row.get(date_col) or ""), icon, label, text(row)))
-
         counts = {src[4]: sum(1 for e in events if e[2] == src[4]) for src in SOURCES}
         cols = st.columns(len(counts))
         for col, (label, count) in zip(cols, counts.items()):
             col.metric(label + "s", count)
-
         shown = st.multiselect("Show", list(counts), default=list(counts))
         events.sort(key=lambda e: e[0], reverse=True)
         visible = [e for e in events if e[2] in shown]

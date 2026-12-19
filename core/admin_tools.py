@@ -10,9 +10,7 @@ import streamlit as st
 from core.auth import get_authenticated_supabase_client
 from core.billing import _secret, service_client
 
-# orinnco@zohomail.in is the ORINNCO email now. The old login email stays an admin too, so the owner keeps the
-# Admin panel while their app account still uses it; remove it once they sign in with the new email.
-DEFAULT_ADMIN_EMAILS = "orinnco@zohomail.in,amanshah52242@gmail.com"
+DEFAULT_ADMIN_EMAILS = "orinnco@zohomail.in"  # the owner logs in with this email (changed on 2026-12-20)
 
 # Tables counted on the Overview tab: (table, label, emoji)
 ACTIVITY_TABLES = [

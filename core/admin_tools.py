@@ -122,7 +122,9 @@ def list_users(max_users=5000):
     while len(out) < max_users:
         batch = db.auth.admin.list_users(page=page, per_page=1000) or []
         for u in batch:
+            meta = getattr(u, "user_metadata", None) or {}
             out.append({"id": u.id, "email": u.email, "created_at": _time(u.created_at),
+                        "name": (meta.get("full_name") or "").strip(), "institution": (meta.get("institution") or "").strip(),
                         "last_sign_in_at": _time(getattr(u, "last_sign_in_at", None)),
                         "confirmed": bool(getattr(u, "email_confirmed_at", None))})
         if len(batch) < 1000:

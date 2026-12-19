@@ -169,11 +169,11 @@ def _plan_text(row):
 
 with t_users:
     f1, f2 = st.columns([3, 2])
-    search = f1.text_input("Search by email", placeholder="e.g. gmail.com")
+    search = f1.text_input("Search by email, name or college", placeholder="e.g. gmail.com or AIIMS")
     plan_filter = f2.selectbox("Show", ["Everyone", "Premium only", "Free only", "Asked to upgrade"])
     rows = []
     for u in sorted(users, key=lambda x: x["created_at"] or now, reverse=True):
-        if search and search.lower() not in (u["email"] or "").lower():
+        if search and search.lower() not in " ".join([u["email"] or "", u.get("name") or "", u.get("institution") or ""]).lower():
             continue
         s_row = subs.get(u["id"])
         if plan_filter == "Premium only" and not _is_pro(s_row):
@@ -182,7 +182,8 @@ with t_users:
             continue
         if plan_filter == "Asked to upgrade" and not (s_row and s_row.get("launch_excluded")):
             continue
-        rows.append({"Email": u["email"], "Plan": _plan_text(s_row), "Signed up": _d(u["created_at"]),
+        rows.append({"Email": u["email"], "Name": u.get("name") or "-", "College / institute": u.get("institution") or "-",
+                     "Plan": _plan_text(s_row), "Signed up": _d(u["created_at"]),
                      "Last login": _d(u["last_sign_in_at"]), "Email confirmed": "✅" if u["confirmed"] else "❌",
                      "Note": (s_row or {}).get("note") or ""})
     st.caption(f"{len(rows)} users")

@@ -7,7 +7,7 @@ import streamlit as st
 
 from core import billing
 from core.auth import (friendly_error, get_authenticated_supabase_client, get_current_profile, sign_in,
-                       sign_out_everywhere, update_full_name, update_password, delete_my_account)
+                       sign_out_everywhere, update_full_name, update_institution, update_password, delete_my_account)
 from core.auth_ui import password_problem
 from core.profile_store import get_avatar_url, remove_avatar, upload_avatar
 
@@ -75,12 +75,19 @@ if section == "Overview":
         st.subheader("Your details")
         with st.form("profile_name"):
             new_name = st.text_input("Display name", value=name, max_chars=60)
+            old_inst = user.get("institution") or ""
+            new_inst = st.text_input("College / institute / university", value=old_inst, max_chars=150,
+                                     placeholder="e.g. BRD Medical College, Gorakhpur", help="Not studying? Write Self-study.")
             st.text_input("Email", value=email, disabled=True, help="Your login email cannot be changed here.")
             if st.form_submit_button("Save details", type="primary"):
                 if len(new_name.strip()) < 2:
                     st.warning("Please enter your name.")
+                elif len(new_inst.strip()) < 2:
+                    st.warning("Please enter your college, institute or university (or Self-study).")
                 else:
                     try:
+                        if new_inst.strip() != old_inst:
+                            update_institution(new_inst)
                         update_full_name(new_name)
                         st.success("Saved.")
                         st.rerun()

@@ -29,7 +29,8 @@ _COOKIE_CHECKED = "_login_cookie_checked"   # the cookie is read once per sessio
 
 def _user_dict(user):
     meta = getattr(user, "user_metadata", None) or {}
-    return {"id": user.id, "email": user.email, "full_name": (meta.get("full_name") or "").strip() or None}
+    return {"id": user.id, "email": user.email, "full_name": (meta.get("full_name") or "").strip() or None,
+            "institution": (meta.get("institution") or "").strip() or None}
 
 
 def get_supabase_client():
@@ -216,14 +217,16 @@ def friendly_error(exc, action="sign in"):
     return f"We could not {action} right now. Please try again in a minute."
 
 
-def sign_up(email, password, full_name=""):
-    """Register a user. Email confirmation is controlled by Supabase Auth."""
+def sign_up(email, password, full_name="", institution=""):
+    """Register a user. Email confirmation is controlled by Supabase Auth.
+    The name and the college / institute / university are kept in the login's user metadata."""
     client = get_supabase_client()
+    data = {k: v.strip() for k, v in (("full_name", full_name), ("institution", institution)) if v and v.strip()}
     response = client.auth.sign_up({
         "email": clean_email(email),
         "password": password,
         "options": {
-            "data": {"full_name": full_name.strip()} if full_name.strip() else {},
+            "data": data,
             "email_redirect_to": app_url(),
         },
     })
@@ -402,6 +405,13 @@ def resend_confirmation(email):
 
 def update_password(new_password):
     get_authenticated_supabase_client().auth.update_user({"password": new_password})
+
+
+def update_institution(institution):
+    """Save the user's college / institute / university in the login metadata."""
+    client = get_authenticated_supabase_client()
+    client.auth.update_user({"data": {"institution": institution.strip()}})
+    st.session_state["sb_user"] = {**st.session_state["sb_user"], "institution": institution.strip()}
 
 
 def update_full_name(full_name):

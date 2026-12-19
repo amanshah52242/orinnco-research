@@ -148,6 +148,7 @@ header{position:sticky;top:0;z-index:10;background:rgba(11,16,34,.82);backdrop-f
 .btn{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#04121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px;border:0;transition:transform .15s,box-shadow .15s}
 .btn:hover{transform:translateY(-1px);box-shadow:0 8px 28px rgba(56,189,248,.35)}
 .btn.sm{padding:9px 16px;font-size:14px}
+.acct{display:flex;gap:8px;flex:none}
 .btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
 .btn.ghost:hover{border-color:var(--accent);box-shadow:none}
 
@@ -244,7 +245,8 @@ address{font-style:normal}
   .includes{padding:22px}
   section{padding:52px 0}
   .hero{padding:44px 0 40px}
-  .logo{font-size:16px}
+  .logo{font-size:15px;letter-spacing:.22em}
+  .acct .btn.sm{padding:8px 12px;font-size:13px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
@@ -264,7 +266,7 @@ address{font-style:normal}
         <li><a href="#faq">FAQ</a></li>
       </ul>
     </nav>
-    <a class="btn sm" href="https://orinnco-research.streamlit.app/">Open App</a>
+    <div class="acct"><a class="btn sm ghost" href="https://orinnco-research.streamlit.app/?auth=login">Log in</a><a class="btn sm" href="https://orinnco-research.streamlit.app/?auth=signup">Sign up free</a></div>
   </div>
 </header>
 
@@ -276,8 +278,8 @@ address{font-style:normal}
         <h1>A <span>3D virtual lab</span> for science and medical students</h1>
         <p class="lead">Practise 182 lab machines, instruments and glassware in interactive 3D, from the microscope and centrifuge to HPLC, PCR, ELISA readers and ECG. Do each practical with your own hands while a lab tutor checks every step, hear the machine run, and save your results.</p>
         <div class="cta">
-          <a class="btn" href="https://orinnco-research.streamlit.app/">Open the App &rarr;</a>
-          <a class="btn ghost" href="#virtual-lab">See all 182 machines</a>
+          <a class="btn" href="https://orinnco-research.streamlit.app/?auth=signup">Create free account &rarr;</a>
+          <a class="btn ghost" href="https://orinnco-research.streamlit.app/?auth=login">Log in</a>
         </div>
         <ul class="stats" aria-label="ORINNCO in numbers">
           <li><b>182</b><span>lab machines</span></li>
@@ -402,8 +404,8 @@ address{font-style:normal}
       <h2>Start in under a minute</h2>
       <p class="sub">No download. No card. Everything is free during the launch period.</p>
       <ol class="steps">
-        <li><h3>Open the app</h3><p>Click Open App. ORINNCO runs in your browser on a laptop or phone.</p></li>
-        <li><h3>Sign up with email</h3><p>Create a free account. Every tool opens once you log in.</p></li>
+        <li><h3>Create a free account</h3><p>Click <a href="https://orinnco-research.streamlit.app/?auth=signup">Create free account</a> and enter your name, college, email and a password.</p></li>
+        <li><h3>Confirm and log in</h3><p>Open the link we email you, then <a href="https://orinnco-research.streamlit.app/?auth=login">log in</a>. ORINNCO runs in your browser on a laptop or phone.</p></li>
         <li><h3>Pick a machine or a course</h3><p>Open Laboratory Tools to search all 182 machines, or go to Education and choose your field.</p></li>
       </ol>
     </div>
@@ -426,7 +428,10 @@ address{font-style:normal}
     <div class="wrap">
       <h2>Try 182 lab machines in 3D now</h2>
       <p class="sub">Free for students during launch.</p>
-      <a class="btn" href="https://orinnco-research.streamlit.app/">Open the App &rarr;</a>
+      <div class="cta" style="justify-content:center">
+        <a class="btn" href="https://orinnco-research.streamlit.app/?auth=signup">Create free account &rarr;</a>
+        <a class="btn ghost" href="https://orinnco-research.streamlit.app/?auth=login">Log in</a>
+      </div>
     </div>
   </section>
 </main>

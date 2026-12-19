@@ -127,7 +127,13 @@ def _resend_box(prefix, email):
 def render_auth_forms(prefix="auth"):
     """Sign in / Create account / Forgot password tabs. Returns nothing; reruns the app after a login."""
     st.markdown(AUTH_CSS, unsafe_allow_html=True)
-    login_tab, signup_tab, reset_tab = st.tabs(["Sign in", "Create free account", "Forgot password"])
+    # Links from orinnco.com open the right form at once: ?auth=signup or ?auth=login
+    tab_names = ["Sign in", "Create free account", "Forgot password"]
+    wanted = {"signup": "Create free account", "login": "Sign in"}.get(str(st.query_params.get("auth", "")).lower())
+    try:
+        login_tab, signup_tab, reset_tab = st.tabs(tab_names, default=wanted)
+    except TypeError:  # older Streamlit without default
+        login_tab, signup_tab, reset_tab = st.tabs(tab_names)
 
     with login_tab:
         with st.form(f"{prefix}_login_form"):

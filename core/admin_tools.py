@@ -52,6 +52,34 @@ def verify_admin():
     return bool(user and (user.email or "").lower() in admin_emails() and getattr(user, "email_confirmed_at", None))
 
 
+def change_own_email(new_email, current_password):
+    """Change the signed-in admin's OWN login email at once (no confirmation mail), with the service key.
+
+    The current password is checked first, and the new email must already be an admin email, so the
+    Admin panel is not lost. Data and password stay the same. Returns the new email; raises ValueError
+    with a message to show the user."""
+    from core.auth import PROFILE_KEY, clean_email, sign_in, valid_email
+    old = ((st.session_state.get("sb_user") or {}).get("email") or "").lower()
+    new = clean_email(new_email or "").lower()
+    if not valid_email(new):
+        raise ValueError("Please enter a valid email address.")
+    if new == old:
+        raise ValueError("That is already your login email.")
+    if new not in admin_emails():
+        raise ValueError(f"First add {new} to ADMIN_EMAILS in Streamlit secrets, otherwise this account would lose the Admin panel.")
+    try:
+        sign_in(old, current_password)  # checks the current password
+    except Exception:
+        raise ValueError("Your current password is not correct.")
+    user = st.session_state["sb_user"]
+    if any((u["email"] or "").lower() == new and u["id"] != user["id"] for u in list_users()):
+        raise ValueError("Another ORINNCO account already uses that email. Delete that account first, then try again.")
+    service_client().auth.admin.update_user_by_id(user["id"], {"email": new, "email_confirm": True})
+    st.session_state["sb_user"] = {**user, "email": new}
+    st.session_state.pop(PROFILE_KEY, None)
+    return new
+
+
 def _now():
     return dt.datetime.now(dt.timezone.utc)
 

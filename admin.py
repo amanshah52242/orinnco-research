@@ -39,6 +39,22 @@ st.caption("Only you can see this page. Give Premium for free, ask users to upgr
 if st.button("🔄 Refresh data"):
     st.cache_data.clear()
 
+with st.expander("🔑 Change my login email"):
+    st.caption("Log in with a different email from now on. Your account, data and password stay the same, "
+               "and the new email works at once (no confirmation mail).")
+    with st.form("admin_change_email"):
+        new_login = st.text_input("New login email", placeholder="orinnco@zohomail.in")
+        login_pw = st.text_input("Current password", type="password", autocomplete="current-password")
+        change_login = st.form_submit_button("Change login email", type="primary")
+    if change_login:
+        try:
+            done_email = at.change_own_email(new_login, login_pw)
+            st.success(f"Done. From now on log in with **{done_email}** and your same password.")
+        except ValueError as exc:
+            st.warning(str(exc))
+        except Exception:
+            st.error("Could not change the email right now. Please try again in a minute.")
+
 
 @st.cache_data(ttl=60, show_spinner="Loading users...")
 def load_users():

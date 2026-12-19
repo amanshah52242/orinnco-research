@@ -260,12 +260,12 @@ def _tutorial_tab(m):
     st.markdown(f"### 🧑‍🏫 How to use the {m['name']}")
     c1, c2 = st.columns(2)
     with c1:
-        st.markdown(f"**❓ What is it? (kya)**  \n{m['principle']}")
-        st.markdown(f"**⏰ When to use it? (kab)**  \n{m['when']}")
-        st.markdown(f"**📏 How much sample? (kitna)**  \n{m['amount']}")
+        st.markdown(f"**❓ What is it?**  \n{m['principle']}")
+        st.markdown(f"**⏰ When to use it?**  \n{m['when']}")
+        st.markdown(f"**📏 How much sample?**  \n{m['amount']}")
     with c2:
-        st.markdown(f"**👩‍🎓 For whom? (kiske liye)**  \n{m['who']}")
-        st.markdown(f"**💡 Why is it important? (kyu)**  \n{m['why']}")
+        st.markdown(f"**👩‍🎓 Who uses it?**  \n{m['who']}")
+        st.markdown(f"**💡 Why is it important?**  \n{m['why']}")
         st.markdown("**🧭 Used for**  \n" + "\n".join(f"- {u}" for u in m["uses"]))
     st.markdown(f"#### 🧪 Tests this machine can perform ({len(tests)})")
     for label, vm in tests:
@@ -375,9 +375,8 @@ def _machine(mid, prefix):
     top[0].button("← All machines", key=f"{prefix}_back", on_click=_close, use_container_width=True)
     top[1].markdown(f"### {m['cat_icon']} {m['name']}")
     st.markdown(_chips(m) + f'<span class="lab-chip">{m["category"]}</span>', unsafe_allow_html=True)
-    names = ["🧪 Use the machine", "🧑‍🏫 Tutorial", "📋 About & specs", "🛒 Buy / Enquiry", "💾 My saved results"]
-    if m.get("sim"):
-        names.insert(1, "🎮 Hands-on simulation")
+    # every machine has a hands-on simulation: a fully custom one (core/lab3d.py) or the generic one (core/labtools_hands.py)
+    names = ["🧪 Use the machine", "🎮 Hands-on simulation", "🧑‍🏫 Tutorial", "📋 About & specs", "🛒 Buy / Enquiry", "💾 My saved results"]
     # SPEED: lazy tabs. Only the open tab is built, so the two 3D scenes (three.js) never load at
     # the same time and "My saved results" asks the database only when that tab is opened.
     tabs = dict(zip(names, st.tabs(names, key=f"{prefix}_tabs_{m['id']}", on_change="rerun")))
@@ -388,11 +387,15 @@ def _machine(mid, prefix):
     if is_open("🧪 Use the machine"):
         with tabs["🧪 Use the machine"]:
             _use_tab(m, prefix)
-    if m.get("sim") and is_open("🎮 Hands-on simulation"):
+    if is_open("🎮 Hands-on simulation"):
         with tabs["🎮 Hands-on simulation"]:
-            st.caption("A fully interactive version: you press the machine's own buttons and the tutor checks every action.")
-            from core.lab3d import render_machine
-            render_machine(m["sim"])
+            if m.get("sim"):
+                st.caption("A fully interactive version: you press the machine's own buttons and the tutor checks every action.")
+                from core.lab3d import render_machine
+                render_machine(m["sim"])
+            else:
+                from core import labtools_hands
+                labtools_hands.render(m, prefix)
     if is_open("🧑‍🏫 Tutorial"):
         with tabs["🧑‍🏫 Tutorial"]:
             _tutorial_tab(m)

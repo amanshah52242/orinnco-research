@@ -10,9 +10,9 @@ def E(name, arch, kind, domains, principle, uses, amount, when, why, specs, pric
     domains   "Microbiology, Clinical" (first one = where it is used most)
     principle how it works
     uses      "use one; use two; ..."
-    amount    how much sample / volume it takes (kitna)
-    when      when to use it (kab)
-    why       why it matters (kyu)
+    amount    how much sample / volume it takes
+    when      when to use it
+    why       why it matters
     specs     "spec one; spec two"
     price     approximate price in India
     makers    typical manufacturers and suppliers

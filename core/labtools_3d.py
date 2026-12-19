@@ -12,6 +12,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from core.lab3d import COMMON_JS, HEAD, THREE_VERSION
+from core.labsound import SOUND_JS, profile_for
 
 BASE_JS = COMMON_JS.split("// ---------- lab bench")[0]
 
@@ -404,6 +405,7 @@ floor.scale.setScalar(Math.max(1, R / 3)); grid.scale.setScalar(Math.max(1, R / 
 
 // ---------- state + actions ----------
 const S = {power: false, open: false, loaded: false, running: 0, done: false, ppe: false, flame: false, oil: false, set: false, fillT: 0, t: 0, result: ''};
+MachineSound.use(CFG.sound || 'generic');
 $('mname').textContent = CFG.icon + ' ' + CFG.name; $('mcat').innerHTML = CFG.domains.map(d => `<span class="badge">${d}</span>`).join('');
 $('sets').innerHTML = CFG.settings.length ? '<b>Settings</b><br>' + CFG.settings.map(s => '• ' + s).join('<br>') : '';
 function draw(a, b='', c='') { if (P.screen) P.screen.userData.draw(a, b, c); }
@@ -411,9 +413,9 @@ function status(t) { $('status').textContent = t; }
 const A = {
   ppe() { S.ppe = true; Sound.click(); status('🥼🧤🥽 Safety gear on'); },
   power() { S.power = true; draw('READY', CFG.short, ''); Sound.beep(); if (P.lamp) P.lamp.emissive.setHex(0x22c55e); },
-  open() { if (P.door) { S.open = true; Sound.pop(); } if (P.flame && !S.flame) A.flame(); },
-  close() { S.open = false; Sound.click(); },
-  load() { if (P.door && !S.open) S.open = true; S.loaded = true; if (P.sample) { P.sample.visible = true; P.sample.userData.t = 0; } if (P.fill) S.fillT = 0.001; Sound.down(); },
+  open() { if (P.door) { S.open = true; Sound.pop(); MachineSound.event('door'); } if (P.flame && !S.flame) A.flame(); },
+  close() { S.open = false; Sound.click(); MachineSound.event('door'); },
+  load() { if (P.door && !S.open) S.open = true; S.loaded = true; if (P.sample) { P.sample.visible = true; P.sample.userData.t = 0; } if (P.fill) S.fillT = 0.001; Sound.down(); MachineSound.event('load'); },
   set() { S.set = true; draw('SET', (CFG.settings[0] || '').slice(0, 18), (CFG.settings[1] || '').slice(0, 18)); Sound.click(); },
   calibrate() { draw('CAL', 'standard OK', ''); Sound.ok(); },
   tare() { draw('0.0000 g', 'TARE', ''); Sound.click(); },
@@ -432,7 +434,7 @@ function doStep(k) {
   const st = CFG.steps[k]; (A[st.act] || A.set)(); done[k] = true; cur = k + 1;
   msg(`<b>Step ${k + 1}:</b> ${st.text}` + (st.why ? `<div id="why">Why: ${st.why}</div>` : ''));
   Tutor.check(st.why ? 'Done. ' + st.why : undefined);
-  if (cur >= CFG.steps.length) { autoOn = false; $('auto').classList.remove('on'); }
+  if (cur >= CFG.steps.length) { autoOn = false; $('auto').classList.remove('on'); S.power = false; }   // last step done: machine switched off
 }
 Tutor.set(CFG.steps.map((s, k) => ({text: s.text, hint: s.why || s.text, ok: () => done[k]})), `This is the ${CFG.name}. ${CFG.intro}`);
 $('next').onclick = () => doStep(cur);
@@ -480,7 +482,7 @@ renderer.setAnimationLoop(t => {
   if (P.spots && run) { P.front.position.y = 0.05 + prog * 0.4; P.spots.forEach(s => s.position.y = 0.05 + prog * 0.4 * s.userData.rf); }
   if (P.gauge) P.gauge.rotation.y = run ? prog * 2 : 0;
   if (run && P.screen && Math.floor(S.t * 4) !== Math.floor((S.t - dt) * 4)) draw('RUN ' + Math.round(prog * 100) + '%', CFG.short, CFG.settings[0] ? CFG.settings[0].slice(0, 20) : '');
-  Sound.motor(run && (P.spin && !P.spinSlow || P.shake) ? 0.5 : 0); Sound.hiss(run && (P.steam || P.bubbles || P.flow) ? 0.4 : 0, P.steam ? 3500 : 1500);
+  MachineSound.update(dt, {power: S.power, run, prog, flame: S.flame});   // realistic machine sound (core/labsound.py)
   controls.update(); renderer.render(scene, camera);
 });
 </script>
@@ -491,7 +493,7 @@ def page(cfg, height):
     fallback = ("<script>setTimeout(()=>{if(!window.__lab3d_ok){const e=document.getElementById('err');"
                 "e.style.display='flex';e.style.background='rgba(11,16,34,.92)';"
                 "e.textContent='3D could not load (WebGL or internet blocked). The tutorial and test below still work.';}},6000);</script>")
-    body = BODY.replace("__COMMON__", BASE_JS).replace("__CFG__", json.dumps(cfg))
+    body = BODY.replace("__COMMON__", BASE_JS + SOUND_JS).replace("__CFG__", json.dumps(cfg))
     return (HEAD + EXTRA_CSS + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION)
 
 
@@ -502,7 +504,7 @@ def render(m, steps, settings=(), result=None, autoplay=False, height=500, intro
                steps=[dict(text=s["text"], act=s["act"], why=s.get("why", "")) for s in steps],
                settings=list(settings)[:6], short=m["name"][:18].upper(), autoplay=bool(autoplay),
                result1=(result or {}).get("line1", ""), result2=(result or {}).get("line2", ""),
-               runLabel=f"{m['name']} running…", intro=intro or "Press 'Do next step' or 'Auto demo' and I will guide you.")
+               runLabel=f"{m['name']} running…", sound=profile_for(m), intro=intro or "Press 'Do next step' or 'Auto demo' and I will guide you.")
     html = page(cfg, height)
     if hasattr(st, "iframe"):
         st.iframe(html, height=height + 4)

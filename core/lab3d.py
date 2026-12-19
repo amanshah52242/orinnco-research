@@ -109,7 +109,7 @@ window.addEventListener('resize', () => {
 
 // ---------- sound (Web Audio, starts after the first click) ----------
 const Sound = (() => {
-  let ctx = null, armed = false, on = true, motor = null, motorGain = null, noiseGain = null, noiseFilter = null;
+  let ctx = null, armed = false, on = true, motor = null, motorGain = null, noiseGain = null, noiseFilter = null, motor2 = null, motorLp = null;
   addEventListener('pointerdown', () => { armed = true; ac(); ctx.resume(); }, {capture: true});
   function ac() { return ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)()); }
   function tone(f, d=0.12, type='sine', vol=0.07, when=0) {
@@ -128,6 +128,8 @@ const Sound = (() => {
     motor = c.createOscillator(); motor.type = 'sawtooth'; motorGain = c.createGain(); motorGain.gain.value = 0;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
     motor.connect(lp).connect(motorGain).connect(c.destination); motor.start();
+    // a motor also whines at a higher harmonic that rises with speed, like a real rotor
+    motor2 = c.createOscillator(); motor2.type = 'sine'; const m2g = c.createGain(); m2g.gain.value = 0.35; motor2.connect(m2g).connect(lp); motor2.start(); motorLp = lp;
     const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), data = buf.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
@@ -148,6 +150,7 @@ const Sound = (() => {
       if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastM) < 0.01) return; lastM = level;
       ensureLoops(); const t = ac().currentTime;
       motor.frequency.setTargetAtTime(45 + level * 300, t, 0.15); motorGain.gain.setTargetAtTime(level > 0.005 ? 0.02 + level * 0.05 : 0, t, 0.15);
+      motor2.frequency.setTargetAtTime((45 + level * 300) * 6, t, 0.15); motorLp.frequency.setTargetAtTime(600 + level * 2600, t, 0.2);
     },
     hiss(level, freq=3000) {   // steam / fan / bubbling noise, level 0..1
       if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastH) < 0.01) return; lastH = level;

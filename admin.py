@@ -52,8 +52,25 @@ with st.expander("🔑 Change my login email"):
             st.success(f"Done. From now on log in with **{done_email}** and your same password.")
         except ValueError as exc:
             st.warning(str(exc))
-        except Exception:
-            st.error("Could not change the email right now. Please try again in a minute.")
+        except Exception as exc:  # admin-only page: show the real reason
+            st.error(f"Could not change the email: {str(exc)[:400]}")
+            st.info("You can use the second way below instead: Supabase sends a confirmation link.")
+    st.markdown("**Or change it with a confirmation email**")
+    st.caption("Supabase sends a link to the new email (and to your current email too if 'Secure email change' is on "
+               "in Supabase). Open the link in each mail; then log in with the new email and your same password.")
+    with st.form("admin_change_email_link"):
+        new_login2 = st.text_input("New login email ", placeholder="orinnco@zohomail.in")
+        login_pw2 = st.text_input("Current password ", type="password", autocomplete="current-password")
+        send_link = st.form_submit_button("Send confirmation link")
+    if send_link:
+        try:
+            sent_to = at.request_own_email_change(new_login2, login_pw2)
+            st.success(f"Link sent to **{sent_to}**. Check that inbox (and your current inbox), open the link, "
+                       "then log in with the new email.")
+        except ValueError as exc:
+            st.warning(str(exc))
+        except Exception as exc:
+            st.error(f"Could not send the link: {str(exc)[:400]}")
 
 
 @st.cache_data(ttl=60, show_spinner="Loading users...")

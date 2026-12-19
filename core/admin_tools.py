@@ -52,13 +52,9 @@ def verify_admin():
     return bool(user and (user.email or "").lower() in admin_emails() and getattr(user, "email_confirmed_at", None))
 
 
-def change_own_email(new_email, current_password):
-    """Change the signed-in admin's OWN login email at once (no confirmation mail), with the service key.
-
-    The current password is checked first, and the new email must already be an admin email, so the
-    Admin panel is not lost. Data and password stay the same. Returns the new email; raises ValueError
-    with a message to show the user."""
-    from core.auth import PROFILE_KEY, clean_email, sign_in, valid_email
+def _check_new_email(new_email, current_password):
+    """Shared checks for both ways of changing the admin's login email. Returns (new email, user)."""
+    from core.auth import clean_email, sign_in, valid_email
     old = ((st.session_state.get("sb_user") or {}).get("email") or "").lower()
     new = clean_email(new_email or "").lower()
     if not valid_email(new):
@@ -71,10 +67,36 @@ def change_own_email(new_email, current_password):
         sign_in(old, current_password)  # checks the current password
     except Exception:
         raise ValueError("Your current password is not correct.")
-    user = st.session_state["sb_user"]
-    if any((u["email"] or "").lower() == new and u["id"] != user["id"] for u in list_users()):
+    return new, st.session_state["sb_user"]
+
+
+def request_own_email_change(new_email, current_password):
+    """The standard way: Supabase emails a confirmation link (to the new email, and to the old one if
+    'Secure email change' is on). The email changes when the link(s) are opened."""
+    from core.auth import app_url, get_authenticated_supabase_client
+    new, _user = _check_new_email(new_email, current_password)
+    get_authenticated_supabase_client().auth.update_user({"email": new}, {"email_redirect_to": app_url()})
+    return new
+
+
+def change_own_email(new_email, current_password):
+    """Change the signed-in admin's OWN login email at once (no confirmation mail), with the service key.
+
+    The current password is checked first, and the new email must already be an admin email, so the
+    Admin panel is not lost. Data and password stay the same. Returns the new email; raises ValueError
+    with a message to show the user."""
+    from core.auth import PROFILE_KEY
+    new, user = _check_new_email(new_email, current_password)
+    try:
+        taken = any((u["email"] or "").lower() == new and u["id"] != user["id"] for u in list_users())
+    except Exception as exc:
+        raise RuntimeError(f"could not read the user list ({exc})")
+    if taken:
         raise ValueError("Another ORINNCO account already uses that email. Delete that account first, then try again.")
-    service_client().auth.admin.update_user_by_id(user["id"], {"email": new, "email_confirm": True})
+    try:
+        service_client().auth.admin.update_user_by_id(user["id"], {"email": new, "email_confirm": True})
+    except Exception as exc:
+        raise RuntimeError(f"Supabase refused the change ({exc})")
     st.session_state["sb_user"] = {**user, "email": new}
     st.session_state.pop(PROFILE_KEY, None)
     return new

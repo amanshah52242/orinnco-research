@@ -7,7 +7,7 @@ import streamlit as st
 # ------------------------------------------------------------------
 SITE_NAME = "ORINNCO Research"
 SITE_URL = "https://orinnco-research.streamlit.app"
-CONTACT_EMAIL = "amanshah52242@gmail.com"   # <-- put your real support email here
+CONTACT_EMAIL = "orinnco@zohomail.in"   # support / contact email shown on the policy pages
 GRIEVANCE_OFFICER = "Aman Shah"  # <-- required for Indian websites
 LAST_UPDATED = "17 December 2026"
 

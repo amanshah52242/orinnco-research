@@ -42,20 +42,38 @@ CSS = """
 """
 
 
-def render_button():
+def render_button(auto_open=True):
     """The 'Laboratory Tools' button just below the header."""
     st.markdown(CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_labtools"):
         if st.button(f"🧪 Laboratory Tools · {len(MACHINES)} machines", key="open_labtools"):
             labtools_dialog()
+        elif auto_open and _restore_from_url():
+            labtools_dialog()  # the page was refreshed while a machine was open: open it again
+
+
+# STAY ON THE SAME MACHINE AFTER A REFRESH: the open machine is kept in the address (?machine=id).
+def _restore_from_url():
+    """Once per session (the first run after a refresh): open the machine named in the address. True if it did."""
+    if st.session_state.get("_lab_url_used"):
+        return False
+    st.session_state["_lab_url_used"] = True
+    mid = st.query_params.get("machine")
+    if mid in BY_ID and st.session_state.get(SEL) is None:
+        st.session_state[SEL] = mid
+        return True
+    return False
 
 
 def _open(mid):
     st.session_state[SEL] = mid
+    st.query_params["machine"] = mid
 
 
 def _close():
     st.session_state[SEL] = None
+    if "machine" in st.query_params:
+        del st.query_params["machine"]
 
 
 def _chips(m):
@@ -411,6 +429,7 @@ def _machine(mid, prefix):
 
 
 def render_body(prefix="labdlg"):
+    _restore_from_url()
     mid = st.session_state.get(SEL)
     if mid and mid in BY_ID:
         _machine(mid, prefix)
@@ -426,7 +445,10 @@ def _dialog_body():
     render_body("labdlg")
 
 
-try:
-    labtools_dialog = st.dialog("🧪 Laboratory Tools", width=1180)(_dialog_body)
-except Exception:  # older Streamlit without pixel widths
-    labtools_dialog = st.dialog("🧪 Laboratory Tools", width="large")(_dialog_body)
+try:  # closing the popup also forgets the open machine, so a refresh does not open it again
+    labtools_dialog = st.dialog("🧪 Laboratory Tools", width=1180, on_dismiss=_close)(_dialog_body)
+except TypeError:  # older Streamlit without on_dismiss
+    try:
+        labtools_dialog = st.dialog("🧪 Laboratory Tools", width=1180)(_dialog_body)
+    except Exception:  # older Streamlit without pixel widths
+        labtools_dialog = st.dialog("🧪 Laboratory Tools", width="large")(_dialog_body)

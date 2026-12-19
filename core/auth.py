@@ -3,6 +3,7 @@ import json
 import os
 import re
 import time
+from urllib.parse import quote, unquote
 
 import streamlit as st
 from supabase import ClientOptions, create_client
@@ -14,6 +15,16 @@ CLIENT_KEY = "_sb_client_cache"
 PROFILE_KEY = "_sb_profile_cache"
 TOKEN_MARGIN = 60  # seconds: refresh the login a minute before the token runs out
 PROFILE_CACHE_SECONDS = 300
+
+# STAY SIGNED IN: a browser refresh starts a new Streamlit session and forgets st.session_state, so
+# without this every refresh went back to the login page. The Supabase session tokens are also kept
+# in a browser cookie; the first run of a new session reads it (st.context.cookies) and signs the
+# user back in. The cookie is rewritten whenever Supabase gives new tokens and deleted on sign out.
+LOGIN_COOKIE = "orinnco_login"
+LOGIN_DAYS = 30
+_COOKIE_PENDING = "_login_cookie_pending"   # value to write into the browser on this run ("" deletes it)
+_COOKIE_VALUE = "_login_cookie_value"       # value the browser cookie holds now
+_COOKIE_CHECKED = "_login_cookie_checked"   # the cookie is read once per session (st.context.cookies is from session start)
 
 
 def _user_dict(user):
@@ -69,7 +80,51 @@ def _save_session(session):
 
     st.session_state["sb_access_token"] = session.access_token
     st.session_state["sb_refresh_token"] = session.refresh_token
+    _queue_cookie(f"{session.access_token}|{session.refresh_token}")
     return True
+
+
+def _queue_cookie(value):
+    """Ask write_login_cookie() to store this value in the browser (only when it changed)."""
+    if st.session_state.get(_COOKIE_VALUE) != value:
+        st.session_state[_COOKIE_PENDING] = value
+
+
+def write_login_cookie():
+    """Write or delete the login cookie in the browser if the login changed. Call on every run (app.py)."""
+    if _COOKIE_PENDING not in st.session_state:
+        return
+    value = st.session_state.pop(_COOKIE_PENDING)
+    st.session_state[_COOKIE_VALUE] = value
+    age = LOGIN_DAYS * 86400 if value else 0
+    js = (f"<script>document.cookie = '{LOGIN_COOKIE}={quote(value, safe='')}; Max-Age={age}; Path=/; "
+          f"SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');</script>")
+    # hidden: the script runs, the empty element takes no space
+    st.html("<style>.st-key-orinnco_login_cookie{display:none!important}</style>")
+    with st.container(key="orinnco_login_cookie"):
+        try:
+            st.html(js, unsafe_allow_javascript=True)
+        except TypeError:  # older Streamlit: a hidden component iframe (same site, so it can set the cookie)
+            import streamlit.components.v1 as components
+            components.html(js, height=0)
+
+
+def restore_from_cookie():
+    """After a browser refresh, sign the user back in from the login cookie (once per session)."""
+    if st.session_state.get("sb_user") or st.session_state.get(_COOKIE_CHECKED):
+        return st.session_state.get("sb_user")
+    st.session_state[_COOKIE_CHECKED] = True
+    try:
+        raw = unquote(st.context.cookies.get(LOGIN_COOKIE) or "")
+    except Exception:
+        raw = ""
+    if "|" not in raw:
+        return None
+    st.session_state[_COOKIE_VALUE] = raw
+    access_token, refresh_token = raw.split("|", 1)
+    st.session_state["sb_access_token"] = access_token
+    st.session_state["sb_refresh_token"] = refresh_token
+    return restore_session()  # checks the tokens with Supabase; clears the cookie if they are no longer valid
 
 
 
@@ -113,6 +168,7 @@ def clear_local_session():
     st.session_state.pop("sb_user", None)
     st.session_state.pop(CLIENT_KEY, None)
     st.session_state.pop(PROFILE_KEY, None)
+    _queue_cookie("")  # forget the login in the browser too
 
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")

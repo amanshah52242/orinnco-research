@@ -8,8 +8,8 @@ from core.labtools_ui import labtools_dialog, render_body, render_button
 __all__ = ["render_lab_tools_button", "labtools_dialog", "render_body"]
 
 
-def render_lab_tools_button():
-    render_button()
+def render_lab_tools_button(auto_open=True):
+    render_button(auto_open=auto_open)
 
 
 def search_entries():

@@ -3,7 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from core.ai_popup import render_ai_button
-from core.auth import restore_session
+from core.auth import restore_from_cookie, restore_session, write_login_cookie
 from core.auth_ui import handle_auth_links, render_password_recovery, show_auth_flash
 from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
@@ -22,6 +22,10 @@ st.set_page_config(
 handle_auth_links()
 if st.session_state.get("sb_access_token") and not st.session_state.get("sb_user"):
     restore_session()
+# A browser refresh starts a new session: sign back in from the saved login cookie, so the user
+# stays on the same page instead of going back to the login page.
+restore_from_cookie()
+write_login_cookie()
 
 home = st.Page("home.py", title="Dashboard", icon=":material/home:", default=True)
 other_pages = [st.Page(str(p)) for p in sorted(Path("app_pages").glob("*.py"))]
@@ -52,7 +56,8 @@ with st.container(key="orinnco_subbar"):
     except ImportError:
         render_lab_tools_button = None
     if logged_in and render_lab_tools_button:
-        render_lab_tools_button()
+        # after a refresh the open machine comes back (?machine=...); on the full Laboratory Tools page it opens there
+        render_lab_tools_button(auto_open=pg.url_path != lab_page.url_path)
     if logged_in and pg.url_path != home.url_path:
         from core.tool_grid import render_back_to_tools
         render_back_to_tools()
@@ -69,3 +74,4 @@ if logged_in:
 # CSS in core/footer.py moves it to the bottom of the screen.
 render_footer(legal_page)
 pg.run()
+write_login_cookie()  # new tokens from this run (a token refresh or a sign in) go into the cookie

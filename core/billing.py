@@ -41,9 +41,9 @@ PLANS = {
 
 COLLEGE_PLANS = [
     ("Pilot", "Free for 30 days", "Up to 50 students, all Pro labs, setup help"),
-    ("Department", "₹25,000 / year", "Up to 100 students (₹250 per student), all Pro labs and certificates, progress reports"),
-    ("Campus", "₹60,000 / year", "Up to 300 students (₹200 per student), several departments, teacher training session"),
-    ("University", "Custom quote", "300+ students or many campuses, custom labs on request"),
+    ("Department", "₹5,000 / year", "Up to 100 students (₹50 per student), all Pro labs and certificates, progress reports"),
+    ("Campus", "₹15,000 / year", "Up to 300 students (₹50 per student), several departments, teacher training session"),
+    ("University", "₹50 per student / year", "300+ students or many campuses, custom labs on request"),
 ]
 
 # OWNER: launch switch.

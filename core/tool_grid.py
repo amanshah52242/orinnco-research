@@ -43,23 +43,25 @@ GRID_CSS = """
 
 
 def _tool_popup(key, icon, name, desc, target, premium, unlocked):
+    researcher = premium == "researcher"
     with st.popover(f"{icon}  {name}" + ("  ⭐" if premium else ""), key=f"tool_{key}", width="stretch"):
-        badge = ('<span class="orinnco-badge pro">⭐ Premium' + (" · unlocked" if unlocked else " · 🔒 locked") + "</span>"
+        label = "⭐ Researcher / PhD plan" if researcher else "⭐ Student plan"
+        badge = (f'<span class="orinnco-badge pro">{label}' + (" · unlocked" if unlocked else " · 🔒 locked") + "</span>"
                  if premium else '<span class="orinnco-badge free">Free</span>')
         st.markdown(f'<div class="orinnco-tool-pop"><h4>{icon} {name}</h4>{badge}<p>{desc}</p></div>',
                     unsafe_allow_html=True)
         if premium and not unlocked:
-            st.caption("Some parts of this tool need ORINNCO Pro.")
+            st.caption("This tool needs the Researcher / PhD plan." if researcher else "Some parts of this tool need the Student plan.")
         if st.button("Open " + name + " →", key=f"grid_open_{key}", type="primary", width="stretch"):
             open_target(target)
-        if premium and not unlocked and st.button("⭐ See Pro plans", key=f"grid_plans_{key}", width="stretch"):
+        if premium and not unlocked and st.button("⭐ See plans", key=f"grid_plans_{key}", width="stretch"):
             st.switch_page("pricing.py")
 
 
 def render_tool_grid():
     from core import billing
     st.markdown(GRID_CSS, unsafe_allow_html=True)
-    unlocked = billing.is_pro()
+    unlocked = {True: billing.is_pro(), "researcher": billing.is_researcher()}
     groups = list(TOOL_GROUPS)
     if lab_tools_available():
         groups.insert(0, ("Laboratory", "Virtual lab machines and instruments.", [
@@ -69,7 +71,7 @@ def render_tool_grid():
         st.markdown(f'<div class="orinnco-group"><b>{group}</b><small>{caption}</small></div>', unsafe_allow_html=True)
         with st.container(key=f"toolrow_{group.lower()}", horizontal=True, wrap=True, gap="small"):
             for key, icon, name, desc, target, premium in tools:
-                _tool_popup(key, icon, name, desc, target, premium, unlocked)
+                _tool_popup(key, icon, name, desc, target, premium, unlocked.get(premium, True))
 
 
 def render_back_to_tools():

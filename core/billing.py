@@ -33,11 +33,22 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 # ------------------------------------------------------------------
 # OWNER: prices live here. Amounts are in rupees, inclusive of all taxes.
 # ------------------------------------------------------------------
+# Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {
-    "pro_month": {"name": "Pro · 1 month", "price": 149, "days": 30, "note": "Try everything"},
-    "pro_6month": {"name": "Pro · 6 months", "price": 599, "days": 182, "note": "One semester, save 33%"},
-    "pro_year": {"name": "Pro · 1 year", "price": 999, "days": 365, "note": "Best value, save 44%"},
+    "student_year": {"name": "Student · 1 year", "price": 49, "days": 365, "plan": "pro",
+                     "note": "All 182 lab machines without limits, every 3D lab and certificates"},
+    "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 149, "days": 365, "plan": "researcher",
+                        "note": "Everything in ORINNCO: all labs plus every research and bioinformatics tool"},
 }
+# Older plan ids, never sold now; kept only so an old payment link can still be checked.
+LEGACY_PLANS = {
+    "pro_month": {"name": "Pro · 1 month", "price": 149, "days": 30, "plan": "pro"},
+    "pro_6month": {"name": "Pro · 6 months", "price": 599, "days": 182, "plan": "pro"},
+    "pro_year": {"name": "Pro · 1 year", "price": 999, "days": 365, "plan": "pro"},
+}
+# Free accounts (once paid plans are on): this many machine tests / hands-on practicals each month.
+# The owner can change it with the app setting "free_lab_credits".
+FREE_LAB_CREDITS = 30
 
 COLLEGE_PLANS = [
     ("Pilot", "Free for 30 days", "Up to 50 students, all Pro labs, setup help"),
@@ -48,13 +59,17 @@ COLLEGE_PLANS = [
 
 # OWNER: launch switch.
 #   True  = everything is FREE for everyone (all 3D labs and certificates). No payment buttons.
-#   False = Free/Pro plans with Razorpay payments (add the Razorpay keys to secrets first).
+#   False = Free/Student/Researcher plans with Razorpay payments.
+# Paid plans can only start after the payment option is added (Razorpay keys and the Supabase
+# service key in secrets). Until then everything stays free for everyone, whatever this says.
 # You can also set FREE_LAUNCH = "false" in Streamlit secrets instead of editing this line.
 FREE_LAUNCH = True
 
 # 3D machines that stay free for everyone (by function name). Every other *_3d tool needs Pro.
 FREE_3D_TOOLS = {"microscope_3d"}
-PRO_PLANS = {"pro", "college"}
+PRO_PLANS = {"pro", "college", "researcher"}   # unlimited labs, 3D labs, certificates
+RESEARCHER_PLANS = {"researcher"}               # plus every research and bioinformatics tool
+PLAN_NAMES = {"pro": "Student plan", "college": "College plan", "researcher": "Researcher / PhD plan"}
 PLAN_CACHE_SECONDS = 120
 
 
@@ -104,9 +119,16 @@ def app_setting(key, default=None):
     return cache["values"].get(key, default)
 
 
+def payment_option_added():
+    """True once the payment option is set up: Razorpay keys and the Supabase service key are in secrets."""
+    return bool(_secret("RAZORPAY_KEY_ID") and _secret("RAZORPAY_KEY_SECRET") and _secret("SUPABASE_SERVICE_ROLE_KEY"))
+
+
 def free_launch():
-    """True while everything is free (launch period).
-    Order: FREE_LAUNCH secret, then the switch in the Admin panel, then the line above."""
+    """True while everything is free (launch period). Always True until the payment option is added.
+    Then: FREE_LAUNCH secret, then the switch in the Admin panel, then the line above."""
+    if not payment_option_added():
+        return True
     for value in (_secret("FREE_LAUNCH"), app_setting("free_launch")):
         flag = _truthy(value)
         if flag is not None:
@@ -119,14 +141,26 @@ def certificates_ready():
     return bool(_secret("SUPABASE_SERVICE_ROLE_KEY"))
 
 
+def _free_now(row):
+    """Everything free for this user: no payment option yet, or the free launch (unless the owner asked them to buy)."""
+    if not payment_option_added():
+        return True
+    return free_launch() and not launch_excluded(row)
+
+
 def free_for_me():
     """True when the signed-in user (or a visitor) gets everything free because of the launch."""
-    return free_launch() and not launch_excluded()
+    return _free_now(None if not st.session_state.get("sb_user") else get_subscription())
 
 
 def payments_ready():
     """True when paid plans are switched on and the Razorpay keys and the Supabase service key are set."""
-    return not free_for_me() and bool(_secret("RAZORPAY_KEY_ID") and _secret("RAZORPAY_KEY_SECRET") and _secret("SUPABASE_SERVICE_ROLE_KEY"))
+    return payment_option_added() and not free_for_me()
+
+
+def plan_info(plan_id):
+    """A plan (current or older) by id, or None."""
+    return PLANS.get(plan_id) or LEGACY_PLANS.get(plan_id)
 
 
 def is_test_mode():
@@ -213,10 +247,19 @@ def launch_excluded(row=None):
 
 
 def is_pro():
+    """Unlimited lab machines, every 3D lab and certificates (Student, College or Researcher plan, or free launch)."""
     row = get_subscription()
     if has_paid_plan(row):
         return True
-    return free_launch() and not launch_excluded(row)
+    return _free_now(row)
+
+
+def is_researcher():
+    """Every research and bioinformatics tool too (Researcher / PhD plan, or free launch)."""
+    row = get_subscription()
+    if has_paid_plan(row) and row.get("plan") in RESEARCHER_PLANS:
+        return True
+    return _free_now(row)
 
 
 def plan_end():
@@ -232,11 +275,11 @@ def days_left():
 
 
 def plan_name():
-    """Short name for badges: Pro, College, Free launch or Free."""
+    """Short name for badges: Student, College, Researcher, Free launch or Free."""
     row = get_subscription()
     if has_paid_plan(row):
-        return "College" if row.get("plan") == "college" else "Pro"
-    if free_launch() and not launch_excluded(row):
+        return {"college": "College", "researcher": "Researcher"}.get(row.get("plan"), "Student")
+    if _free_now(row):
         return "Free launch"
     return "Free"
 
@@ -250,10 +293,79 @@ def plan_label():
         else:
             until = f" until {end.astimezone(IST):%d %b %Y}" if end else ""
         gift = " · gift from ORINNCO" if row.get("source") == "admin_gift" else ""
-        return ("College plan" if row.get("plan") == "college" else "Pro") + until + gift
-    if free_launch() and not launch_excluded(row):
+        return PLAN_NAMES.get(row.get("plan"), "Student plan") + until + gift
+    if _free_now(row):
         return "Free launch: everything unlocked"
     return "Free"
+
+
+# ------------------------------------------------------------------
+# Free lab credits (only once paid plans are on, and only for accounts without a plan)
+# ------------------------------------------------------------------
+CREDIT_KINDS = ("test_run", "practical_open")
+CREDIT_CACHE = "lab_credit_cache"
+
+
+def free_lab_credits():
+    try:
+        return max(0, int(app_setting("free_lab_credits", FREE_LAB_CREDITS)))
+    except (TypeError, ValueError):
+        return FREE_LAB_CREDITS
+
+
+def _month_start():
+    now = _now().astimezone(IST)
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def _credits_used():
+    """Machine tests and hands-on practicals this month (from user_activity). None if it cannot be counted."""
+    user = st.session_state.get("sb_user")
+    if not user:
+        return None
+    month = _month_start().isoformat()
+    cached = st.session_state.get(CREDIT_CACHE)
+    if cached and cached["user"] == user["id"] and cached["month"] == month and time.time() < cached["until"]:
+        return cached["used"]
+    try:
+        rows = (service_client().table("user_activity").select("kind").eq("user_id", user["id"])
+                .gte("created_at", month).limit(5000).execute().data) or []
+        used = sum(1 for r in rows if r.get("kind") in CREDIT_KINDS)
+    except Exception:
+        return None  # activity table not ready: do not block anyone
+    st.session_state[CREDIT_CACHE] = {"user": user["id"], "month": month, "used": used, "until": time.time() + 60}
+    return used
+
+
+def lab_credits_left():
+    """None = unlimited (any plan, or free launch). Otherwise free credits left this month."""
+    if is_pro():
+        return None
+    used = _credits_used()
+    if used is None:
+        return None
+    return max(0, free_lab_credits() - used)
+
+
+def note_credit_used():
+    cached = st.session_state.get(CREDIT_CACHE)
+    if cached:
+        cached["used"] += 1
+
+
+def render_credit_note(left):
+    total = free_lab_credits()
+    st.caption(f"🎟️ Free plan: {left} of {total} lab credits left this month (1 credit = 1 test or 1 hands-on practical). "
+               f"Unlimited with the Student plan, ₹{PLANS['student_year']['price']}/year.")
+
+
+def render_out_of_credits(what="this test"):
+    st.warning(f"🎟️ You have used all {free_lab_credits()} free lab credits for this month, so {what} cannot run. "
+               f"Get unlimited tests with the **Student plan (₹{PLANS['student_year']['price']}/year)**, or wait for next month's credits.")
+    try:
+        st.page_link("pricing.py", label="💎 See plans")
+    except Exception:
+        st.markdown("[💎 See plans](/pricing)")
 
 
 # ------------------------------------------------------------------
@@ -273,13 +385,27 @@ def lock_label(name, fn):
 
 
 def render_locked(title="This lab"):
-    st.info(f"🔒 **{title}** is part of **ORINNCO Pro**. The 3D microscope and all calculators stay free.")
-    st.markdown("Pro unlocks every 3D lab machine with the tutor, plus completion certificates. "
-                f"From **₹{PLANS['pro_month']['price']}/month** or **₹{PLANS['pro_year']['price']}/year**.")
+    st.info(f"🔒 **{title}** is part of the **Student plan**. The 3D microscope and all calculators stay free.")
+    st.markdown("The Student plan unlocks every 3D lab machine with the tutor, unlimited Laboratory Tools tests and "
+                f"completion certificates, for **₹{PLANS['student_year']['price']}/year**.")
     try:
         st.page_link("pricing.py", label="💎 See plans and upgrade")
     except Exception:
         st.markdown("[💎 See plans and upgrade](/pricing)")
+
+
+def require_researcher(title):
+    """Stop the page with a short message if this research tool needs the Researcher / PhD plan."""
+    if is_researcher():
+        return
+    st.info(f"🔒 **{title}** is part of the **Researcher / PhD plan** "
+            f"(₹{PLANS['researcher_year']['price']}/year): every research and bioinformatics tool, plus all labs.")
+    st.caption("Literature Search, Research Library, DNA & RNA Analyzer, Protein Sequence and Amino Acid tools stay free.")
+    try:
+        st.page_link("pricing.py", label="💎 See plans")
+    except Exception:
+        st.markdown("[💎 See plans](/pricing)")
+    st.stop()
 
 
 # ------------------------------------------------------------------
@@ -344,20 +470,24 @@ def confirm_payment_link(link_id):
                .eq("payment_link_id", link_id).eq("status", "created").execute().data)
     if not updated:
         return "already"
-    _extend_plan(db, pay["user_id"], PLANS[pay["plan_id"]]["days"])
+    info = plan_info(pay["plan_id"]) or {"days": 365, "plan": "pro"}
+    _extend_plan(db, pay["user_id"], info["days"], info.get("plan", "pro"))
     st.session_state.pop("plan_cache", None)
     return "paid"
 
 
-def _extend_plan(db, user_id, days):
+def _extend_plan(db, user_id, days, bought="pro"):
+    """Add the bought days to the user's plan. The higher plan wins: Researcher > Student; a college
+    plan is replaced by the plan the student bought themselves."""
     rows = db.table("subscriptions").select("plan,status,current_period_end").eq("user_id", user_id).limit(1).execute().data
     start = _now()
-    if rows and rows[0].get("status") == "active":
-        end = _parse_time(rows[0].get("current_period_end"))
+    current = rows[0] if rows and rows[0].get("status") == "active" else None
+    if current:
+        end = _parse_time(current.get("current_period_end"))
         if end and end > start:
             start = end  # renewing early adds days on top of the current plan
     new_end = start + dt.timedelta(days=days)
-    plan = rows[0]["plan"] if rows and rows[0].get("plan") == "college" else "pro"
+    plan = "researcher" if bought == "researcher" or (current and current.get("plan") == "researcher") else "pro"
     db.table("subscriptions").upsert({"user_id": user_id, "plan": plan, "status": "active",
                                       "current_period_end": new_end.isoformat(), "source": "payment",
                                       "updated_at": _now().isoformat()}).execute()

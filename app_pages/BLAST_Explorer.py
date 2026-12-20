@@ -17,6 +17,9 @@ st.set_page_config(
 )
 
 st.title("🧬 BLAST Sequence Similarity Explorer")
+
+from core.billing import require_researcher  # noqa: E402
+require_researcher("BLAST Explorer")
 st.caption("NCBI sequence similarity search and research library")
 
 st.markdown("""

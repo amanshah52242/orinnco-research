@@ -9,6 +9,9 @@ st.set_page_config(
 )
 
 st.title("🧬 Protein 3D Structure Explorer")
+
+from core.billing import require_researcher  # noqa: E402
+require_researcher("Protein 3D Structure Explorer")
 st.caption("Explore real experimental protein structures in 3D.")
 
 st.markdown("""

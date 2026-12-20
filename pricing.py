@@ -32,7 +32,7 @@ def handle_razorpay_return():
         return
     if result in ("paid", "already"):
         st.balloons()
-        st.success("🎉 Payment successful. Your **ORINNCO Pro** plan is active.")
+        st.success("🎉 Payment successful. Your **ORINNCO** plan is active.")
         if not user:
             st.info("You can close this tab and go back to the ORINNCO tab, or sign in here with the Login button.")
     elif result == "partially_paid":
@@ -47,8 +47,8 @@ st.title("💎 ORINNCO Plans")
 st.caption("Learn lab skills with 3D virtual machines and a tutor. Prices are in Indian rupees and include all taxes.")
 handle_razorpay_return()
 if billing.free_for_me():
-    st.success("🎉 **Free during launch!** Every 3D lab machine, the tutor and the certificates are unlocked "
-               "for everyone. No payment needed.")
+    st.success("🎉 **Free during launch!** Every lab machine, every research tool, the tutor and the certificates are "
+               "unlocked for everyone. No payment needed.")
 
 if billing.payments_ready() and billing.is_test_mode():
     st.warning("TEST MODE: Razorpay test keys are in use. No real money is taken. "
@@ -59,28 +59,37 @@ tab_plans, tab_mine, tab_college, tab_verify, tab_policy = st.tabs(
 
 # ---------------- Plans ----------------
 with tab_plans:
-    free, pro = st.columns(2)
-    with free:
-        with st.container(border=True):
-            st.subheader("Free")
-            st.markdown("### ₹0")
-            st.markdown("- Research tools, literature search, BLAST\n- Education Hub notes for every field\n"
-                        "- All calculators and 2D trainers\n- 🧊 3D Microscope with the tutor\n- Student Learning Hub quizzes")
-            st.caption("Free forever. No card needed.")
-    with pro:
-        with st.container(border=True):
-            st.subheader("Pro ⭐")
-            if billing.free_for_me():
-                st.markdown("### ₹0 during launch")
-                st.caption(f"Later from ₹{billing.PLANS['pro_month']['price']}/month. Everyone who joins now gets it free.")
-            else:
-                st.markdown(f"### from ₹{billing.PLANS['pro_month']['price']}/month")
-            st.markdown("- Everything in Free\n- **All 3D lab machines**: centrifuge, spectrophotometer, micropipette, "
-                        "autoclave, gel electrophoresis, PCR, ECG, X-ray, and new ones as we add them\n"
-                        "- Tutor with voice, hints and sounds\n- **Completion certificates (PDF)** with a verify ID\n"
-                        "- Priority email support")
+    free_now = billing.free_for_me()
+    student, researcher = billing.PLANS["student_year"], billing.PLANS["researcher_year"]
+    cards = st.columns(4)
+    with cards[0].container(border=True):
+        st.subheader("Free")
+        st.markdown("### ₹0")
+        st.markdown(f"- Literature Search and Research Library\n- DNA & RNA, Protein Sequence and Amino Acid tools\n"
+                    f"- **{billing.free_lab_credits()} lab credits every month** (1 credit = 1 machine test or 1 hands-on practical)\n"
+                    "- 🧊 3D Microscope, all calculators and quizzes")
+        st.caption("Free forever. No card needed.")
+    with cards[1].container(border=True):
+        st.subheader("Student ⭐")
+        st.markdown(f"### ₹{student['price']} / year")
+        st.markdown("- Everything in Free\n- **All 182 lab machines without limits**: tests and hands-on practicals\n"
+                    "- Every 3D lab with the tutor\n- **Completion certificates (PDF)** with a verify ID")
+    with cards[2].container(border=True):
+        st.subheader("Researcher / PhD 🔬")
+        st.markdown(f"### ₹{researcher['price']} / year")
+        st.markdown("- **Everything in ORINNCO**\n- Everything in Student\n- Research Project Workspace and BLAST Explorer\n"
+                    "- Protein 3D Structure, Structure Analysis and Active Site tools\n- Biological Database Explorer")
+    with cards[3].container(border=True):
+        st.subheader("College 🏫")
+        st.markdown("### ₹50 / student / year")
+        st.markdown("- Student plan for every student\n- Two admins: Dean + HOD or Lab instructor\n"
+                    "- Homework, classwork, grades and each student's activity")
+        st.caption("See the For colleges tab.")
+    if free_now:
+        st.info("🎉 Right now **everything is free for everyone**. These plans start only after online payment is added, "
+                "and everyone who joins now keeps using ORINNCO free until then.")
 
-    st.markdown("#### Pro prices after the launch period" if billing.free_for_me() else "#### Choose your Pro plan")
+    st.markdown("#### Plan prices" if free_now else "#### Choose your plan")
     cols = st.columns(len(billing.PLANS))
     for col, (plan_id, plan) in zip(cols, billing.PLANS.items()):
         with col:
@@ -88,8 +97,8 @@ with tab_plans:
                 st.markdown(f"**{plan['name']}**")
                 st.markdown(f"## ₹{plan['price']}")
                 st.caption(plan["note"])
-                if billing.free_for_me():
-                    st.caption("✅ Free during launch")
+                if free_now:
+                    st.caption("✅ Free for now")
                 elif not user:
                     st.button("Sign in to buy", key=f"buy_{plan_id}", disabled=True, width="stretch")
                 elif not billing.payments_ready():
@@ -105,13 +114,13 @@ with tab_plans:
                    "net banking or a wallet on Razorpay's secure page.")
         st.link_button("💳 Pay now on Razorpay", st.session_state["checkout_url"], type="primary")
         st.caption("After paying, come back here and open **My plan & certificates → Check my payment** "
-                   "if Pro does not switch on by itself.")
+                   "if your plan does not switch on by itself.")
     if not user:
         st.info("Please use the **Login** button at the top to sign in or create a free account"
                 + (" to use everything for free." if billing.free_for_me() else " first."))
     elif not billing.payments_ready() and not billing.free_for_me():
         st.caption("Online payment is being set up. Until then, email "
-                   f"**{billing.support_email()}** to get Pro.")
+                   f"**{billing.support_email()}** to get a plan.")
 
 # ---------------- My plan & certificates ----------------
 with tab_mine:
@@ -124,7 +133,7 @@ with tab_mine:
                 n = billing.check_my_pending_payments()
                 billing.get_subscription(force=True)
                 if n:
-                    st.success("Payment found. Pro is now active. 🎉")
+                    st.success("Payment found. Your plan is now active. 🎉")
                     st.rerun()
                 else:
                     st.info("No new paid payment found yet. UPI can take a minute, so try again shortly.")
@@ -134,7 +143,7 @@ with tab_mine:
         if rows:
             with st.expander("Payment history"):
                 for r in rows:
-                    name = billing.PLANS.get(r["plan_id"], {}).get("name", r["plan_id"])
+                    name = (billing.plan_info(r["plan_id"]) or {}).get("name", r["plan_id"])
                     st.write(f"{str(r['created_at'])[:10]} · {name} · ₹{r['amount_paise'] // 100} · {r['status']}")
 
         st.divider()
@@ -248,11 +257,11 @@ with tab_policy:
     mail = billing.support_email()
     st.subheader("Pricing, refund and cancellation policy")
     st.markdown(f"""
-**Last updated:** 17 December 2026
+**Last updated:** 20 December 2026
 
-**What you buy.** ORINNCO Pro is a digital subscription. It switches on in your account right after the
-payment succeeds. Nothing is shipped. Access lasts for the period of the plan (1 month = 30 days,
-6 months = 182 days, 1 year = 365 days) and does **not** renew automatically.
+**What you buy.** The ORINNCO Student plan and Researcher / PhD plan are digital subscriptions. A plan switches
+on in your account right after the payment succeeds. Nothing is shipped. Access lasts for 1 year (365 days)
+and does **not** renew automatically. Free accounts get a set number of lab credits each month.
 
 **Prices.** All prices are in Indian rupees (INR) and include all applicable taxes. We may change prices
 in future; a change never affects a plan you have already paid for.
@@ -261,7 +270,7 @@ in future; a change never affects a plan you have already paid for.
 
 **Refunds.**
 - If you are not happy, email **{mail}** within **7 days** of your first purchase for a full refund.
-- If you were charged twice, or paid but Pro did not switch on, we refund or fix it in full.
+- If you were charged twice, or paid but your plan did not switch on, we refund or fix it in full.
 - Approved refunds go back to the original payment method within **5-7 working days**.
 - After 7 days, or for renewals, we do not refund the unused part of a plan.
 

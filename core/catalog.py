@@ -10,6 +10,7 @@ import importlib.util
 from pathlib import Path
 
 # (group title, group caption, [ (key, icon, name, what it does, target, premium) ])
+# premium: False = free, True = Student plan (labs), "researcher" = Researcher / PhD plan
 TOOL_GROUPS = [
     ("Research", "Find papers, keep a library and manage your projects.", [
         ("literature", "📚", "Literature Search", "Search Europe PMC and PubMed and save papers.",
@@ -17,29 +18,29 @@ TOOL_GROUPS = [
         ("library", "🗂️", "Research Library", "All the papers you saved, with search.",
          ("section", "Research Library"), False),
         ("projects", "📁", "Research Project Workspace", "Create projects and keep research notes.",
-         ("page", "app_pages/Research_Project_Workspace.py"), False),
+         ("page", "app_pages/Research_Project_Workspace.py"), "researcher"),
         ("fields", "🧬", "Scientific Fields", "Topics and methods of every research discipline.",
          ("section", "Scientific Fields"), False),
         ("explorer", "🔭", "Scientific Explorer", "Explore scientific topics and concepts.",
          ("section", "Scientific Explorer"), False),
         ("databases", "🔎", "Biological Database Explorer", "Search UniProt, NCBI Gene and NCBI Taxonomy.",
-         ("section", "Biological Database Explorer"), False),
+         ("section", "Biological Database Explorer"), "researcher"),
     ]),
     ("Bioinformatics", "Analyse DNA, RNA and proteins online.", [
         ("dna", "🧬", "DNA & RNA Analyzer", "GC content, reverse complement, transcription and reading frames.",
          ("page", "app_pages/DNA_RNA_Analyzer.py"), False),
         ("blast", "🎯", "BLAST Explorer", "Find similar sequences with NCBI BLAST and save hits.",
-         ("page", "app_pages/BLAST_Explorer.py"), False),
+         ("page", "app_pages/BLAST_Explorer.py"), "researcher"),
         ("protseq", "🧪", "Protein Sequence Explorer", "Fetch and study protein sequences.",
          ("page", "app_pages/Protein_Sequence_Explorer.py"), False),
         ("amino", "🔤", "Amino Acid Explorer", "Amino acid composition of any protein.",
          ("page", "app_pages/Amino_Acid_Explorer.py"), False),
         ("prot3d", "🧊", "Protein 3D Structure", "Rotate and inspect 3D protein structures.",
-         ("page", "app_pages/Protein_3D_Structure_Explorer.py"), False),
+         ("page", "app_pages/Protein_3D_Structure_Explorer.py"), "researcher"),
         ("protstruct", "🔬", "Protein Structure Analysis", "Chains, residues and structure details.",
-         ("page", "app_pages/Protein_Structure_Analysis.py"), False),
+         ("page", "app_pages/Protein_Structure_Analysis.py"), "researcher"),
         ("active", "⚗️", "Active Site Explorer", "Catalytic residues and binding sites.",
-         ("page", "app_pages/Active_Site_Explorer.py"), False),
+         ("page", "app_pages/Active_Site_Explorer.py"), "researcher"),
     ]),
     ("Learning", "Learn, practise and share your ideas.", [
         ("lab3d", "🔬", "3D Virtual Lab & Education Hub", "Lab machines in 3D with a tutor, for every field.",

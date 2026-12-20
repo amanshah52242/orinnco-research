@@ -74,6 +74,15 @@ def _activity(kind, mid=None, detail=None, once=False):
         pass
 
 
+def _credits_left():
+    """Free lab credits left this month, or None for unlimited (any plan, or while everything is free)."""
+    try:
+        from core.billing import lab_credits_left
+        return lab_credits_left()
+    except Exception:
+        return None
+
+
 def _open(mid):
     st.session_state[SEL] = mid
     st.query_params["machine"] = mid
@@ -259,6 +268,14 @@ def _use_tab(m, prefix):
             sample = st.selectbox("Sample / task", setup["samples"], key=f"{kp}_sample")
             values = {p["key"]: _widget(p, kp, "") for p in setup["params"]}
             go = st.form_submit_button("▶ Run test", type="primary", use_container_width=True)
+        left = _credits_left()
+        if go and left == 0:
+            from core.billing import render_out_of_credits
+            render_out_of_credits("this test")
+            go = False
+        elif left is not None:
+            from core.billing import render_credit_note
+            render_credit_note(left - 1 if go else left)
         if go:
             if skipped:
                 st.warning("You started without finishing step 1 (" + ", ".join(skipped) + "). In a real lab, get ready first.")
@@ -270,6 +287,9 @@ def _use_tab(m, prefix):
             st.session_state[f"labrun_{m['id']}"] = run_no
             res = sim.run_test(vm, sample, values, run_no)
             _activity("test_run", m["id"], f"{tlabel}: {sample} -> {res['headline']}")
+            if left is not None:
+                from core.billing import note_credit_used
+                note_credit_used()
             st.session_state[rec_key] = dict(res=res, sample=sample, values=values, test=tlabel, ti=ti, skipped=skipped,
                                              time=pd.Timestamp.now().strftime("%Y-%m-%d %H:%M"), run=run_no)
             bar.empty()
@@ -424,16 +444,31 @@ def _machine(mid, prefix):
         with tabs["🧪 Use the machine"]:
             _use_tab(m, prefix)
     if is_open("🎮 Hands-on simulation"):
+        blocked = False
         if tabs["🎮 Hands-on simulation"].open:
-            _activity("practical_open", m["id"], m["name"], once=True)
-        with tabs["🎮 Hands-on simulation"]:
-            if m.get("sim"):
-                st.caption("A fully interactive version: you press the machine's own buttons and the tutor checks every action.")
-                from core.lab3d import render_machine
-                render_machine(m["sim"])
+            seen = st.session_state.get("college_logged", {})
+            already = time.time() - seen.get(f"practical_open:{m['id']}", 0) < 1800  # opened in the last 30 min: no new credit
+            left = None if already else _credits_left()
+            if left == 0:
+                blocked = True
             else:
-                from core import labtools_hands
-                labtools_hands.render(m, prefix)
+                _activity("practical_open", m["id"], m["name"], once=True)
+                if left is not None:
+                    from core.billing import note_credit_used
+                    note_credit_used()
+        if blocked:
+            with tabs["🎮 Hands-on simulation"]:
+                from core.billing import render_out_of_credits
+                render_out_of_credits("this hands-on practical")
+        else:
+            with tabs["🎮 Hands-on simulation"]:
+                if m.get("sim"):
+                    st.caption("A fully interactive version: you press the machine's own buttons and the tutor checks every action.")
+                    from core.lab3d import render_machine
+                    render_machine(m["sim"])
+                else:
+                    from core import labtools_hands
+                    labtools_hands.render(m, prefix)
     if is_open("🧑‍🏫 Tutorial"):
         with tabs["🧑‍🏫 Tutorial"]:
             _tutorial_tab(m)

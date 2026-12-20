@@ -12,6 +12,9 @@ st.set_page_config(
 )
 
 st.title("⚗️ Active Site & Catalytic Residue Explorer")
+
+from core.billing import require_researcher  # noqa: E402
+require_researcher("Active Site Explorer")
 st.caption("Explore experimentally annotated protein functional sites.")
 
 st.markdown("""

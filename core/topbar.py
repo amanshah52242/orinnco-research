@@ -235,7 +235,7 @@ def search_items(user, is_admin):
     for icon, name, desc, target in PREMIUM_FEATURES:
         items.append((f"{icon} {name} ⭐ · Premium · {desc}", target))
     items += [
-        ("💎 Plans & pricing · Upgrade to Pro", ("page", "pricing.py")),
+        ("💎 Plans & pricing · Student ₹49/year · Researcher ₹149/year", ("page", "pricing.py")),
         ("✅ Verify a certificate · Plans", ("page", "pricing.py")),
         ("⚖️ Privacy, terms & refund policy · Legal", ("page", "legal.py")),
     ]
@@ -311,7 +311,7 @@ def menu_panel(is_admin):
             if st.button(f"{icon} {lock}{fname}", key=f"menu_prem_{i}", width="stretch", help=desc):
                 open_target(target)
         if not billing.has_paid_plan():
-            if st.button("⭐ Upgrade to Pro", key="menu_upgrade", width="stretch"):
+            if st.button("⭐ Upgrade plan", key="menu_upgrade", width="stretch"):
                 open_target(("page", "pricing.py"))
 
         st.caption("👤 ACCOUNT")
@@ -356,7 +356,7 @@ def _profile_menu(user, is_admin):
             if st.button(label, key=f"pm_{section}", width="stretch"):
                 st.session_state["profile_section"] = section
                 st.switch_page("profile_page.py")
-        if not billing.has_paid_plan() and st.button("⭐ Upgrade to Pro", key="pm_upgrade", width="stretch"):
+        if not billing.has_paid_plan() and st.button("⭐ Upgrade plan", key="pm_upgrade", width="stretch"):
             st.switch_page("pricing.py")
         if is_admin and st.button("🛠️ Admin panel", key="pm_admin", width="stretch"):
             st.switch_page("admin.py")
@@ -398,7 +398,7 @@ def render_topbar():
                     st.session_state["profile_section"] = "Subscription"
                     st.switch_page("profile_page.py")
             elif st.button("⭐ Upgrade", key="topbar_upgrade",
-                           help="Free during launch" if billing.free_for_me() else "See Pro plans"):
+                           help="Free during launch" if billing.free_for_me() else "See plans"):
                 st.switch_page("pricing.py")
             _profile_menu(user, is_admin)
         else:

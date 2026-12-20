@@ -12,6 +12,9 @@ st.set_page_config(
 )
 
 st.title("🔬 Protein Structure Analysis")
+
+from core.billing import require_researcher  # noqa: E402
+require_researcher("Protein Structure Analysis")
 st.caption("Scientific analysis of experimental protein structures")
 
 st.markdown("""

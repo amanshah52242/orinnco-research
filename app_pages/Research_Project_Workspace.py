@@ -83,6 +83,9 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 st.title("📁 Research Project Workspace")
+
+from core.billing import require_researcher  # noqa: E402
+require_researcher("Research Project Workspace")
 st.caption("Your personal scientific research management centre.")
 
 try:

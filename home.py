@@ -558,6 +558,8 @@ elif page == "Scientific Explorer":
 elif page == "Biological Database Explorer":
 
     st.header("🧬 Biological Database Explorer")
+    from core.billing import require_researcher
+    require_researcher("Biological Database Explorer")
 
     st.write(
         "Explore real biological records from "

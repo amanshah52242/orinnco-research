@@ -137,9 +137,9 @@ elif section == "Subscription":
         source = {"admin_gift": "🎁 Given free by ORINNCO", "payment": "💳 Paid", "college": "🏫 College plan"}.get(
             row.get("source") or "", "")
     elif billing.free_for_me():
-        detail, source = "Every Pro feature is free for everyone during the launch.", "🎉 Free launch"
+        detail, source = "Everything is free for everyone until paid plans start.", "🎉 Free launch"
     else:
-        detail, source = "Basic tools are free. Upgrade to unlock every Pro feature.", ""
+        detail, source = "Basic tools are free, with monthly lab credits. Upgrade to the Student or Researcher plan for more.", ""
     st.markdown(f'<div class="orinnco-plan-hero"><div class="k">CURRENT PLAN</div>'
                 f'<div class="v">{html.escape(billing.plan_name())}</div>'
                 f'<small>{html.escape(detail)}{" · " + html.escape(source) if source else ""}</small></div>',
@@ -148,7 +148,7 @@ elif section == "Subscription":
         total = 365 if left > 182 else (182 if left > 30 else 30)
         st.progress(min(1.0, left / total), text=f"{left} days left in this plan")
         if left <= 7:
-            st.warning("Your plan ends soon. Renew now so you don't lose access to the Pro tools.")
+            st.warning("Your plan ends soon. Renew now so you don't lose access to your plan's tools.")
 
     st.subheader("What you can do")
     a, b, c = st.columns(3)
@@ -166,7 +166,7 @@ elif section == "Subscription":
                 try:
                     n = billing.check_my_pending_payments()
                     billing.get_subscription(force=True)
-                    st.success("Payment found. Pro is now active. 🎉") if n else st.info("No new paid payment found yet.")
+                    st.success("Payment found. Your plan is now active. 🎉") if n else st.info("No new paid payment found yet.")
                 except Exception:
                     st.warning("Could not reach the payment service right now. Please try again in a minute.")
     with c:

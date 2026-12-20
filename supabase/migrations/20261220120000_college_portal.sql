@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS public.colleges (
 );
 
 -- 2. People in a college. role: dean / hod / lab_instructor (the two admins) or student.
+--    Students must have a roll number (the app asks for it when they are added or join).
 --    user_id is empty until an invited email signs up or logs in (then the app fills it in).
 --    One email belongs to one college only.
 CREATE TABLE IF NOT EXISTS public.college_members (
@@ -30,11 +31,16 @@ CREATE TABLE IF NOT EXISTS public.college_members (
     email TEXT NOT NULL CHECK (char_length(email) BETWEEN 3 AND 150),
     full_name TEXT CHECK (char_length(full_name) <= 120),
     role TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('dean', 'hod', 'lab_instructor', 'student')),
+    roll_no TEXT CHECK (char_length(roll_no) <= 40),
     class_name TEXT CHECK (char_length(class_name) <= 80),
     added_by TEXT CHECK (char_length(added_by) <= 150),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE public.college_members ADD COLUMN IF NOT EXISTS roll_no TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_college_members_email ON public.college_members (lower(email));
+-- Every student has a roll number, unique inside their college
+CREATE UNIQUE INDEX IF NOT EXISTS uq_college_members_roll ON public.college_members (college_id, lower(roll_no))
+    WHERE roll_no IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_college_members_college ON public.college_members (college_id, role);
 CREATE INDEX IF NOT EXISTS idx_college_members_user ON public.college_members (user_id);
 -- At most one Dean and one second admin (HOD or Lab instructor) per college

@@ -369,9 +369,29 @@ def seats_used(college_id, members=None):
     return sum(1 for m in members if m["role"] == "student")
 
 
-def add_member(college, email, role="student", full_name="", class_name="", by=""):
-    """Add one person. Returns 'added' (has an account, Premium given) or 'invited' (no account yet:
-    they are linked when they sign up with this email). Raises CollegeError with a message."""
+ROLL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 /_.-]{0,39}$")
+
+
+def clean_roll(roll_no):
+    return re.sub(r"\s+", " ", (roll_no or "").strip())
+
+
+def _check_roll(college_id, roll_no, member_id=None):
+    """A student's roll number: required, simple characters, unique inside the college."""
+    roll = clean_roll(roll_no)
+    if not roll:
+        raise CollegeError("Please enter the roll number.")
+    if not ROLL_RE.match(roll):
+        raise CollegeError(f"Roll number '{roll}' is not valid. Use letters, numbers, - / . or _ (up to 40).")
+    for m in list_members(college_id):
+        if m.get("id") != member_id and (m.get("roll_no") or "").lower() == roll.lower():
+            raise CollegeError(f"Roll number {roll} is already used by {m.get('full_name') or m['email']} in this college.")
+    return roll
+
+
+def add_member(college, email, role="student", full_name="", class_name="", by="", roll_no=""):
+    """Add one person. Students need a roll number. Returns 'added' (has an account, Premium given) or
+    'invited' (no account yet: linked when they sign up with this email). Raises CollegeError with a message."""
     email = clean_email(email)
     if not valid_email(email):
         raise CollegeError(f"'{email}' is not a valid email.")
@@ -384,18 +404,22 @@ def add_member(college, email, role="student", full_name="", class_name="", by="
         raise CollegeError(f"{email} is already in another college on ORINNCO.")
     if role == "student" and seats_used(college["id"]) >= int(college["seat_limit"]):
         raise CollegeError(f"All {college['seat_limit']} student seats are used. Ask ORINNCO to add seats.")
+    roll = _check_roll(college["id"], roll_no) if role == "student" else (clean_roll(roll_no) or None)
     user = None
     try:
         user = _users_by_email().get(email)
     except Exception as exc:
         log.warning("user list not read: %s", exc)
     row = {"college_id": college["id"], "email": email, "role": role, "user_id": user["id"] if user else None,
+           "roll_no": roll,
            "full_name": ((full_name or "").strip() or (user or {}).get("name") or "")[:120] or None,
            "class_name": (class_name or "").strip()[:80] or None, "added_by": (by or "")[:150] or None}
     try:
         _db().table("college_members").insert(row).execute()
     except Exception as exc:
         text = str(exc)
+        if "uq_college_members_roll" in text:
+            raise CollegeError(f"Roll number {roll} is already used in this college.")
         if "uq_college_dean" in text or "uq_college_second_admin" in text:
             raise CollegeError("This college already has that admin. Each college has one Dean and one HOD or Lab instructor.")
         if "uq_college_members_email" in text or "duplicate" in text.lower():
@@ -408,21 +432,40 @@ def add_member(college, email, role="student", full_name="", class_name="", by="
     return "added" if user else "invited"
 
 
-def split_emails(text):
-    return [e for e in (clean_email(x) for x in re.split(r"[\s,;]+", text or "")) if e]
+def parse_student_lines(text):
+    """One student per line: 'email, roll number' (comma, tab or spaces between; either order).
+    Returns ([(email, roll), ...], [error message, ...])."""
+    rows, errors = [], []
+    for n, line in enumerate((text or "").splitlines(), 1):
+        if not line.strip():
+            continue
+        parts = [p for p in re.split(r"[,;\t]+|\s{2,}", line.strip()) if p.strip()]
+        if len(parts) == 1:
+            parts = line.split()
+        emails = [clean_email(p) for p in parts if valid_email(clean_email(p))]
+        if not emails:
+            errors.append(f"Line {n}: no email found ({line.strip()[:60]}).")
+            continue
+        roll = " ".join(p.strip() for p in parts if clean_email(p) != emails[0])
+        if not roll.strip():
+            errors.append(f"{emails[0]}: roll number missing. Write it after the email, like: {emails[0]}, 21BMLT045")
+            continue
+        rows.append((emails[0], roll))
+    return rows, errors
 
 
 def add_students(college, text, class_name="", by=""):
-    """Many students at once (emails separated by commas, spaces or new lines).
+    """Many students at once, one per line: 'email, roll number'.
     Returns {'added': [...], 'invited': [...], 'errors': [message, ...]}."""
-    out = {"added": [], "invited": [], "errors": []}
+    rows, errors = parse_student_lines(text)
+    out = {"added": [], "invited": [], "errors": errors}
     seen = set()
-    for email in split_emails(text):
+    for email, roll in rows:
         if email in seen:
             continue
         seen.add(email)
         try:
-            out[add_member(college, email, role="student", class_name=class_name, by=by)].append(email)
+            out[add_member(college, email, role="student", class_name=class_name, by=by, roll_no=roll)].append(email)
         except CollegeError as exc:
             out["errors"].append(str(exc))
             if "seats are used" in str(exc):
@@ -430,8 +473,10 @@ def add_students(college, text, class_name="", by=""):
     return out
 
 
-def update_member(college, member_id, class_name=None, full_name=None):
+def update_member(college, member_id, class_name=None, full_name=None, roll_no=None):
     fields = {}
+    if roll_no is not None:
+        fields["roll_no"] = _check_roll(college["id"], roll_no, member_id=member_id)
     if class_name is not None:
         fields["class_name"] = class_name.strip()[:80] or None
     if full_name is not None:
@@ -452,8 +497,8 @@ def remove_member(college, member_id):
     return True
 
 
-def join_with_code(code):
-    """The signed-in user joins a college as a student with the code the college shared."""
+def join_with_code(code, roll_no=""):
+    """The signed-in user joins a college as a student with the code the college shared and their roll number."""
     user = _user()
     if not user:
         raise CollegeError("Please sign in first.")
@@ -468,7 +513,8 @@ def join_with_code(code):
         raise CollegeError("This college's ORINNCO plan is not active right now. Please tell your teacher.")
     if my_membership(force=True):
         raise CollegeError("Your account is already in a college.")
-    add_member(college, user["email"], role="student", full_name=user.get("full_name") or "", by="join code")
+    add_member(college, user["email"], role="student", full_name=user.get("full_name") or "", by="join code",
+               roll_no=roll_no)
     clear_caches()
     return college
 

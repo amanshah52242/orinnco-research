@@ -10,6 +10,7 @@
 - The "Submit to my college" box under a machine test result.
 """
 import datetime as dt
+import re
 from collections import Counter
 
 import pandas as pd
@@ -68,6 +69,16 @@ def _is_owner():
 
 def _name(m):
     return m.get("full_name") or m["email"]
+
+
+def _who(m):
+    """Name with the roll number, for students."""
+    return _name(m) + (f" ({m['roll_no']})" if m.get("roll_no") else "")
+
+
+def _roll_key(m):
+    roll = (m.get("roll_no") or "").lower()
+    return (roll == "", [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", roll)])
 
 
 def _machines():
@@ -178,12 +189,13 @@ def _visitor_view():
     left, right = st.columns(2)
     with left:
         st.markdown("#### 🎓 Join your college")
-        st.caption("Your teacher shares an 8-character college code. Enter it to join and get Premium through your college.")
+        st.caption("Your teacher shares an 8-character college code. Enter it with your roll number to join and get Premium through your college.")
         with st.form("cp_join"):
-            code = st.text_input("College code", placeholder="e.g. K7M2QX9P", max_chars=12)
+            code = st.text_input("College code *", placeholder="e.g. K7M2QX9P", max_chars=12)
+            roll = st.text_input("Your roll number *", placeholder="e.g. 21BMLT045", max_chars=40)
             if st.form_submit_button("Join college", type="primary"):
                 try:
-                    college = C.join_with_code(code)
+                    college = C.join_with_code(code, roll)
                     st.success(f"You joined {college['name']}. Your Premium through the college is ready.")
                     st.rerun()
                 except CollegeError as exc:
@@ -386,9 +398,9 @@ def _overview(college, students, activity, subs, tasks, stats):
 
 def _students_tab(college, students, stats, by):
     with st.form(f"cp_add_students_{college['id']}", clear_on_submit=True):
-        st.markdown("**Add students** (one email per line, or separated by commas)")
-        emails = st.text_area("Student emails", height=110, label_visibility="collapsed",
-                              placeholder="riya@example.com\naman@example.com")
+        st.markdown("**Add students:** one student per line, the email and then the roll number")
+        emails = st.text_area("Student emails and roll numbers", height=120, label_visibility="collapsed",
+                              placeholder="riya@example.com, 21BMLT045\naman@example.com, 21BMLT046")
         cls = st.text_input("Class / batch (optional)", placeholder="e.g. BMLT 2nd year")
         if st.form_submit_button("Add students", type="primary"):
             out = C.add_students(college, emails, cls, by=by)
@@ -403,8 +415,9 @@ def _students_tab(college, students, stats, by):
     if not students:
         st.caption("No students yet.")
         return
+    students = sorted(students, key=_roll_key)
     st.dataframe(pd.DataFrame([{
-        "Name": m.get("full_name") or "", "Email": m["email"], "Class": m.get("class_name") or "",
+        "Roll no": m.get("roll_no") or "", "Name": m.get("full_name") or "", "Email": m["email"], "Class": m.get("class_name") or "",
         "Joined": "Yes" if m.get("user_id") else "Invited",
         "Last active": C.ist(stats.get(m.get("user_id"), {}).get("last")) if stats.get(m.get("user_id"), {}).get("last") else "-",
         "Tests (7 days)": stats.get(m.get("user_id"), {}).get("tests", 0),
@@ -412,15 +425,20 @@ def _students_tab(college, students, stats, by):
         "Saved results": stats.get(m.get("user_id"), {}).get("saved", 0),
         "Submissions": stats.get(m.get("user_id"), {}).get("subs", 0),
     } for m in students]), hide_index=True, width="stretch")
-    with st.expander("✏️ Change a student's class, or remove a student"):
-        labels = [f"{_name(m)} ({m['email']})" for m in students]
+    with st.expander("✏️ Change a student's roll number or class, or remove a student"):
+        labels = [f"{_who(m)} · {m['email']}" for m in students]
         i = st.selectbox("Student", range(len(students)), format_func=labels.__getitem__, key=f"cp_stu_{college['id']}")
         m = students[i]
-        new_cls = st.text_input("Class / batch", value=m.get("class_name") or "", key=f"cp_stucls_{m['id']}")
+        r1, r2 = st.columns(2)
+        new_roll = r1.text_input("Roll number", value=m.get("roll_no") or "", key=f"cp_sturoll_{m['id']}", max_chars=40)
+        new_cls = r2.text_input("Class / batch", value=m.get("class_name") or "", key=f"cp_stucls_{m['id']}")
         a, b = st.columns(2)
-        if a.button("Save class", key=f"cp_stusave_{m['id']}"):
-            C.update_member(college, m["id"], class_name=new_cls)
-            st.rerun()
+        if a.button("Save student", key=f"cp_stusave_{m['id']}"):
+            try:
+                C.update_member(college, m["id"], class_name=new_cls, roll_no=new_roll)
+                st.rerun()
+            except CollegeError as exc:
+                st.warning(str(exc))
         sure = b.checkbox("Yes, remove this student", key=f"cp_stusure_{m['id']}")
         if b.button("Remove from college", key=f"cp_sturm_{m['id']}", disabled=not sure):
             C.remove_member(college, m["id"])
@@ -503,6 +521,7 @@ def _submissions_tab(college, members, students, tasks, subs):
     st.caption(f"{len(these)} of {len(expected)} students submitted · {_due_text(a)}")
     if these:
         st.dataframe(pd.DataFrame([{
+            "Roll no": (by_user.get(s["user_id"]) or {}).get("roll_no") or "",
             "Student": _name(by_user[s["user_id"]]) if s["user_id"] in by_user else s["user_id"][:8],
             "Submitted": C.ist(s["submitted_at"]) + (" (late)" if _is_late(a, s) else ""),
             "Test": s.get("test_name") or "", "Sample": s.get("sample") or "", "Result": s.get("headline") or "",
@@ -512,7 +531,7 @@ def _submissions_tab(college, members, students, tasks, subs):
         } for s in these]), hide_index=True, width="stretch")
         with st.form(f"cp_review_{a['id']}"):
             st.markdown("**Grade and feedback**")
-            names = [_name(by_user[s["user_id"]]) if s["user_id"] in by_user else s["user_id"][:8] for s in these]
+            names = [_who(by_user[s["user_id"]]) if s["user_id"] in by_user else s["user_id"][:8] for s in these]
             j = st.selectbox("Submission", range(len(these)), format_func=names.__getitem__)
             g1, g2 = st.columns([1, 3])
             grade = g1.text_input("Grade", placeholder="e.g. A or 8/10", max_chars=20)
@@ -523,13 +542,13 @@ def _submissions_tab(college, members, students, tasks, subs):
                 st.rerun()
     missing = [m for m in expected if m["user_id"] not in {s["user_id"] for s in these}]
     if missing:
-        st.markdown("**Not submitted yet:** " + ", ".join(_name(m) for m in missing))
+        st.markdown("**Not submitted yet:** " + ", ".join(_who(m) for m in sorted(missing, key=_roll_key)))
 
 
 def _activity_tab(members, activity):
     people = [m for m in members if m.get("user_id")]
     by_user = {m["user_id"]: m for m in people}
-    labels = ["All people"] + [f"{_name(m)} ({ROLE_LABELS[m['role']]})" for m in people]
+    labels = ["All people"] + [_who(m) if m["role"] == "student" else f"{_name(m)} ({ROLE_LABELS[m['role']]})" for m in people]
     i = st.selectbox("Show", range(len(labels)), format_func=labels.__getitem__, key="cp_act_who")
     rows = activity if i == 0 else [a for a in activity if a["user_id"] == people[i - 1]["user_id"]]
     if not rows:
@@ -537,7 +556,7 @@ def _activity_tab(members, activity):
         return
     st.caption("Last 30 days. Recorded when someone opens a machine, opens its hands-on practical, runs a test, saves a result, submits work or earns a certificate.")
     st.dataframe(pd.DataFrame([{
-        "Time": C.ist(a["created_at"]), "Who": _name(by_user[a["user_id"]]) if a["user_id"] in by_user else "-",
+        "Time": C.ist(a["created_at"]), "Who": _who(by_user[a["user_id"]]) if a["user_id"] in by_user else "-",
         "What": ACTIVITY_LABELS.get(a["kind"], a["kind"]), "Machine": _machine_name(a.get("machine_id")),
         "Detail": a.get("detail") or "",
     } for a in rows[:500]]), hide_index=True, width="stretch", height=460)
@@ -554,6 +573,7 @@ def _student_view(mem):
     st.markdown(
         f'<div class="cp-card"><h3>{college["name"]}</h3><span class="cp-muted">'
         f'You have ORINNCO Premium through your college until {C.ist(college["valid_until"], "%d %b %Y")}'
+        + (f' · Roll no: {member["roll_no"]}' if member.get("roll_no") else "")
         + (f' · Class: {member["class_name"]}' if member.get("class_name") else "") + '</span></div>',
         unsafe_allow_html=True)
     if not C.college_active(college):

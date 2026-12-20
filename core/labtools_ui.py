@@ -65,9 +65,19 @@ def _restore_from_url():
     return False
 
 
+def _activity(kind, mid=None, detail=None, once=False):
+    """Record what the student did, for their college's dashboard (never stops the lab)."""
+    try:
+        from core.college import log_activity
+        log_activity(kind, mid, detail, once_per_session=once)
+    except Exception:
+        pass
+
+
 def _open(mid):
     st.session_state[SEL] = mid
     st.query_params["machine"] = mid
+    _activity("machine_open", mid, BY_ID[mid]["name"] if mid in BY_ID else None, once=True)
 
 
 def _close():
@@ -172,6 +182,8 @@ def _show_result(m, rec_key, prefix, pr):
     if c2.button("💾 Save result", key=f"{prefix}_save_{m['id']}", type="primary", use_container_width=True):
         ok, msg = store.save_result(m, sample, dict(values, test=data["test"]), res, title)
         (st.success if ok else st.info)(msg)
+        if ok:
+            _activity("result_saved", m["id"], title)
     c3.download_button("⬇️ Practical record", report, file_name=f"orinnco_{m['id']}_practical.txt", key=f"{prefix}_dl_{m['id']}", use_container_width=True)
     ch = res.get("chart")
     if ch is not None and isinstance(ch.get("data"), pd.DataFrame):
@@ -179,6 +191,11 @@ def _show_result(m, rec_key, prefix, pr):
     elif res.get("table"):
         c4.download_button("⬇️ Data (CSV)", pd.DataFrame(res["table"]).to_csv(index=False), file_name=f"orinnco_{m['id']}_data.csv",
                            key=f"{prefix}_csv_{m['id']}", use_container_width=True)
+    try:  # a student with homework / classwork on this machine can submit this result to their college
+        from core.college_ui import render_submit_box
+        render_submit_box(m, data, prefix)
+    except ImportError:
+        pass
 
 
 def _prep_panel(m, pr, kp):
@@ -252,6 +269,7 @@ def _use_tab(m, prefix):
             run_no = st.session_state.get(f"labrun_{m['id']}", 0) + 1
             st.session_state[f"labrun_{m['id']}"] = run_no
             res = sim.run_test(vm, sample, values, run_no)
+            _activity("test_run", m["id"], f"{tlabel}: {sample} -> {res['headline']}")
             st.session_state[rec_key] = dict(res=res, sample=sample, values=values, test=tlabel, ti=ti, skipped=skipped,
                                              time=pd.Timestamp.now().strftime("%Y-%m-%d %H:%M"), run=run_no)
             bar.empty()
@@ -406,6 +424,8 @@ def _machine(mid, prefix):
         with tabs["🧪 Use the machine"]:
             _use_tab(m, prefix)
     if is_open("🎮 Hands-on simulation"):
+        if tabs["🎮 Hands-on simulation"].open:
+            _activity("practical_open", m["id"], m["name"], once=True)
         with tabs["🎮 Hands-on simulation"]:
             if m.get("sim"):
                 st.caption("A fully interactive version: you press the machine's own buttons and the tutor checks every action.")

@@ -1,0 +1,692 @@
+"""College portal data: colleges with Premium, their two admins, students, homework / classwork,
+submissions and student activity (Supabase tables from 20261220120000_college_portal.sql).
+
+Every query here uses the server-side service key, so the checks of who may do what live in
+these functions:
+- the owner (Admin panel email) sees and manages every college;
+- a college has two admins, a Dean and a second admin (HOD or Lab instructor), who see only
+  their own college: its students, their activity and submissions, and give homework / classwork;
+- a student sees only their own college's tasks and their own submissions.
+Students and admins of an active college get Premium through it (subscriptions.plan = 'college').
+"""
+import datetime as dt
+import json
+import logging
+import re
+import secrets
+import time
+
+import streamlit as st
+
+from core.billing import service_client
+
+log = logging.getLogger("orinnco.college")
+
+ADMIN_ROLES = ("dean", "hod", "lab_instructor")
+SECOND_ADMIN_ROLES = ("hod", "lab_instructor")
+ROLE_LABELS = {"dean": "Dean", "hod": "HOD", "lab_instructor": "Lab instructor", "student": "Student"}
+TIERS = {"department": ("Department plan", 100), "campus": ("Campus plan", 300), "custom": ("Custom plan", None)}
+KIND_LABELS = {"homework": "Homework", "classwork": "Classwork"}
+ACTIVITY_LABELS = {
+    "machine_open": "Opened a machine", "practical_open": "Opened the hands-on practical", "test_run": "Ran a test",
+    "result_saved": "Saved a result", "submission": "Submitted work", "certificate": "Earned a certificate",
+    "joined_college": "Joined the college",
+}
+MEMBER_CACHE = "college_member_cache"
+CACHE_SECONDS = 120
+EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
+CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, easy to read aloud
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+class CollegeError(ValueError):
+    """A message to show the user (seat limit reached, email already in a college, ...)."""
+
+
+# ------------------------------------------------------------------ helpers
+def _now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def parse_time(value):
+    if not value:
+        return None
+    if isinstance(value, dt.datetime):
+        return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
+    try:
+        t = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+def ist(value, fmt="%d %b %Y, %I:%M %p"):
+    t = parse_time(value)
+    return t.astimezone(IST).strftime(fmt) if t else "-"
+
+
+def _user():
+    return st.session_state.get("sb_user") or None
+
+
+def clean_email(email):
+    return (email or "").strip().strip("<>").lower()
+
+
+def valid_email(email):
+    return bool(EMAIL_RE.match(email or ""))
+
+
+def _db():
+    return service_client()
+
+
+def _rows(query):
+    return query.execute().data or []
+
+
+def _jsonable(x):
+    return json.loads(json.dumps(x, default=str))
+
+
+def new_join_code():
+    return "".join(secrets.choice(CODE_CHARS) for _ in range(8))
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _tables_ready():
+    try:
+        service_client().table("colleges").select("id").limit(1).execute()
+        service_client().table("user_activity").select("id").limit(1).execute()
+        return True
+    except Exception as exc:  # migration not run yet, or no service key
+        log.info("college portal tables not ready: %s", exc)
+        return False
+
+
+def ready():
+    return _tables_ready()
+
+
+def clear_caches():
+    st.session_state.pop(MEMBER_CACHE, None)
+    for fn in (_users_by_email, college_overview_rows):
+        try:
+            fn.clear()
+        except Exception:
+            pass
+
+
+def college_active(college):
+    if not college or college.get("status") != "active":
+        return False
+    end = parse_time(college.get("valid_until"))
+    return end is None or end > _now()
+
+
+# ------------------------------------------------------------------ users and Premium
+@st.cache_data(ttl=60, show_spinner=False)
+def _users_by_email():
+    from core.admin_tools import list_users
+    return {(u["email"] or "").lower(): {"id": u["id"], "name": u.get("name") or "", "institution": u.get("institution") or ""}
+            for u in list_users() if u.get("email")}
+
+
+def _subscription(user_id):
+    rows = _rows(_db().table("subscriptions").select("*").eq("user_id", user_id).limit(1))
+    return rows[0] if rows else None
+
+
+def _grant_college_plan(user_id, college):
+    """Premium through the college, until the college plan ends. A longer plan of the user's own is kept."""
+    if not user_id or not college_active(college):
+        return
+    from core.admin_tools import _upsert_subscription
+    try:
+        row = _subscription(user_id)
+        end = parse_time(college["valid_until"])
+        if row and row.get("status") == "active" and row.get("plan") == "pro" and row.get("source") != "college":
+            own_end = parse_time(row.get("current_period_end"))
+            if own_end is None or (end and own_end >= end):
+                return  # their own Pro lasts longer: leave it
+        _upsert_subscription(user_id, plan="college", status="active", current_period_end=college["valid_until"],
+                             source="college", note=f"Premium through {college['name']}"[:300], launch_excluded=False)
+    except Exception as exc:
+        log.warning("college plan not granted to %s: %s", user_id, exc)
+    _forget_plan(user_id)
+
+
+def _remove_college_plan(user_id):
+    """End Premium that came from the college (a plan the user bought is not touched)."""
+    if not user_id:
+        return
+    from core.admin_tools import _upsert_subscription
+    try:
+        row = _subscription(user_id)
+        if row and row.get("source") == "college":
+            _upsert_subscription(user_id, plan="free", status="cancelled", current_period_end=_now().isoformat(),
+                                 source="college", note="College access ended")
+    except Exception as exc:
+        log.warning("college plan not removed from %s: %s", user_id, exc)
+    _forget_plan(user_id)
+
+
+def _forget_plan(user_id):
+    me = _user()
+    if me and me.get("id") == user_id:
+        st.session_state.pop("plan_cache", None)
+
+
+# ------------------------------------------------------------------ the signed-in user's college
+def my_membership(force=False):
+    """{'member': row, 'college': row} for the signed-in user, or None. Cached for 2 minutes.
+
+    An email that a college admin invited before the person had an account is linked here, the
+    first time that person is signed in, and they get Premium through the college."""
+    user = _user()
+    if not user or not ready():
+        return None
+    cached = st.session_state.get(MEMBER_CACHE)
+    if cached and not force and cached["user"] == user["id"] and time.time() < cached["until"]:
+        return cached["value"]
+    value = None
+    try:
+        db = _db()
+        rows = _rows(db.table("college_members").select("*").eq("user_id", user["id"]).limit(1))
+        if not rows and user.get("email"):
+            rows = _rows(db.table("college_members").select("*").eq("email", clean_email(user["email"])).limit(1))
+            if rows and not rows[0].get("user_id"):
+                name = rows[0].get("full_name") or user.get("full_name") or ""
+                db.table("college_members").update({"user_id": user["id"], "full_name": name[:120]}).eq("id", rows[0]["id"]).execute()
+                rows[0] = dict(rows[0], user_id=user["id"], full_name=name)
+                college = get_college(rows[0]["college_id"])
+                _grant_college_plan(user["id"], college)
+                _log(user["id"], college and college["id"], "joined_college", None, college and college["name"])
+            elif rows and rows[0].get("user_id") != user["id"]:
+                rows = []  # that email row belongs to another account
+        if rows:
+            college = get_college(rows[0]["college_id"])
+            if college:
+                value = {"member": rows[0], "college": college}
+    except Exception as exc:
+        log.warning("college membership lookup failed: %s", exc)
+    st.session_state[MEMBER_CACHE] = {"user": user["id"], "value": value, "until": time.time() + CACHE_SECONDS}
+    return value
+
+
+def is_admin_member(mem):
+    return bool(mem and mem["member"]["role"] in ADMIN_ROLES)
+
+
+def is_student_member(mem):
+    return bool(mem and mem["member"]["role"] == "student")
+
+
+# ------------------------------------------------------------------ colleges (owner)
+def list_colleges():
+    return _rows(_db().table("colleges").select("*").order("created_at", desc=True))
+
+
+def get_college(college_id):
+    if not college_id:
+        return None
+    rows = _rows(_db().table("colleges").select("*").eq("id", college_id).limit(1))
+    return rows[0] if rows else None
+
+
+def _valid_until(value):
+    if isinstance(value, dt.datetime):
+        t = value
+    elif isinstance(value, dt.date):
+        t = dt.datetime.combine(value, dt.time(23, 59), tzinfo=IST)
+    else:
+        t = parse_time(value)
+    if not t:
+        raise CollegeError("Please choose the date until which the college plan is valid.")
+    return t.astimezone(dt.timezone.utc).isoformat()
+
+
+def create_college(name, tier, seat_limit, valid_until, dean_email, dean_name="", second_email="", second_name="",
+                   second_role="hod", city="", note="", by=""):
+    """The owner adds a college after it buys (or is given) the college plan, with its two admins."""
+    name = (name or "").strip()
+    if len(name) < 2:
+        raise CollegeError("Please enter the college name.")
+    if tier not in TIERS:
+        raise CollegeError("Unknown plan.")
+    seats = int(seat_limit or TIERS[tier][1] or 0)
+    if seats < 1:
+        raise CollegeError("Please enter how many students the plan covers.")
+    dean_email, second_email = clean_email(dean_email), clean_email(second_email)
+    if not valid_email(dean_email):
+        raise CollegeError("Please enter the Dean's email.")
+    if second_email and not valid_email(second_email):
+        raise CollegeError("The second admin's email is not valid.")
+    if second_email and second_email == dean_email:
+        raise CollegeError("The two admins need two different emails.")
+    if second_role not in SECOND_ADMIN_ROLES:
+        raise CollegeError("The second admin must be an HOD or a Lab instructor.")
+    for email in filter(None, (dean_email, second_email)):
+        if _member_by_email(email):
+            raise CollegeError(f"{email} is already in a college on ORINNCO.")
+    row = {"name": name[:150], "tier": tier, "seat_limit": seats, "valid_until": _valid_until(valid_until),
+           "status": "active", "city": (city or "").strip()[:100] or None, "note": (note or "").strip()[:1000] or None}
+    college = None
+    for _ in range(5):  # a new join code until it is unique
+        try:
+            college = _rows(_db().table("colleges").insert(dict(row, join_code=new_join_code())))[0]
+            break
+        except Exception as exc:
+            if "join_code" not in str(exc):
+                raise
+    if not college:
+        raise CollegeError("Could not create the college, please try again.")
+    add_member(college, dean_email, role="dean", full_name=dean_name, by=by)
+    if second_email:
+        add_member(college, second_email, role=second_role, full_name=second_name, by=by)
+    clear_caches()
+    return college
+
+
+def update_college(college, **fields):
+    """Owner edits: name, seat_limit, valid_until, status, city, note. A new end date or status
+    is applied to the Premium of everyone in the college."""
+    allowed = {k: v for k, v in fields.items() if k in ("name", "seat_limit", "valid_until", "status", "city", "note")}
+    if "valid_until" in allowed:
+        allowed["valid_until"] = _valid_until(allowed["valid_until"])
+    if "seat_limit" in allowed:
+        allowed["seat_limit"] = int(allowed["seat_limit"])
+        if allowed["seat_limit"] < 1:
+            raise CollegeError("Seats must be at least 1.")
+    if not allowed:
+        return college
+    _db().table("colleges").update(allowed).eq("id", college["id"]).execute()
+    new = get_college(college["id"])
+    if "valid_until" in allowed or "status" in allowed:
+        active = college_active(new)
+        for m in list_members(college["id"]):
+            if not m.get("user_id"):
+                continue
+            if active:
+                _grant_college_plan(m["user_id"], new)
+            else:
+                _remove_college_plan(m["user_id"])
+    clear_caches()
+    return new
+
+
+def regenerate_join_code(college):
+    for _ in range(5):
+        code = new_join_code()
+        try:
+            _db().table("colleges").update({"join_code": code}).eq("id", college["id"]).execute()
+            clear_caches()
+            return code
+        except Exception as exc:
+            if "join_code" not in str(exc):
+                raise
+    raise CollegeError("Could not make a new code, please try again.")
+
+
+def set_admin(college, role, email, full_name="", by=""):
+    """Owner: put a person in the Dean slot or the second-admin slot (HOD / Lab instructor).
+    The person who had that slot before leaves the college."""
+    if role not in ADMIN_ROLES:
+        raise CollegeError("Unknown admin role.")
+    email = clean_email(email)
+    if not valid_email(email):
+        raise CollegeError("Please enter a valid email.")
+    slot = ("dean",) if role == "dean" else SECOND_ADMIN_ROLES
+    members = list_members(college["id"])
+    existing = _member_by_email(email)
+    if existing and existing["college_id"] != college["id"]:
+        raise CollegeError(f"{email} is already in another college on ORINNCO.")
+    for m in members:
+        if m["role"] in slot and m["email"] != email:
+            remove_member(college, m["id"])
+    if existing:  # already in this college (for example a student): change the role
+        _db().table("college_members").update({"role": role, "full_name": (full_name or existing.get("full_name") or "")[:120]}) \
+            .eq("id", existing["id"]).execute()
+        if existing.get("user_id"):
+            _grant_college_plan(existing["user_id"], college)
+    else:
+        add_member(college, email, role=role, full_name=full_name, by=by)
+    clear_caches()
+
+
+# ------------------------------------------------------------------ members
+def list_members(college_id):
+    return _rows(_db().table("college_members").select("*").eq("college_id", college_id).order("created_at", desc=False))
+
+
+def _member_by_email(email):
+    rows = _rows(_db().table("college_members").select("*").eq("email", clean_email(email)).limit(1))
+    return rows[0] if rows else None
+
+
+def seats_used(college_id, members=None):
+    members = list_members(college_id) if members is None else members
+    return sum(1 for m in members if m["role"] == "student")
+
+
+def add_member(college, email, role="student", full_name="", class_name="", by=""):
+    """Add one person. Returns 'added' (has an account, Premium given) or 'invited' (no account yet:
+    they are linked when they sign up with this email). Raises CollegeError with a message."""
+    email = clean_email(email)
+    if not valid_email(email):
+        raise CollegeError(f"'{email}' is not a valid email.")
+    if role not in ROLE_LABELS:
+        raise CollegeError("Unknown role.")
+    existing = _member_by_email(email)
+    if existing:
+        if existing["college_id"] == college["id"]:
+            raise CollegeError(f"{email} is already in this college.")
+        raise CollegeError(f"{email} is already in another college on ORINNCO.")
+    if role == "student" and seats_used(college["id"]) >= int(college["seat_limit"]):
+        raise CollegeError(f"All {college['seat_limit']} student seats are used. Ask ORINNCO to add seats.")
+    user = None
+    try:
+        user = _users_by_email().get(email)
+    except Exception as exc:
+        log.warning("user list not read: %s", exc)
+    row = {"college_id": college["id"], "email": email, "role": role, "user_id": user["id"] if user else None,
+           "full_name": ((full_name or "").strip() or (user or {}).get("name") or "")[:120] or None,
+           "class_name": (class_name or "").strip()[:80] or None, "added_by": (by or "")[:150] or None}
+    try:
+        _db().table("college_members").insert(row).execute()
+    except Exception as exc:
+        text = str(exc)
+        if "uq_college_dean" in text or "uq_college_second_admin" in text:
+            raise CollegeError("This college already has that admin. Each college has one Dean and one HOD or Lab instructor.")
+        if "uq_college_members_email" in text or "duplicate" in text.lower():
+            raise CollegeError(f"{email} is already in a college on ORINNCO.")
+        raise
+    if user:
+        _grant_college_plan(user["id"], college)
+        _log(user["id"], college["id"], "joined_college", None, college["name"])
+    clear_caches()
+    return "added" if user else "invited"
+
+
+def split_emails(text):
+    return [e for e in (clean_email(x) for x in re.split(r"[\s,;]+", text or "")) if e]
+
+
+def add_students(college, text, class_name="", by=""):
+    """Many students at once (emails separated by commas, spaces or new lines).
+    Returns {'added': [...], 'invited': [...], 'errors': [message, ...]}."""
+    out = {"added": [], "invited": [], "errors": []}
+    seen = set()
+    for email in split_emails(text):
+        if email in seen:
+            continue
+        seen.add(email)
+        try:
+            out[add_member(college, email, role="student", class_name=class_name, by=by)].append(email)
+        except CollegeError as exc:
+            out["errors"].append(str(exc))
+            if "seats are used" in str(exc):
+                break
+    return out
+
+
+def update_member(college, member_id, class_name=None, full_name=None):
+    fields = {}
+    if class_name is not None:
+        fields["class_name"] = class_name.strip()[:80] or None
+    if full_name is not None:
+        fields["full_name"] = full_name.strip()[:120] or None
+    if fields:
+        _db().table("college_members").update(fields).eq("id", member_id).eq("college_id", college["id"]).execute()
+        clear_caches()
+
+
+def remove_member(college, member_id):
+    rows = _rows(_db().table("college_members").select("*").eq("id", member_id).eq("college_id", college["id"]).limit(1))
+    if not rows:
+        return False
+    _db().table("college_members").delete().eq("id", member_id).execute()
+    if rows[0].get("user_id"):
+        _remove_college_plan(rows[0]["user_id"])
+    clear_caches()
+    return True
+
+
+def join_with_code(code):
+    """The signed-in user joins a college as a student with the code the college shared."""
+    user = _user()
+    if not user:
+        raise CollegeError("Please sign in first.")
+    code = re.sub(r"[^A-Za-z0-9]", "", code or "").upper()
+    if len(code) < 6:
+        raise CollegeError("Please enter the college code (8 letters and numbers).")
+    rows = _rows(_db().table("colleges").select("*").eq("join_code", code).limit(1))
+    if not rows:
+        raise CollegeError("No college has this code. Check it with your teacher.")
+    college = rows[0]
+    if not college_active(college):
+        raise CollegeError("This college's ORINNCO plan is not active right now. Please tell your teacher.")
+    if my_membership(force=True):
+        raise CollegeError("Your account is already in a college.")
+    add_member(college, user["email"], role="student", full_name=user.get("full_name") or "", by="join code")
+    clear_caches()
+    return college
+
+
+# ------------------------------------------------------------------ homework and classwork
+def create_assignment(college, kind, title, instructions="", machine_id=None, machine_name=None, class_name="",
+                      due_at=None, by=""):
+    if kind not in KIND_LABELS:
+        raise CollegeError("Choose homework or classwork.")
+    title = (title or "").strip()
+    if len(title) < 2:
+        raise CollegeError("Please give the task a title.")
+    due = None
+    if due_at:
+        t = due_at if isinstance(due_at, dt.datetime) else parse_time(due_at)
+        if t and not t.tzinfo:
+            t = t.replace(tzinfo=IST)
+        due = t.astimezone(dt.timezone.utc).isoformat() if t else None
+    row = {"college_id": college["id"], "kind": kind, "title": title[:150], "instructions": (instructions or "").strip()[:3000] or None,
+           "machine_id": machine_id or None, "machine_name": (machine_name or None) and machine_name[:120],
+           "class_name": (class_name or "").strip()[:80] or None, "due_at": due, "status": "open", "created_by": (by or "")[:150] or None}
+    return _rows(_db().table("college_assignments").insert(row))[0]
+
+
+def list_assignments(college_id, status=None):
+    q = _db().table("college_assignments").select("*").eq("college_id", college_id)
+    if status:
+        q = q.eq("status", status)
+    return _rows(q.order("created_at", desc=True).limit(500))
+
+
+def set_assignment_status(college, assignment_id, status):
+    if status not in ("open", "closed"):
+        raise CollegeError("Unknown status.")
+    _db().table("college_assignments").update({"status": status}).eq("id", assignment_id).eq("college_id", college["id"]).execute()
+
+
+def delete_assignment(college, assignment_id):
+    _db().table("college_assignments").delete().eq("id", assignment_id).eq("college_id", college["id"]).execute()
+
+
+def assignments_for_member(member, college_id, status="open"):
+    """Tasks a student should see: all of the college's tasks, or the ones for their class."""
+    cls = (member.get("class_name") or "").strip().lower()
+    return [a for a in list_assignments(college_id, status)
+            if not a.get("class_name") or a["class_name"].strip().lower() == cls]
+
+
+def my_tasks(status="open"):
+    """(college, [(assignment, my submission or None), ...]) for the signed-in student."""
+    mem = my_membership()
+    if not is_student_member(mem):
+        return None, []
+    tasks = assignments_for_member(mem["member"], mem["college"]["id"], status)
+    subs = {s["assignment_id"]: s for s in _rows(_db().table("assignment_submissions").select("*")
+                                                 .eq("user_id", mem["member"]["user_id"]).eq("college_id", mem["college"]["id"]))}
+    return mem["college"], [(a, subs.get(a["id"])) for a in tasks]
+
+
+def pending_count():
+    """Open tasks the signed-in student has not submitted (for the button under the header)."""
+    cached = st.session_state.get("college_pending_cache")
+    user = _user()
+    if cached and user and cached["user"] == user["id"] and time.time() < cached["until"]:
+        return cached["n"]
+    n = 0
+    try:
+        _college, tasks = my_tasks()
+        n = sum(1 for _a, s in tasks if not s)
+    except Exception as exc:
+        log.warning("pending tasks not counted: %s", exc)
+    if user:
+        st.session_state["college_pending_cache"] = {"user": user["id"], "n": n, "until": time.time() + CACHE_SECONDS}
+    return n
+
+
+def open_tasks_for_machine(machine_id):
+    """Open tasks of the signed-in student that use this machine (for the Submit box under a result)."""
+    if not machine_id:
+        return None, []
+    try:
+        college, tasks = my_tasks()
+    except Exception as exc:
+        log.warning("tasks not read: %s", exc)
+        return None, []
+    return college, [(a, s) for a, s in tasks if a.get("machine_id") == machine_id]
+
+
+# ------------------------------------------------------------------ submissions
+def _assert_my_task(assignment):
+    mem = my_membership(force=True)
+    if not is_student_member(mem) or mem["college"]["id"] != assignment["college_id"]:
+        raise CollegeError("Only students of this college can submit this task.")
+    if not college_active(mem["college"]):
+        raise CollegeError("Your college's ORINNCO plan is not active right now.")
+    if assignment.get("status") != "open":
+        raise CollegeError("Your teacher has closed this task.")
+    return mem
+
+
+def submit_result(assignment, test_name, sample, values, res, note=""):
+    """Submit the machine test result the app just made (it cannot be typed in by the student)."""
+    mem = _assert_my_task(assignment)
+    row = {"assignment_id": assignment["id"], "college_id": assignment["college_id"], "user_id": mem["member"]["user_id"],
+           "machine_id": assignment.get("machine_id"), "test_name": (test_name or "")[:150], "sample": (sample or "")[:200],
+           "settings": _jsonable(values or {}), "headline": (res.get("headline") or "")[:300],
+           "verdict_level": (res.get("verdict") or ["", ""])[0][:20], "verdict": (res.get("verdict") or ["", ""])[1][:500],
+           "metrics": _jsonable([[a, b] for a, b in res.get("metrics", [])]), "note": (note or "").strip()[:3000] or None,
+           "submitted_at": _now().isoformat(), "grade": None, "feedback": None, "reviewed_at": None}
+    _db().table("assignment_submissions").upsert(row, on_conflict="assignment_id,user_id").execute()
+    st.session_state.pop("college_pending_cache", None)
+    log_activity("submission", assignment.get("machine_id"), assignment["title"])
+
+
+def submit_note(assignment, note):
+    """A written answer, for a task without a machine."""
+    note = (note or "").strip()
+    if len(note) < 2:
+        raise CollegeError("Please write your answer first.")
+    mem = _assert_my_task(assignment)
+    row = {"assignment_id": assignment["id"], "college_id": assignment["college_id"], "user_id": mem["member"]["user_id"],
+           "machine_id": assignment.get("machine_id"), "note": note[:3000], "submitted_at": _now().isoformat(),
+           "grade": None, "feedback": None, "reviewed_at": None}
+    _db().table("assignment_submissions").upsert(row, on_conflict="assignment_id,user_id").execute()
+    st.session_state.pop("college_pending_cache", None)
+    log_activity("submission", assignment.get("machine_id"), assignment["title"])
+
+
+def list_submissions(college_id, assignment_id=None):
+    q = _db().table("assignment_submissions").select("*").eq("college_id", college_id)
+    if assignment_id:
+        q = q.eq("assignment_id", assignment_id)
+    return _rows(q.order("submitted_at", desc=True).limit(2000))
+
+
+def review_submission(college, submission_id, grade="", feedback=""):
+    _db().table("assignment_submissions").update({
+        "grade": (grade or "").strip()[:20] or None, "feedback": (feedback or "").strip()[:2000] or None,
+        "reviewed_at": _now().isoformat()}).eq("id", submission_id).eq("college_id", college["id"]).execute()
+
+
+# ------------------------------------------------------------------ activity
+def _log(user_id, college_id, kind, machine_id=None, detail=None):
+    try:
+        _db().table("user_activity").insert({"user_id": user_id, "college_id": college_id, "kind": kind[:40],
+                                             "machine_id": (machine_id or None) and str(machine_id)[:80],
+                                             "detail": (detail or None) and str(detail)[:300]}).execute()
+    except Exception as exc:
+        log.info("activity not logged: %s", exc)
+
+
+def log_activity(kind, machine_id=None, detail=None, once_per_session=False):
+    """Record what the signed-in user did. Never raises; does nothing before the migration is run.
+    once_per_session: log a (kind, machine) pair only once in 30 minutes (for 'opened' events)."""
+    user = _user()
+    if not user or not ready():
+        return
+    if once_per_session:
+        seen = st.session_state.setdefault("college_logged", {})
+        key = f"{kind}:{machine_id}"
+        if time.time() - seen.get(key, 0) < 1800:
+            return
+        seen[key] = time.time()
+    try:
+        mem = my_membership()
+    except Exception:
+        mem = None
+    _log(user["id"], mem["college"]["id"] if mem else None, kind, machine_id, detail)
+
+
+def college_activity(college_id, days=30, limit=3000, user_id=None):
+    since = (_now() - dt.timedelta(days=days)).isoformat()
+    q = _db().table("user_activity").select("*").eq("college_id", college_id).gte("created_at", since)
+    if user_id:
+        q = q.eq("user_id", user_id)
+    return _rows(q.order("created_at", desc=True).limit(limit))
+
+
+def all_activity(days=7, limit=500):
+    since = (_now() - dt.timedelta(days=days)).isoformat()
+    return _rows(_db().table("user_activity").select("*").gte("created_at", since).order("created_at", desc=True).limit(limit))
+
+
+def member_stats(members, activity, submissions, days=7):
+    """Per user id: last active, tests run / machines opened in the last `days` days, results saved, submissions."""
+    cutoff = _now() - dt.timedelta(days=days)
+    stats = {m.get("user_id"): {"last": None, "tests": 0, "machines": set(), "saved": 0, "subs": 0}
+             for m in members if m.get("user_id")}
+    for a in activity:
+        s = stats.get(a.get("user_id"))
+        if s is None:
+            continue
+        t = parse_time(a.get("created_at"))
+        if t and (s["last"] is None or t > s["last"]):
+            s["last"] = t
+        if t and t >= cutoff:
+            if a["kind"] == "test_run":
+                s["tests"] += 1
+            if a.get("machine_id"):
+                s["machines"].add(a["machine_id"])
+        if a["kind"] == "result_saved":
+            s["saved"] += 1
+    for sub in submissions:
+        if sub.get("user_id") in stats:
+            stats[sub["user_id"]]["subs"] += 1
+    return stats
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def college_overview_rows():
+    """Owner list: every college with seats used, admins and students active in the last 7 days."""
+    out = []
+    week = (_now() - dt.timedelta(days=7)).isoformat()
+    for c in list_colleges():
+        members = list_members(c["id"])
+        active = {a["user_id"] for a in _rows(_db().table("user_activity").select("user_id").eq("college_id", c["id"])
+                                              .gte("created_at", week).limit(5000))}
+        admins = ", ".join(f"{ROLE_LABELS[m['role']]}: {m.get('full_name') or m['email']}" for m in members if m["role"] in ADMIN_ROLES)
+        out.append({"college": c, "students": seats_used(c["id"], members), "admins": admins,
+                    "active_7d": len(active), "pending": sum(1 for m in members if not m.get("user_id"))})
+    return out

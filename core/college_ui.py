@@ -1,0 +1,641 @@
+"""College portal screens.
+
+- The button just below the header that opens the portal.
+- The owner's view: every college, add a college with its two admins, change seats / dates /
+  admins, open any college's dashboard, and activity across ORINNCO.
+- A college admin's dashboard (Dean, HOD or Lab instructor): students, homework and classwork,
+  submissions with grades and feedback, and each student's activity.
+- A student's view: their tasks, an "Open machine" button, and their submissions.
+- Everyone else: what the college plan gives, and joining a college with its code.
+- The "Submit to my college" box under a machine test result.
+"""
+import datetime as dt
+from collections import Counter
+
+import pandas as pd
+import streamlit as st
+
+from core import college as C
+from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, SECOND_ADMIN_ROLES, TIERS, CollegeError
+
+LAB_PAGE = "lab_tools.py"
+PRICING_PAGE = "pricing.py"
+OWNER_CACHE = "college_owner_ok"
+
+CSS = """
+<style>
+.st-key-orinnco_subbtns { justify-content: center !important; flex-wrap: wrap !important; gap: 12px !important; }
+.st-key-orinnco_subbtns > div { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
+.st-key-orinnco_college { align-items: center !important; margin: 0 0 4px; }
+.st-key-orinnco_college > div { width: auto !important; }
+.st-key-orinnco_college button {
+    border-radius: 999px !important; padding: 4px 22px !important; min-height: 36px !important;
+    background: linear-gradient(90deg, #15803d, #0e7490) !important; color: #fff !important; font-weight: 700 !important;
+    border: 1px solid rgba(134,239,172,0.6) !important; box-shadow: 0 4px 18px rgba(34,197,94,0.3);
+}
+.cp-card { border: 1px solid rgba(56,189,248,0.35); border-radius: 14px; padding: 14px 18px; margin: 4px 0 12px;
+    background: linear-gradient(135deg, rgba(14,116,144,0.18), rgba(109,40,217,0.14)); }
+.cp-card h3 { margin: 0 0 4px; }
+.cp-muted { color: #94a3b8; font-size: 0.9rem; }
+.cp-badge { display: inline-block; padding: 1px 10px; margin-right: 6px; border-radius: 999px; font-size: 0.78rem;
+    border: 1px solid #2b3550; background: #13203d; color: #bae6fd; }
+.cp-badge.hw { background: #1e1b4b; border-color: #6366f1; color: #c7d2fe; }
+.cp-badge.cw { background: #052e16; border-color: #22c55e; color: #bbf7d0; }
+.cp-badge.late { background: #450a0a; border-color: #ef4444; color: #fecaca; }
+.cp-code { font-family: monospace; font-size: 1.25rem; letter-spacing: 3px; color: #fde68a; }
+</style>
+"""
+
+
+# ------------------------------------------------------------------ who is looking
+def _me():
+    return st.session_state.get("sb_user") or {}
+
+
+def _is_owner():
+    """The ORINNCO owner (Admin panel email, checked with Supabase). Cached for 5 minutes."""
+    from core.admin_tools import looks_like_admin, verify_admin
+    if not looks_like_admin():
+        return False
+    cached = st.session_state.get(OWNER_CACHE)
+    now = dt.datetime.now().timestamp()
+    if cached and cached["email"] == _me().get("email") and now < cached["until"]:
+        return cached["ok"]
+    ok = verify_admin()
+    st.session_state[OWNER_CACHE] = {"email": _me().get("email"), "ok": ok, "until": now + 300}
+    return ok
+
+
+def _name(m):
+    return m.get("full_name") or m["email"]
+
+
+def _machines():
+    from core.labdata import MACHINES
+    return sorted(MACHINES, key=lambda m: (m["category"], m["name"]))
+
+
+def _machine_name(mid):
+    from core.labdata import BY_ID
+    return BY_ID[mid]["name"] if mid in BY_ID else (mid or "")
+
+
+def _due_text(a):
+    if not a.get("due_at"):
+        return "No due date"
+    return "Due " + C.ist(a["due_at"])
+
+
+def _is_late(a, sub=None):
+    due = C.parse_time(a.get("due_at"))
+    if not due:
+        return False
+    when = C.parse_time(sub["submitted_at"]) if sub else C._now()
+    return bool(when and when > due)
+
+
+def _kind_badge(kind):
+    return f'<span class="cp-badge {"hw" if kind == "homework" else "cw"}">{KIND_LABELS.get(kind, kind)}</span>'
+
+
+# ------------------------------------------------------------------ button under the header
+def portal_label():
+    try:
+        from core.admin_tools import looks_like_admin
+        if looks_like_admin():
+            return "🏫 Colleges · Admin"
+        mem = C.my_membership()
+        if C.is_admin_member(mem):
+            return "🏫 College dashboard"
+        if C.is_student_member(mem):
+            n = C.pending_count()
+            return f"🏫 My college · {n} task{'s' if n != 1 else ''} to do" if n else "🏫 My college"
+    except Exception:
+        pass
+    return "🏫 For colleges"
+
+
+def render_portal_button(page):
+    """The College portal button just below the header (signed-in users)."""
+    st.markdown(CSS, unsafe_allow_html=True)
+    with st.container(key="orinnco_college"):
+        if st.button(portal_label(), key="open_college_portal"):
+            st.switch_page(page)
+
+
+# ------------------------------------------------------------------ the page
+def render_page():
+    st.markdown(CSS, unsafe_allow_html=True)
+    st.title("🏫 College portal")
+    user = _me()
+    if not user:
+        st.info("Please log in or create a free account to use the College portal.")
+        return
+    owner = _is_owner()
+    if not C.ready():
+        if owner:
+            st.warning("The college tables are not in the database yet. In Supabase, open **SQL Editor**, run "
+                       "`supabase/migrations/20261220120000_college_portal.sql` once, then reload this page.")
+        else:
+            st.info("The College portal is being set up. Please check again soon.")
+        _visitor_info()
+        return
+    mem = C.my_membership()
+    if owner:
+        _owner_view()
+    elif C.is_admin_member(mem):
+        _dashboard(mem["college"], actor=mem["member"], owner=False)
+    elif C.is_student_member(mem):
+        _student_view(mem)
+    else:
+        _visitor_view()
+
+
+# ------------------------------------------------------------------ visitors
+def _visitor_info():
+    try:
+        from core.billing import COLLEGE_PLANS
+    except Exception:
+        COLLEGE_PLANS = []
+    st.markdown(
+        "Colleges can give ORINNCO Premium to their students. Each college gets **two admins**, a **Dean** and an "
+        "**HOD or Lab instructor**, who can:\n"
+        "- see every student's activity: machines practised, tests run, results saved;\n"
+        "- give **homework** and **classwork** on any machine, with a due date;\n"
+        "- see each submission with the real test result, and give a grade and feedback.")
+    if COLLEGE_PLANS:
+        cols = st.columns(len(COLLEGE_PLANS))
+        for col, plan in zip(cols, COLLEGE_PLANS):
+            with col.container(border=True):
+                st.markdown(f"**{plan[0]}**  \n{plan[1]}")
+                if len(plan) > 2:
+                    st.caption(plan[2])
+
+
+def _visitor_view():
+    _visitor_info()
+    st.divider()
+    left, right = st.columns(2)
+    with left:
+        st.markdown("#### 🎓 Join your college")
+        st.caption("Your teacher shares an 8-character college code. Enter it to join and get Premium through your college.")
+        with st.form("cp_join"):
+            code = st.text_input("College code", placeholder="e.g. K7M2QX9P", max_chars=12)
+            if st.form_submit_button("Join college", type="primary"):
+                try:
+                    college = C.join_with_code(code)
+                    st.success(f"You joined {college['name']}. Your Premium through the college is ready.")
+                    st.rerun()
+                except CollegeError as exc:
+                    st.warning(str(exc))
+                except Exception:
+                    st.error("Could not join right now. Please try again.")
+    with right:
+        st.markdown("#### 🏫 Want ORINNCO for your college?")
+        st.caption("Send the request from the Pricing page and we will set up your college with its two admins.")
+        try:
+            st.page_link(PRICING_PAGE, label="Ask for the college plan →", icon="💎")
+        except Exception:  # page not registered (for example when this page runs on its own)
+            st.markdown("[💎 Ask for the college plan →](/pricing)")
+
+
+# ------------------------------------------------------------------ owner
+def _owner_view():
+    t_all, t_add, t_act = st.tabs(["🏫 All colleges", "➕ Add a college", "📈 Activity across ORINNCO"])
+    with t_all:
+        rows = C.college_overview_rows()
+        if not rows:
+            st.info("No colleges yet. When a college buys the college plan, add it in **Add a college**.")
+        else:
+            st.dataframe(pd.DataFrame([{
+                "College": r["college"]["name"], "Plan": TIERS.get(r["college"]["tier"], ("",))[0],
+                "Students": f"{r['students']} / {r['college']['seat_limit']}", "Active (7 days)": r["active_7d"],
+                "Invited, not joined": r["pending"], "Admins": r["admins"],
+                "Valid until": C.ist(r["college"]["valid_until"], "%d %b %Y"),
+                "Status": "Active" if C.college_active(r["college"]) else "Paused / ended",
+            } for r in rows]), hide_index=True, width="stretch")
+            names = [r["college"]["name"] for r in rows]
+            i = st.selectbox("Open a college", range(len(rows)), format_func=names.__getitem__, key="cp_owner_pick")
+            college = rows[i]["college"]
+            _owner_controls(college)
+            _dashboard(college, actor=None, owner=True)
+    with t_add:
+        _add_college_form()
+    with t_act:
+        _all_activity()
+
+
+def _add_college_form():
+    st.caption("Add a college after it buys (or you give it) the college plan. Its students and admins get Premium until the date below.")
+    with st.form("cp_add_college", clear_on_submit=False):
+        name = st.text_input("College name *")
+        c1, c2, c3 = st.columns(3)
+        tier = c1.selectbox("Plan", list(TIERS), format_func=lambda t: TIERS[t][0])
+        seats = c2.number_input("Student seats", min_value=1, max_value=100000, value=100, step=10,
+                                help="Department plan: 100, Campus plan: 300.")
+        until = c3.date_input("Valid until", value=dt.date.today() + dt.timedelta(days=365))
+        city = st.text_input("City")
+        st.markdown("**Admin 1: Dean**")
+        d1, d2 = st.columns(2)
+        dean_email = d1.text_input("Dean's email *")
+        dean_name = d2.text_input("Dean's name")
+        st.markdown("**Admin 2: HOD or Lab instructor**")
+        s1, s2, s3 = st.columns([1, 2, 2])
+        second_role = s1.selectbox("Role", SECOND_ADMIN_ROLES, format_func=ROLE_LABELS.get)
+        second_email = s2.text_input("Email")
+        second_name = s3.text_input("Name")
+        note = st.text_area("Private note (only you see it)", height=70)
+        if st.form_submit_button("➕ Add college", type="primary"):
+            try:
+                college = C.create_college(name, tier, seats, until, dean_email, dean_name, second_email, second_name,
+                                           second_role, city=city, note=note, by=_me().get("email", ""))
+                st.success(f"{college['name']} added. College code for students: {college['join_code']}. "
+                           "The admins see their dashboard when they log in with these emails.")
+            except CollegeError as exc:
+                st.warning(str(exc))
+            except Exception as exc:
+                st.error(f"Could not add the college: {exc}")
+
+
+def _owner_controls(college):
+    with st.expander(f"⚙️ Owner controls for {college['name']}"):
+        with st.form(f"cp_edit_{college['id']}"):
+            c1, c2, c3 = st.columns(3)
+            seats = c1.number_input("Student seats", min_value=1, max_value=100000, value=int(college["seat_limit"]))
+            until = c2.date_input("Valid until", value=(C.parse_time(college["valid_until"]) or C._now()).astimezone(C.IST).date())
+            status = c3.selectbox("Status", ["active", "paused"], index=0 if college["status"] == "active" else 1,
+                                  format_func=str.title)
+            name = st.text_input("College name", value=college["name"])
+            city = st.text_input("City", value=college.get("city") or "")
+            note = st.text_area("Private note", value=college.get("note") or "", height=70)
+            if st.form_submit_button("Save changes"):
+                try:
+                    C.update_college(college, name=name, seat_limit=seats, valid_until=until, status=status, city=city, note=note)
+                    st.success("Saved. The Premium of everyone in the college now follows these dates and status.")
+                    st.rerun()
+                except CollegeError as exc:
+                    st.warning(str(exc))
+        st.markdown("**Change an admin** (the person who had that admin slot leaves the college)")
+        with st.form(f"cp_admin_{college['id']}"):
+            a1, a2, a3 = st.columns([1, 2, 2])
+            role = a1.selectbox("Admin", ADMIN_ROLES, format_func=ROLE_LABELS.get)
+            email = a2.text_input("Email")
+            full_name = a3.text_input("Name")
+            if st.form_submit_button("Set admin"):
+                try:
+                    C.set_admin(college, role, email, full_name, by=_me().get("email", ""))
+                    st.success(f"{ROLE_LABELS[role]} set to {email}.")
+                    st.rerun()
+                except CollegeError as exc:
+                    st.warning(str(exc))
+        if college.get("note"):
+            st.caption(f"Note: {college['note']}")
+
+
+def _all_activity():
+    rows = C.all_activity(days=7, limit=500)
+    if not rows:
+        st.info("No activity in the last 7 days yet. Activity is recorded from now on, when people open machines and run tests.")
+        return
+    names = {}
+    try:
+        from core.admin_tools import list_users
+        names = {u["id"]: (u.get("name") or u["email"]) for u in list_users()}
+    except Exception:
+        pass
+    colleges = {c["id"]: c["name"] for c in C.list_colleges()}
+    st.dataframe(pd.DataFrame([{
+        "Time": C.ist(a["created_at"]), "User": names.get(a["user_id"], a["user_id"][:8]),
+        "College": colleges.get(a.get("college_id"), "-"), "What": ACTIVITY_LABELS.get(a["kind"], a["kind"]),
+        "Machine": _machine_name(a.get("machine_id")), "Detail": a.get("detail") or "",
+    } for a in rows]), hide_index=True, width="stretch", height=480)
+
+
+# ------------------------------------------------------------------ college dashboard (admins and owner)
+def _dashboard(college, actor, owner):
+    by = (actor or {}).get("email") or _me().get("email", "")
+    members = C.list_members(college["id"])
+    students = [m for m in members if m["role"] == "student"]
+    admins = [m for m in members if m["role"] in ADMIN_ROLES]
+    activity = C.college_activity(college["id"], days=30)
+    subs = C.list_submissions(college["id"])
+    tasks = C.list_assignments(college["id"])
+    stats = C.member_stats(members, activity, subs)
+
+    who = f"{ROLE_LABELS[actor['role']]} · {_name(actor)}" if actor else "ORINNCO owner view"
+    st.markdown(
+        f'<div class="cp-card"><h3>{college["name"]}</h3>'
+        f'<span class="cp-muted">{who} · {TIERS.get(college["tier"], ("",))[0]} · '
+        f'{len(students)} / {college["seat_limit"]} student seats · valid until {C.ist(college["valid_until"], "%d %b %Y")}</span></div>',
+        unsafe_allow_html=True)
+    if not C.college_active(college):
+        st.error("This college's plan is paused or has ended, so its students do not have Premium now. "
+                 + ("Change it in Owner controls." if owner else "Please write to orinnco@zohomail.in to renew."))
+    code_col, btn_col = st.columns([4, 1])
+    code_col.markdown(f'Students can join themselves with this college code: <span class="cp-code">{college["join_code"]}</span>',
+                      unsafe_allow_html=True)
+    if btn_col.button("New code", key=f"cp_code_{college['id']}", help="Make a new code. The old code stops working."):
+        C.regenerate_join_code(college)
+        st.rerun()
+
+    names = ["📊 Overview", "👩‍🎓 Students", "📝 Homework & classwork", "📥 Submissions", "📈 Activity", "👥 Admins"]
+    t = dict(zip(names, st.tabs(names, key=f"cp_tabs_{college['id']}")))
+    with t["📊 Overview"]:
+        _overview(college, students, activity, subs, tasks, stats)
+    with t["👩‍🎓 Students"]:
+        _students_tab(college, students, stats, by)
+    with t["📝 Homework & classwork"]:
+        _tasks_tab(college, students, tasks, subs, by)
+    with t["📥 Submissions"]:
+        _submissions_tab(college, members, students, tasks, subs)
+    with t["📈 Activity"]:
+        _activity_tab(members, activity)
+    with t["👥 Admins"]:
+        st.dataframe(pd.DataFrame([{"Role": ROLE_LABELS[m["role"]], "Name": m.get("full_name") or "", "Email": m["email"],
+                                    "Joined": "Yes" if m.get("user_id") else "Invited (not logged in yet)"} for m in admins]),
+                     hide_index=True, width="stretch")
+        st.caption("Each college has two admins: one Dean and one HOD or Lab instructor. "
+                   + ("Change them in Owner controls above." if owner else "To change an admin, write to orinnco@zohomail.in."))
+
+
+def _overview(college, students, activity, subs, tasks, stats):
+    week = C._now() - dt.timedelta(days=7)
+    recent = [a for a in activity if (C.parse_time(a["created_at"]) or week) >= week]
+    student_ids = {m["user_id"] for m in students if m.get("user_id")}
+    active = {a["user_id"] for a in recent if a["user_id"] in student_ids}
+    c = st.columns(5)
+    c[0].metric("Students joined", f"{len(student_ids)} / {len(students)}")
+    c[1].metric("Active in last 7 days", len(active))
+    c[2].metric("Tests run (7 days)", sum(1 for a in recent if a["kind"] == "test_run" and a["user_id"] in student_ids))
+    c[3].metric("Open tasks", sum(1 for x in tasks if x["status"] == "open"))
+    c[4].metric("Waiting for review", sum(1 for s in subs if not s.get("reviewed_at")))
+    days = [(dt.date.today() - dt.timedelta(days=i)) for i in range(13, -1, -1)]
+    per_day = Counter(C.parse_time(a["created_at"]).astimezone(C.IST).date() for a in activity
+                      if a["kind"] == "test_run" and a["user_id"] in student_ids and C.parse_time(a["created_at"]))
+    st.markdown("**Tests run by students, last 14 days**")
+    st.bar_chart(pd.DataFrame({"Tests run": [per_day.get(d, 0) for d in days]}, index=[d.strftime("%d %b") for d in days]),
+                 height=220)
+    top = Counter(a["machine_id"] for a in recent if a.get("machine_id") and a["user_id"] in student_ids)
+    if top:
+        st.markdown("**Most practised machines this week**")
+        st.dataframe(pd.DataFrame([{"Machine": _machine_name(mid), "Actions": n} for mid, n in top.most_common(8)]),
+                     hide_index=True, width="stretch")
+    if not student_ids:
+        st.info("No student has joined yet. Add their emails in the Students tab, or share the college code.")
+
+
+def _students_tab(college, students, stats, by):
+    with st.form(f"cp_add_students_{college['id']}", clear_on_submit=True):
+        st.markdown("**Add students** (one email per line, or separated by commas)")
+        emails = st.text_area("Student emails", height=110, label_visibility="collapsed",
+                              placeholder="riya@example.com\naman@example.com")
+        cls = st.text_input("Class / batch (optional)", placeholder="e.g. BMLT 2nd year")
+        if st.form_submit_button("Add students", type="primary"):
+            out = C.add_students(college, emails, cls, by=by)
+            if out["added"]:
+                st.success(f"Added {len(out['added'])}: they have Premium now.")
+            if out["invited"]:
+                st.info(f"Invited {len(out['invited'])}: they get Premium as soon as they sign up or log in with that email.")
+            for e in out["errors"]:
+                st.warning(e)
+            if out["added"] or out["invited"]:
+                st.rerun()
+    if not students:
+        st.caption("No students yet.")
+        return
+    st.dataframe(pd.DataFrame([{
+        "Name": m.get("full_name") or "", "Email": m["email"], "Class": m.get("class_name") or "",
+        "Joined": "Yes" if m.get("user_id") else "Invited",
+        "Last active": C.ist(stats.get(m.get("user_id"), {}).get("last")) if stats.get(m.get("user_id"), {}).get("last") else "-",
+        "Tests (7 days)": stats.get(m.get("user_id"), {}).get("tests", 0),
+        "Machines (7 days)": len(stats.get(m.get("user_id"), {}).get("machines", ())),
+        "Saved results": stats.get(m.get("user_id"), {}).get("saved", 0),
+        "Submissions": stats.get(m.get("user_id"), {}).get("subs", 0),
+    } for m in students]), hide_index=True, width="stretch")
+    with st.expander("✏️ Change a student's class, or remove a student"):
+        labels = [f"{_name(m)} ({m['email']})" for m in students]
+        i = st.selectbox("Student", range(len(students)), format_func=labels.__getitem__, key=f"cp_stu_{college['id']}")
+        m = students[i]
+        new_cls = st.text_input("Class / batch", value=m.get("class_name") or "", key=f"cp_stucls_{m['id']}")
+        a, b = st.columns(2)
+        if a.button("Save class", key=f"cp_stusave_{m['id']}"):
+            C.update_member(college, m["id"], class_name=new_cls)
+            st.rerun()
+        sure = b.checkbox("Yes, remove this student", key=f"cp_stusure_{m['id']}")
+        if b.button("Remove from college", key=f"cp_sturm_{m['id']}", disabled=not sure):
+            C.remove_member(college, m["id"])
+            st.success("Removed. Their Premium through the college has ended.")
+            st.rerun()
+
+
+def _class_names(students):
+    return sorted({m["class_name"] for m in students if m.get("class_name")})
+
+
+def _tasks_tab(college, students, tasks, subs, by):
+    machines = _machines()
+    with st.form(f"cp_new_task_{college['id']}", clear_on_submit=True):
+        st.markdown("**Give new homework or classwork**")
+        k1, k2 = st.columns([1, 3])
+        kind = k1.radio("Type", list(KIND_LABELS), format_func=KIND_LABELS.get, horizontal=True)
+        title = k2.text_input("Title *", placeholder="e.g. Run a PCR and note the band size")
+        mi = st.selectbox("Machine", range(len(machines) + 1),
+                          format_func=lambda i: "No machine (students write an answer)" if i == 0 else
+                          f"{machines[i - 1]['name']} · {machines[i - 1]['category']}")
+        classes = _class_names(students)
+        c1, c2, c3 = st.columns(3)
+        cls = c1.selectbox("For", [""] + classes, format_func=lambda c: c or "All students")
+        due_d = c2.date_input("Due date", value=dt.date.today() + dt.timedelta(days=3))
+        due_t = c3.time_input("Due time", value=dt.time(23, 59))
+        instr = st.text_area("Instructions", height=90,
+                             placeholder="What should students do, and what should they write in their note?")
+        if st.form_submit_button("📝 Give task", type="primary"):
+            try:
+                m = machines[mi - 1] if mi else None
+                C.create_assignment(college, kind, title, instr, m and m["id"], m and m["name"], cls,
+                                    dt.datetime.combine(due_d, due_t), by=by)
+                st.success("Task given. Students see it in their College portal"
+                           + (" and under the result of that machine." if m else "."))
+                st.rerun()
+            except CollegeError as exc:
+                st.warning(str(exc))
+    if not tasks:
+        st.caption("No tasks yet.")
+        return
+    done = Counter(s["assignment_id"] for s in subs)
+    for a in tasks:
+        expected = sum(1 for m in students if m.get("user_id") and
+                       (not a.get("class_name") or (m.get("class_name") or "").lower() == a["class_name"].lower()))
+        with st.container(border=True):
+            st.markdown(_kind_badge(a["kind"]) + f'<b>{a["title"]}</b>' +
+                        ('' if a["status"] == "open" else ' <span class="cp-badge">Closed</span>'), unsafe_allow_html=True)
+            st.caption(" · ".join(filter(None, [
+                f"Machine: {a['machine_name']}" if a.get("machine_name") else "Written answer",
+                f"For: {a['class_name']}" if a.get("class_name") else "For: all students",
+                _due_text(a), f"Submitted: {done.get(a['id'], 0)} / {expected}"])))
+            if a.get("instructions"):
+                st.markdown(a["instructions"])
+            b1, b2, b3 = st.columns([1, 1, 2])
+            if a["status"] == "open":
+                if b1.button("Close task", key=f"cp_close_{a['id']}", help="Students cannot submit after this."):
+                    C.set_assignment_status(college, a["id"], "closed")
+                    st.rerun()
+            elif b1.button("Reopen", key=f"cp_open_{a['id']}"):
+                C.set_assignment_status(college, a["id"], "open")
+                st.rerun()
+            sure = b3.checkbox("Delete with its submissions", key=f"cp_delsure_{a['id']}")
+            if b2.button("Delete", key=f"cp_del_{a['id']}", disabled=not sure):
+                C.delete_assignment(college, a["id"])
+                st.rerun()
+
+
+def _submissions_tab(college, members, students, tasks, subs):
+    if not tasks:
+        st.caption("Give a task first. Submissions appear here.")
+        return
+    by_user = {m["user_id"]: m for m in members if m.get("user_id")}
+    labels = [f"{KIND_LABELS[a['kind']]}: {a['title']}" for a in tasks]
+    i = st.selectbox("Task", range(len(tasks)), format_func=labels.__getitem__, key=f"cp_subtask_{college['id']}")
+    a = tasks[i]
+    these = [s for s in subs if s["assignment_id"] == a["id"]]
+    expected = [m for m in students if m.get("user_id") and
+                (not a.get("class_name") or (m.get("class_name") or "").lower() == a["class_name"].lower())]
+    st.caption(f"{len(these)} of {len(expected)} students submitted · {_due_text(a)}")
+    if these:
+        st.dataframe(pd.DataFrame([{
+            "Student": _name(by_user[s["user_id"]]) if s["user_id"] in by_user else s["user_id"][:8],
+            "Submitted": C.ist(s["submitted_at"]) + (" (late)" if _is_late(a, s) else ""),
+            "Test": s.get("test_name") or "", "Sample": s.get("sample") or "", "Result": s.get("headline") or "",
+            "Check": {"good": "✅ Good", "warn": "⚠️ Check", "bad": "❌ Problem"}.get(s.get("verdict_level") or "", ""),
+            "Readings": "; ".join(f"{x}: {y}" for x, y in (s.get("metrics") or [])[:4]),
+            "Student's note": s.get("note") or "", "Grade": s.get("grade") or "", "Feedback": s.get("feedback") or "",
+        } for s in these]), hide_index=True, width="stretch")
+        with st.form(f"cp_review_{a['id']}"):
+            st.markdown("**Grade and feedback**")
+            names = [_name(by_user[s["user_id"]]) if s["user_id"] in by_user else s["user_id"][:8] for s in these]
+            j = st.selectbox("Submission", range(len(these)), format_func=names.__getitem__)
+            g1, g2 = st.columns([1, 3])
+            grade = g1.text_input("Grade", placeholder="e.g. A or 8/10", max_chars=20)
+            fb = g2.text_input("Feedback", placeholder="Shown to the student")
+            if st.form_submit_button("Save"):
+                C.review_submission(college, these[j]["id"], grade, fb)
+                st.success("Saved. The student sees it in their College portal.")
+                st.rerun()
+    missing = [m for m in expected if m["user_id"] not in {s["user_id"] for s in these}]
+    if missing:
+        st.markdown("**Not submitted yet:** " + ", ".join(_name(m) for m in missing))
+
+
+def _activity_tab(members, activity):
+    people = [m for m in members if m.get("user_id")]
+    by_user = {m["user_id"]: m for m in people}
+    labels = ["All people"] + [f"{_name(m)} ({ROLE_LABELS[m['role']]})" for m in people]
+    i = st.selectbox("Show", range(len(labels)), format_func=labels.__getitem__, key="cp_act_who")
+    rows = activity if i == 0 else [a for a in activity if a["user_id"] == people[i - 1]["user_id"]]
+    if not rows:
+        st.info("No activity in the last 30 days.")
+        return
+    st.caption("Last 30 days. Recorded when someone opens a machine, opens its hands-on practical, runs a test, saves a result, submits work or earns a certificate.")
+    st.dataframe(pd.DataFrame([{
+        "Time": C.ist(a["created_at"]), "Who": _name(by_user[a["user_id"]]) if a["user_id"] in by_user else "-",
+        "What": ACTIVITY_LABELS.get(a["kind"], a["kind"]), "Machine": _machine_name(a.get("machine_id")),
+        "Detail": a.get("detail") or "",
+    } for a in rows[:500]]), hide_index=True, width="stretch", height=460)
+
+
+# ------------------------------------------------------------------ students
+def _open_machine(mid):
+    st.session_state["lab_sel"] = mid
+    st.switch_page(LAB_PAGE)
+
+
+def _student_view(mem):
+    college, member = mem["college"], mem["member"]
+    st.markdown(
+        f'<div class="cp-card"><h3>{college["name"]}</h3><span class="cp-muted">'
+        f'You have ORINNCO Premium through your college until {C.ist(college["valid_until"], "%d %b %Y")}'
+        + (f' · Class: {member["class_name"]}' if member.get("class_name") else "") + '</span></div>',
+        unsafe_allow_html=True)
+    if not C.college_active(college):
+        st.warning("Your college's ORINNCO plan is not active right now. Please tell your teacher.")
+    _college, tasks = C.my_tasks("open")
+    todo = [(a, s) for a, s in tasks if not s]
+    st.markdown(f"### 📝 Your tasks ({len(todo)} to do)")
+    if not tasks:
+        st.info("No homework or classwork right now. Your teacher's tasks appear here.")
+    for a, s in sorted(tasks, key=lambda x: (x[1] is not None, x[0].get("due_at") or "9999")):
+        with st.container(border=True):
+            late = _is_late(a, s)
+            st.markdown(_kind_badge(a["kind"]) + f"<b>{a['title']}</b>" +
+                        (' <span class="cp-badge late">Late</span>' if late and not s else ""), unsafe_allow_html=True)
+            st.caption(" · ".join(filter(None, [f"Machine: {a['machine_name']}" if a.get("machine_name") else "Written answer",
+                                                _due_text(a)])))
+            if a.get("instructions"):
+                st.markdown(a["instructions"])
+            if s:
+                st.success(f"Submitted on {C.ist(s['submitted_at'])}" + (f" · Result: {s['headline']}" if s.get("headline") else ""))
+                if s.get("reviewed_at"):
+                    st.info(f"Grade: **{s.get('grade') or '-'}** · Feedback: {s.get('feedback') or '-'}")
+            if a.get("machine_id"):
+                st.caption("Open the machine, run the test in **🧪 Use the machine**, then press **📤 Submit to my college** under the result."
+                           + (" Sending again replaces your earlier submission." if s else ""))
+                if st.button(f"🧪 Open {a['machine_name'] or _machine_name(a['machine_id'])}", key=f"cp_go_{a['id']}"):
+                    _open_machine(a["machine_id"])
+            else:
+                with st.form(f"cp_ans_{a['id']}"):
+                    ans = st.text_area("Your answer", value=(s or {}).get("note") or "", height=110)
+                    if st.form_submit_button("📤 Submit answer", type="primary"):
+                        try:
+                            C.submit_note(a, ans)
+                            st.success("Submitted. Your teacher can see it now.")
+                            st.rerun()
+                        except CollegeError as exc:
+                            st.warning(str(exc))
+    _c, closed = C.my_tasks("closed")
+    if closed:
+        with st.expander(f"Closed tasks ({len(closed)})"):
+            for a, s in closed:
+                st.markdown(f"- {KIND_LABELS[a['kind']]}: **{a['title']}** · "
+                            + (f"submitted, grade {s.get('grade') or '-'}" if s else "not submitted"))
+    week = C.college_activity(college["id"], days=7, user_id=member["user_id"])
+    st.markdown("### 📈 Your week")
+    c = st.columns(3)
+    c[0].metric("Tests run", sum(1 for x in week if x["kind"] == "test_run"))
+    c[1].metric("Machines practised", len({x["machine_id"] for x in week if x.get("machine_id")}))
+    c[2].metric("Results saved", sum(1 for x in week if x["kind"] == "result_saved"))
+    st.caption("Your college's admins can see your activity and submissions on ORINNCO.")
+
+
+# ------------------------------------------------------------------ under a machine result
+def render_submit_box(m, data, prefix):
+    """'Submit to my college' under a test result, for a student with an open task on this machine."""
+    if not _me() or not data:
+        return
+    try:
+        if not C.ready():
+            return
+        mem = C.my_membership()
+        if not C.is_student_member(mem):
+            return
+        college, tasks = C.open_tasks_for_machine(m["id"])
+    except Exception:
+        return
+    if not tasks:
+        return
+    with st.container(border=True):
+        st.markdown(f"**📤 Submit this result to {college['name']}**")
+        labels = [f"{KIND_LABELS[a['kind']]}: {a['title']} · {_due_text(a)}" + (" (already submitted, this replaces it)" if s else "")
+                  for a, s in tasks]
+        i = st.selectbox("Task", range(len(tasks)), format_func=labels.__getitem__, key=f"{prefix}_cp_task_{m['id']}") \
+            if len(tasks) > 1 else 0
+        if len(tasks) == 1:
+            st.caption(labels[0])
+        note = st.text_input("Note for your teacher (optional)", key=f"{prefix}_cp_note_{m['id']}", max_chars=3000)
+        if st.button("📤 Submit to my college", key=f"{prefix}_cp_submit_{m['id']}", type="primary"):
+            try:
+                C.submit_result(tasks[i][0], data.get("test"), data.get("sample"), data.get("values"), data["res"], note)
+                st.success("Submitted. Your teacher can see this result now.")
+            except CollegeError as exc:
+                st.warning(str(exc))
+            except Exception:
+                st.error("Could not submit right now. Please try again.")

@@ -39,11 +39,12 @@ legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_pa
 pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pricing")
 admin_page = st.Page("admin.py", title="Admin", icon="🛠️", url_path="admin")
 lab_page = st.Page("lab_tools.py", title="Laboratory Tools", icon="🧪", url_path="lab-tools")
+college_page = st.Page("college_portal.py", title="College portal", icon="🏫", url_path="college")
 # LOGIN_GATE: before login only the home page (login / sign up), the policies and the plans exist.
 # Every tool, Laboratory Tools included, needs an account.
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
-    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page, pricing_page, lab_page] + ([admin_page] if looks_like_admin() else []), position="hidden")
+    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page, pricing_page, lab_page, college_page] + ([admin_page] if looks_like_admin() else []), position="hidden")
 else:
     pg = st.navigation([home, legal_page, pricing_page], position="hidden")
 
@@ -55,9 +56,18 @@ with st.container(key="orinnco_subbar"):
         from core.lab_tools import render_lab_tools_button
     except ImportError:
         render_lab_tools_button = None
-    if logged_in and render_lab_tools_button:
-        # after a refresh the open machine comes back (?machine=...); on the full Laboratory Tools page it opens there
-        render_lab_tools_button(auto_open=pg.url_path != lab_page.url_path)
+    if logged_in:
+        try:  # the two buttons side by side
+            buttons = st.container(horizontal=True, gap="small", key="orinnco_subbtns")
+        except TypeError:  # older Streamlit without horizontal containers
+            buttons = st.container(key="orinnco_subbtns")
+        with buttons:
+            if render_lab_tools_button:
+                # after a refresh the open machine comes back (?machine=...); on the full Laboratory Tools page it opens there
+                render_lab_tools_button(auto_open=pg.url_path != lab_page.url_path)
+            # College portal: college admins see their students' activity and give homework / classwork
+            from core.college_ui import render_portal_button
+            render_portal_button(college_page)
     if logged_in and pg.url_path != home.url_path:
         from core.tool_grid import render_back_to_tools
         render_back_to_tools()

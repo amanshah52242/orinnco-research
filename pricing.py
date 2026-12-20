@@ -169,6 +169,11 @@ with tab_mine:
                     else:
                         try:
                             cid = issue_certificate(user, full_name, course_id, result)
+                            try:
+                                from core.college import log_activity
+                                log_activity("certificate", None, COURSES[course_id]["title"])
+                            except Exception:
+                                pass
                             st.success(f"🎉 Passed with {round(result * 100)}%! Certificate **{cid}** is ready below.")
                         except Exception:
                             st.error("You passed, but the certificate could not be saved. Please try again.")

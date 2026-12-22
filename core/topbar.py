@@ -432,7 +432,7 @@ def render_topbar():
                     open_target(("profile", "Subscription"))
             elif st.button("⭐ Upgrade", key="topbar_upgrade",
                            help="Free during launch" if billing.free_for_me() else "See plans"):
-                st.switch_page("pricing.py")
+                open_target(("page", "pricing.py"))
             _profile_menu(user, is_admin)
         else:
             if st.button("Log in", key="topbar_login"):

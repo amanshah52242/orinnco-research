@@ -298,12 +298,12 @@ def menu_panel(is_admin):
         if st.button("🧰 All tools (Dashboard)", key="menu_home", width="stretch", type="primary"):
             open_target(("page", HOME))
 
-        st.caption("⭐ PREMIUM")
+        st.caption("⭐ PLAN & PREMIUM FEATURES")
         name, label = billing.plan_name(), billing.plan_label()
         left = billing.days_left()
         extra = f"{left} days left" if left is not None and left < 3650 else ""
         st.markdown(f'<div class="orinnco-plan-card"><b>Your plan: {html.escape(name)}</b>'
-                    f"<small>{html.escape(label)}{' · ' + extra if extra else ''}</small></div>",
+                    f"<small>{html.escape(label if label.strip().casefold() != name.strip().casefold() else '')}{' · ' + extra if extra else ''}</small></div>",
                     unsafe_allow_html=True)
         pro = billing.is_pro()
         for i, (icon, fname, desc, target) in enumerate(PREMIUM_FEATURES):

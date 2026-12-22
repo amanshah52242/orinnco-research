@@ -191,7 +191,11 @@ elif section == "Subscription":
                 try:
                     n = billing.check_my_pending_payments()
                     billing.get_subscription(force=True)
-                    st.success("Payment found. Your plan is now active. 🎉") if n else st.info("No new paid payment found yet.")
+                    if n:
+                        st.success("Payment found. Your plan is now active. 🎉")
+                        st.rerun()
+                    else:
+                        st.info("No new paid payment found yet.")
                 except Exception:
                     st.warning("Could not reach the payment service right now. Please try again in a minute.")
     with c:

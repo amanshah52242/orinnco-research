@@ -206,8 +206,6 @@ if page == "Dashboard":
              "Add your name and college / institute in My Profile."),
             ("Build your research library", bool(papers),
              "Search PubMed or Europe PMC and save useful papers."),
-            ("Explore scientific tools", True,
-             "Open DNA/RNA, protein, literature and biological database tools."),
         ]
         completed_tasks = sum(1 for _, done, _ in tasks if done)
         st.progress(completed_tasks / len(tasks), text=f"{completed_tasks} of {len(tasks)} steps completed")

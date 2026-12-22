@@ -328,6 +328,39 @@ def login_dialog():
     render_auth_forms("dialog")
 
 
+@st.dialog("Share feedback")
+def feedback_dialog():
+    """Collect feedback and prepare an email to the ORINNCO team."""
+    from urllib.parse import quote
+
+    user = st.session_state.get("sb_user") or {}
+    st.write("Help us improve ORINNCO. Your feedback is valuable.")
+    category = st.selectbox(
+        "Feedback type",
+        ["General feedback", "Bug report", "Feature request", "Content suggestion"],
+        key="feedback_category",
+    )
+    message = st.text_area(
+        "Your feedback",
+        placeholder="Tell us what worked well or what we should improve...",
+        height=150,
+        key="feedback_message",
+    )
+    email = user.get("email", "")
+    if not message.strip():
+        st.caption("Please write your feedback before sending.")
+    else:
+        subject = quote(f"ORINNCO feedback — {category}")
+        body = quote(f"Feedback type: {category}\\nAccount: {email or 'Not signed in'}\\n\\n{message.strip()}")
+        st.link_button(
+            "✉️ Send feedback",
+            f"mailto:orinnco@zohomail.in?subject={subject}&body={body}",
+            width="stretch",
+            type="primary",
+        )
+    st.caption("Your email app will open with the feedback ready to send.")
+
+
 @st.dialog("ORINNCO")
 def menu_panel(is_admin):
     """Left drawer: Premium features and the account. All tools are on the Dashboard."""
@@ -368,6 +401,8 @@ def menu_panel(is_admin):
         if st.button("🚪 Log out", key="menu_logout", width="stretch"):
             sign_out()
             st.switch_page(HOME)
+        if st.button("💬 Share feedback", key="menu_feedback", width="stretch"):
+            feedback_dialog()
         st.caption("ORINNCO · SCIENCE • TECHNOLOGY • DISCOVERY")
 
 

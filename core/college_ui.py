@@ -30,7 +30,10 @@ CSS = """
 .st-key-orinnco_college { align-items: center !important; margin: 0 0 4px; }
 .st-key-orinnco_college > div { width: auto !important; }
 .st-key-orinnco_college button {
-    border-radius: 999px !important; padding: 4px 22px !important; min-height: 36px !important;
+    border-radius: 999px !important; padding: 4px 22px !important;
+    height: 36px !important; min-height: 36px !important; max-height: 36px !important;
+    font-size: 0.875rem !important; line-height: 1.2 !important; white-space: nowrap !important;
+    width: auto !important;
     background: linear-gradient(90deg, #15803d, #0e7490) !important; color: #fff !important; font-weight: 700 !important;
     border: 1px solid rgba(134,239,172,0.6) !important; box-shadow: 0 4px 18px rgba(34,197,94,0.3);
 }

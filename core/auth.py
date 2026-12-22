@@ -30,7 +30,12 @@ _COOKIE_CHECKED = "_login_cookie_checked"   # the cookie is read once per sessio
 def _user_dict(user):
     meta = getattr(user, "user_metadata", None) or {}
     return {"id": user.id, "email": user.email, "full_name": (meta.get("full_name") or "").strip() or None,
-            "institution": (meta.get("institution") or "").strip() or None}
+            "institution": (meta.get("institution") or "").strip() or None,
+            "research_bio": (meta.get("research_bio") or "").strip(),
+            "research_interests": (meta.get("research_interests") or "").strip(),
+            "research_skills": (meta.get("research_skills") or "").strip(),
+            "orcid": (meta.get("orcid") or "").strip(),
+            "portfolio_url": (meta.get("portfolio_url") or "").strip()}
 
 
 def get_supabase_client():
@@ -412,6 +417,20 @@ def update_institution(institution):
     client = get_authenticated_supabase_client()
     client.auth.update_user({"data": {"institution": institution.strip()}})
     st.session_state["sb_user"] = {**st.session_state["sb_user"], "institution": institution.strip()}
+
+
+def update_researcher_profile(bio, interests, skills, orcid="", portfolio_url=""):
+    """Save optional researcher-portfolio fields privately in the user's Supabase auth metadata."""
+    values = {
+        "research_bio": (bio or "").strip()[:1000],
+        "research_interests": (interests or "").strip()[:500],
+        "research_skills": (skills or "").strip()[:500],
+        "orcid": (orcid or "").strip()[:40],
+        "portfolio_url": (portfolio_url or "").strip()[:250],
+    }
+    client = get_authenticated_supabase_client()
+    client.auth.update_user({"data": values})
+    st.session_state["sb_user"] = {**st.session_state["sb_user"], **values}
 
 
 def update_full_name(full_name):

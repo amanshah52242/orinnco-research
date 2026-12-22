@@ -82,16 +82,20 @@ with tab_plans:
                     "- Protein 3D Structure, Structure Analysis and Active Site tools\\n- Biological Database Explorer")
 
     st.markdown("---")
-    st.subheader("🏫 College & University Plans")
-    st.caption("Institution-wide access with student management, teaching tools and department-level support.")
+    st.subheader("🏫 Choose your college plan")
+    st.caption("Select the package that matches your institution. Each plan includes institution-level access and support.")
     college_cols = st.columns(4)
     for col, (college_name, college_price, college_detail) in zip(college_cols, billing.COLLEGE_PLANS):
         with col:
             with st.container(border=True):
-                st.markdown(f"**{college_name}**")
-                st.markdown(f"### {college_price}")
-                st.caption(college_detail)
-    st.info("College plans are arranged directly with the institution. Open the **For colleges** tab below to request a free demo and receive an invoice.")
+                st.markdown(f"### {college_name}")
+                st.markdown(f"## {college_price}")
+                st.markdown(f"- {college_detail}")
+                if st.button("Choose " + college_name, key=f"choose_college_{college_name}", type="primary", width="stretch"):
+                    st.session_state["selected_college_plan"] = college_name
+                    st.session_state["show_college_enquiry_hint"] = True
+    if st.session_state.get("selected_college_plan"):
+        st.success(f"Selected: **{st.session_state['selected_college_plan']}** plan. Open the **For colleges** tab below and submit the demo enquiry to continue.")
 
     if free_now:
         st.info("🎉 Right now **everything is free for everyone**. These plans start only after online payment is added, "
@@ -213,6 +217,9 @@ with tab_mine:
 # ---------------- For colleges ----------------
 with tab_college:
     st.subheader("🏫 ORINNCO for colleges")
+    selected_college_plan = st.session_state.get("selected_college_plan")
+    if selected_college_plan:
+        st.info(f"You selected the **{selected_college_plan}** plan. Share your institution details below and our team will help with activation.")
     st.markdown("Give every student a 3D virtual lab, even where machines are few. Made for **BMLT, nursing, "
                 "pharmacy, biotechnology, microbiology and life-science** departments.")
     cols = st.columns(len(billing.COLLEGE_PLANS))

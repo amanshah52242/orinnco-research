@@ -153,18 +153,12 @@ if page != "Dashboard":
 
 if page == "Dashboard":
 
-    # Load dashboard-only data and modules only when the Dashboard is actually open.
-    from core.auth import get_current_profile
+    # Load dashboard-only modules only when the Dashboard is actually open.
     from modules.dashboard_extras import render_dashboard_extras
 
     papers = get_saved_papers() or []
-    try:
-        current_profile = get_current_profile() or {}
-    except Exception:
-        current_profile = {}
-
-    display_name = (st.session_state.get("sb_user") or {}).get("full_name") or current_profile.get("full_name") \
-        or (st.session_state.get("sb_user") or {}).get("email", "").split("@")[0]
+    account = st.session_state.get("sb_user") or {}
+    display_name = account.get("full_name") or account.get("email", "").split("@")[0] or "Researcher"
     st.markdown(
         f"<div class='orinnco-welcome'><div class='eyebrow'>YOUR RESEARCH WORKSPACE</div>"
         f"<h2>Welcome, {html.escape(display_name)} 👋</h2>"

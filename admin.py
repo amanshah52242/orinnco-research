@@ -99,6 +99,7 @@ pro_count = sum(1 for r in subs.values() if _is_pro(r))
 ideas = at.fetch("idea_submissions")
 enquiries = at.fetch("institution_enquiries")
 feedback_items = at.fetch("user_feedback")
+support_tickets = at.fetch("support_tickets")
 
 c = st.columns(6)
 c[0].metric("Total users", len(users))
@@ -134,9 +135,9 @@ with st.container(border=True):
                 except Exception:
                     st.error("Could not save. Run supabase/migrations/20261218120000_admin_controls.sql in Supabase first.")
 
-t_over, t_users, t_ideas, t_feedback, t_leads, t_equip, t_money = st.tabs(
-    ["📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback", "🏫 College enquiries", "🧪 Equipment enquiries",
-     "💳 Payments & certificates"])
+t_over, t_users, t_ideas, t_feedback, t_support, t_leads, t_equip, t_money = st.tabs(
+    ["📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback", "🛟 Support tickets",
+     "🏫 College enquiries", "🧪 Equipment enquiries", "💳 Payments & certificates"])
 
 # ---------------- Overview ----------------
 with t_over:
@@ -296,6 +297,44 @@ with t_ideas:
                 at.set_status("idea_submissions", idea["id"], new)
                 st.success(f"Status changed to {new}. The student sees it on their Submit Idea page.")
                 st.rerun()
+
+# ---------------- Support tickets ----------------
+with t_support:
+    st.subheader("🛟 User support tickets")
+    st.caption(f"{len(support_tickets)} tickets · newest first")
+    if not support_tickets:
+        st.info("No support tickets yet.")
+    else:
+        open_tickets = sum(1 for item in support_tickets if item.get("status") not in ("Resolved", "Closed"))
+        st.metric("Awaiting resolution", open_tickets)
+        for item in support_tickets:
+            title = f"{item.get('status', 'Open')} · {item.get('subject', 'Support request')} · {item.get('email') or 'Unknown user'}"
+            with st.expander(title):
+                st.markdown(f"**Category:** {item.get('category') or 'General'} · **Submitted:** {_d(item.get('created_at'))}")
+                st.markdown(f"**User:** {item.get('email') or '-'}")
+                st.write(item.get("message") or "")
+                with st.form(f"support_reply_{item['id']}"):
+                    current_status = item.get("status") if item.get("status") in [
+                        "Open", "In progress", "Waiting for user", "Resolved", "Closed"
+                    ] else "Open"
+                    status = st.selectbox("Ticket status",
+                        ["Open", "In progress", "Waiting for user", "Resolved", "Closed"],
+                        index=["Open", "In progress", "Waiting for user", "Resolved", "Closed"].index(current_status))
+                    response = st.text_area("Reply to user", value=item.get("admin_response") or "",
+                                            max_chars=4000, height=120)
+                    save_reply = st.form_submit_button("Save status and reply", type="primary")
+                if save_reply:
+                    try:
+                        at.service_client().table("support_tickets").update({
+                            "status": status,
+                            "admin_response": response.strip() or None,
+                            "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                        }).eq("id", item["id"]).execute()
+                        st.success("Ticket updated. The user can see your reply in Support Center.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not update ticket: {str(exc)[:250]}")
+
 
 # ---------------- College enquiries ----------------
 with t_leads:

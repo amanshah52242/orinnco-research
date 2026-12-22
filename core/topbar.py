@@ -388,10 +388,6 @@ def menu_panel(is_admin):
             lock = "" if pro else "🔒 "
             if st.button(f"{icon} {lock}{fname}", key=f"menu_prem_{i}", width="stretch", help=desc):
                 open_target(target)
-        if not billing.has_paid_plan():
-            if st.button("⭐ Upgrade plan", key="menu_upgrade", width="stretch"):
-                open_target(("page", "pricing.py"))
-
         st.caption("❓ HELP & SUPPORT")
         notice_count = len(billing.my_notices())
         if st.button(f"🔔 Notification inbox ({notice_count})", key="menu_notifications", width="stretch"):

@@ -181,18 +181,55 @@ header[data-testid="stHeader"] * { pointer-events: none; }
 # ------------------------------------------------------------------
 # Opening things
 # ------------------------------------------------------------------
-def open_target(target):
-    """Go to a tool. target is ("section", name), ("page", file) or ("action", name)."""
+def _current_target():
+    """Return the current ORINNCO destination for the in-app back stack."""
+    page = st.session_state.get("_orinnco_current_page", "home.py")
+    if page == "home.py":
+        return ("section", st.session_state.get("home_section", "Dashboard"))
+    if page == "profile_page.py":
+        return ("profile", st.session_state.get("profile_section", "Overview"))
+    return ("page", page)
+
+
+def _go_to_target(target, remember=True):
     kind, value = target
+    current = _current_target()
+    if remember and target != current:
+        stack = st.session_state.setdefault("_orinnco_nav_stack", [])
+        stack.append(current)
+        st.session_state["_orinnco_nav_stack"] = stack[-40:]
+
     if kind == "action":
         st.session_state["pending_action"] = value
         st.rerun()
     if kind == "section":
         st.session_state["home_section"] = value
+        st.session_state["_orinnco_current_page"] = HOME
         st.switch_page(HOME)
+    if kind == "profile":
+        st.session_state["profile_section"] = value
+        st.session_state["_orinnco_current_page"] = "profile_page.py"
+        st.switch_page("profile_page.py")
     if value == HOME:
         st.session_state["home_section"] = "Dashboard"
+    st.session_state["_orinnco_current_page"] = value
     st.switch_page(value)
+
+
+def open_target(target):
+    """Navigate and remember the previous destination for the Back button."""
+    _go_to_target(target, remember=True)
+
+
+def go_back():
+    """Return to the immediately previous ORINNCO page or section."""
+    stack = st.session_state.get("_orinnco_nav_stack", [])
+    if not stack:
+        return False
+    target = stack.pop()
+    st.session_state["_orinnco_nav_stack"] = stack
+    _go_to_target(target, remember=False)
+    return True
 
 
 def run_pending_action():
@@ -318,8 +355,7 @@ def menu_panel(is_admin):
         for label, section in [("👤 My profile", "Overview"), ("💳 My subscription", "Subscription"),
                                ("🔒 Password & security", "Security"), ("📦 My data & privacy", "Privacy & data")]:
             if st.button(label, key=f"menu_acc_{section}", width="stretch"):
-                st.session_state["profile_section"] = section
-                st.switch_page("profile_page.py")
+                open_target(("profile", section))
         if is_admin and st.button("🛠️ Admin panel", key="menu_admin", width="stretch"):
             st.switch_page("admin.py")
 
@@ -379,6 +415,8 @@ def render_topbar():
     items = search_items(user, is_admin)
 
     with st.container(key="orinnco_topbar", horizontal=True, vertical_alignment="center", gap="small"):
+        if st.session_state.get("_orinnco_nav_stack") and st.button("←", key="topbar_back", help="Go to the previous page"):
+            go_back()
         if user and st.button("☰", key="topbar_menu", help="Menu: Premium features and your account"):
             menu_panel(is_admin)
         if st.button("ORINNCO", key="topbar_brand", help="Go to the Dashboard"):

@@ -343,12 +343,15 @@ def _dashboard(college, actor, owner):
     if not C.college_active(college):
         st.error("This college's plan is paused or has ended, so its students do not have Premium now. "
                  + ("Change it in Owner controls." if owner else "Please write to orinnco@zohomail.in to renew."))
-    code_col, btn_col = st.columns([4, 1])
-    code_col.markdown(f'Students can join themselves with this college code: <span class="cp-code">{college["join_code"]}</span>',
-                      unsafe_allow_html=True)
-    if btn_col.button("New code", key=f"cp_code_{college['id']}", help="Make a new code. The old code stops working."):
-        C.regenerate_join_code(college)
-        st.rerun()
+    if C.college_active(college):
+        code_col, btn_col = st.columns([4, 1])
+        code_col.markdown(f'Students can join themselves with this college code: <span class="cp-code">{college["join_code"]}</span>',
+                          unsafe_allow_html=True)
+        if btn_col.button("New code", key=f"cp_code_{college['id']}", help="Make a new code. The old code stops working."):
+            C.regenerate_join_code(college)
+            st.rerun()
+    else:
+        st.caption("Student join code and enrollment methods unlock after the college plan is activated.")
 
     names = ["📊 Overview", "👩‍🎓 Students", "📝 Homework & classwork", "📥 Submissions", "📈 Activity", "👥 Admins"]
     t = dict(zip(names, st.tabs(names, key=f"cp_tabs_{college['id']}")))

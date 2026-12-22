@@ -1,7 +1,48 @@
 import streamlit as st
 import pandas as pd
+from fpdf import FPDF
 
 from core.auth import get_authenticated_supabase_client
+
+
+def build_project_pdf(project, notes):
+    """Create a compact, downloadable PDF report for one research project."""
+    def safe(value):
+        return str(value or "").encode("latin-1", "replace").decode("latin-1")
+
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf.add_page()
+    pdf.set_title(safe(project.get("project_name", "Research Project")))
+    pdf.set_font("Arial", "B", 18)
+    pdf.multi_cell(0, 10, safe("ORINNCO Research Report"))
+    pdf.ln(2)
+    pdf.set_font("Arial", "B", 13)
+    pdf.multi_cell(0, 8, safe(project.get("project_name", "Untitled project")))
+    pdf.set_font("Arial", "", 10)
+    pdf.multi_cell(0, 6, safe("Research field: " + str(project.get("research_field") or "Not specified")))
+    pdf.multi_cell(0, 6, safe("Status: " + str(project.get("status") or "Active")))
+    pdf.multi_cell(0, 6, safe("Created: " + str(project.get("created_at") or "Not available")))
+    pdf.ln(3)
+    pdf.set_font("Arial", "B", 11)
+    pdf.multi_cell(0, 7, "Project description")
+    pdf.set_font("Arial", "", 10)
+    pdf.multi_cell(0, 6, safe(project.get("description") or "No description provided."))
+    pdf.ln(3)
+    pdf.set_font("Arial", "B", 11)
+    pdf.multi_cell(0, 7, safe("Research notes (" + str(len(notes)) + ")"))
+    for index, note in enumerate(notes, 1):
+        pdf.ln(2)
+        pdf.set_font("Arial", "B", 10)
+        pdf.multi_cell(0, 6, safe(str(index) + ". " + str(note.get("title") or "Untitled note")))
+        pdf.set_font("Arial", "", 9)
+        pdf.multi_cell(0, 5, safe(note.get("content") or ""))
+        pdf.set_font("Arial", "I", 8)
+        pdf.multi_cell(0, 5, safe("Saved: " + str(note.get("created_at") or "Unknown")))
+    pdf.ln(5)
+    pdf.set_font("Arial", "I", 8)
+    pdf.multi_cell(0, 5, "Generated with ORINNCO Research. Verify scientific findings against original sources.")
+    return bytes(pdf.output())
 
 
 
@@ -260,6 +301,18 @@ with workspace_tab:
                 file_name=f"project_{selected_id}_notes.csv",
                 mime="text/csv"
             )
+
+            try:
+                report_pdf = build_project_pdf(project, notes)
+                st.download_button(
+                    "📄 Download Research Report (PDF)",
+                    data=report_pdf,
+                    file_name=f"orinnco_project_{selected_id}_report.pdf",
+                    mime="application/pdf",
+                    key=f"project_pdf_{selected_id}"
+                )
+            except Exception:
+                st.info("PDF report is temporarily unavailable. You can still export your notes as CSV.")
         else:
             st.info("No notes saved for this project yet.")
 

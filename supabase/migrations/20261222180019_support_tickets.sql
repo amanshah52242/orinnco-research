@@ -32,3 +32,7 @@ create policy "Users can create their own support tickets"
 
 grant select, insert on public.support_tickets to authenticated;
 grant all on public.support_tickets to service_role;
+
+-- Remove broad default grants inherited by this project; users can only read and create their own tickets.
+revoke all on public.support_tickets from anon;
+revoke update, delete on public.support_tickets from authenticated;

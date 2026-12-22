@@ -57,19 +57,19 @@ header[data-testid="stHeader"] * { pointer-events: none; }
 
 /* Brand */
 .st-key-topbar_brand button {
+    display: inline-flex !important; align-items: center !important; gap: 9px !important;
     background: transparent !important; border: none !important; box-shadow: none !important;
     padding: 0 6px !important;
 }
+.st-key-topbar_brand button::before {
+    content: "🌐"; display: inline-block; flex: 0 0 auto;
+    font-size: 22px; line-height: 1; transform-origin: center;
+    animation: orinnco-globe-spin 5s linear infinite;
+}
 .st-key-topbar_brand button p {
-    font-weight: 900 !important; letter-spacing: 4px !important; font-size: 20px !important;
+    margin: 0 !important; font-weight: 900 !important; letter-spacing: 4px !important; font-size: 20px !important;
     background: linear-gradient(90deg, #e0f2fe, #7dd3fc 50%, #c4b5fd);
     -webkit-background-clip: text; background-clip: text; color: transparent !important;
-    display: flex; align-items: center; gap: 9px;
-}
-.st-key-topbar_brand button p::before {
-    content: "🌐"; display: inline-block; font-size: 22px; letter-spacing: 0;
-    -webkit-text-fill-color: initial; background: none;
-    transform-origin: center; animation: orinnco-globe-spin 7s linear infinite;
 }
 @keyframes orinnco-globe-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .orinnco-sub { margin: 0; font-size: 10px; letter-spacing: 3px; color: #7c8db5; line-height: 1; }
@@ -171,7 +171,7 @@ header[data-testid="stHeader"] * { pointer-events: none; }
     [data-testid="stHorizontalBlock"]:has(> div [data-testid="stMetric"]) > div {
         flex: 1 1 calc(50% - 8px) !important; min-width: calc(50% - 8px) !important; }
     div[data-testid="stMetric"] { padding: 10px 12px !important; }
-    .st-key-topbar_brand button p { font-size: 17px !important; letter-spacing: 3px !important; gap: 6px; }\n    .st-key-topbar_brand button p::before { font-size: 19px; }
+    .st-key-topbar_brand button p { font-size: 17px !important; letter-spacing: 3px !important; }\n    .st-key-topbar_brand button::before { font-size: 19px; }
     .orinnco-sub, .st-key-topbar_sound, .st-key-topbar_plan { display: none !important; }
     .st-key-orinnco_topbar button { min-height: 34px !important; padding: 2px 10px !important; font-size: 13px !important; }
     .st-key-topbar_profile button { width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; }

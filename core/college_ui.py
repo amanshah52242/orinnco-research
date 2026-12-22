@@ -27,13 +27,13 @@ CSS = """
 <style>
 .st-key-orinnco_subbtns { justify-content: center !important; flex-wrap: wrap !important; gap: 12px !important; }
 .st-key-orinnco_subbtns > div { flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; }
-.st-key-orinnco_college { align-items: center !important; margin: 0 0 4px; }
-.st-key-orinnco_college > div { width: auto !important; }
+.st-key-orinnco_college { align-items: center !important; margin: 0 0 4px; width: 250px !important; }
+.st-key-orinnco_college > div { width: 250px !important; }
 .st-key-orinnco_college button {
-    border-radius: 999px !important; padding: 4px 22px !important;
+    box-sizing: border-box !important; width: 250px !important; min-width: 250px !important; max-width: 250px !important;
     height: 36px !important; min-height: 36px !important; max-height: 36px !important;
+    border-radius: 999px !important; padding: 4px 12px !important;
     font-size: 0.875rem !important; line-height: 1.2 !important; white-space: nowrap !important;
-    width: auto !important;
     background: linear-gradient(90deg, #0e7490, #6d28d9) !important; color: #fff !important; font-weight: 700 !important;
     border: 1px solid rgba(125,211,252,0.6) !important; box-shadow: 0 4px 18px rgba(56,189,248,0.35);
 }

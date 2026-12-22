@@ -22,12 +22,13 @@ drop policy if exists "Users can view their own support tickets" on public.suppo
 create policy "Users can view their own support tickets"
     on public.support_tickets for select
     to authenticated
-    using (auth.uid() = user_id);
+    using ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can create their own support tickets" on public.support_tickets;
 create policy "Users can create their own support tickets"
     on public.support_tickets for insert
     to authenticated
-    with check (auth.uid() = user_id);
+    with check ((select auth.uid()) = user_id);
 
 grant select, insert on public.support_tickets to authenticated;
+grant all on public.support_tickets to service_role;

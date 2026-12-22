@@ -205,15 +205,19 @@ def _go_to_target(target, remember=True):
     if kind == "section":
         st.session_state["home_section"] = value
         st.session_state["_orinnco_current_page"] = HOME
-        st.switch_page(HOME)
+        # Put the selected Dashboard section in the URL so browser Back/Forward
+        # restores the exact section instead of always returning to Dashboard.
+        st.switch_page(HOME, query_params={"orinnco": f"home|{value}"})
     if kind == "profile":
         st.session_state["profile_section"] = value
         st.session_state["_orinnco_current_page"] = "profile_page.py"
-        st.switch_page("profile_page.py")
+        st.switch_page("profile_page.py", query_params={"orinnco": f"profile|{value}"})
     if value == HOME:
         st.session_state["home_section"] = "Dashboard"
+        st.session_state["_orinnco_current_page"] = HOME
+        st.switch_page(HOME, query_params={})
     st.session_state["_orinnco_current_page"] = value
-    st.switch_page(value)
+    st.switch_page(value, query_params={})
 
 
 def open_target(target):

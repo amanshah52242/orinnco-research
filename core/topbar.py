@@ -400,7 +400,11 @@ def menu_panel(is_admin):
         if is_admin and st.button("🛠️ Admin panel", key="menu_admin", width="stretch"):
             open_target(("page", "admin.py"))
 
-        st.caption("❓ HELP")
+        st.caption("❓ HELP & SUPPORT")
+        if st.button("🔔 Notification inbox", key="menu_notifications", width="stretch"):
+            open_target(("page", "app_pages/Notifications.py"))
+        if st.button("🛟 Support Center", key="menu_support", width="stretch"):
+            open_target(("page", "app_pages/Support_Center.py"))
         if st.button("🎬 How to use ORINNCO", key="menu_howto", width="stretch"):
             open_target(("action", "tutorials"))
         if st.button("⚖️ Legal & policies", key="menu_legal", width="stretch"):

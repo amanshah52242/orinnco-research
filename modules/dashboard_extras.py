@@ -49,7 +49,7 @@ def latest_publications(limit=4):
 
 
 def render_dashboard_extras():
-    """Shown below Recent Research: quick tools and latest publications."""
+    """Show local quick links immediately; fetch external publications only on request."""
     st.markdown("#### Quick Research Tools")
     cols = st.columns(2)
     for index, (path, label, note) in enumerate(TOOLS):
@@ -61,9 +61,18 @@ def render_dashboard_extras():
                 st.caption(note)
 
     st.markdown("#### Latest Open-Access Publications")
-    papers = latest_publications()
+    if st.button("Load latest research papers", key="load_dashboard_publications"):
+        with st.spinner("Fetching recent open-access papers..."):
+            st.session_state["_dashboard_latest_publications"] = latest_publications()
+            st.session_state["_dashboard_publications_loaded"] = True
+
+    if not st.session_state.get("_dashboard_publications_loaded"):
+        st.caption("Recent papers are available when you choose to load them.")
+        return
+
+    papers = st.session_state.get("_dashboard_latest_publications", [])
     if not papers:
-        st.caption("Latest publications could not be loaded right now. Please refresh in a little while.")
+        st.caption("Latest publications could not be loaded right now. Please try again later.")
         return
     for paper in papers:
         with st.container(border=True):

@@ -3,38 +3,10 @@ import html
 
 import streamlit as st
 from core.errors import show_error
-import pandas as pd
 from core.database import initialize_database, upgrade_database
 from core.auth_ui import render_auth_page
-from core.auth import get_current_profile
-import requests
-
-from config.settings import (
-    APP_NAME,
-    BRAND_NAME,
-    APP_TAGLINE,
-    APP_VERSION,
-    SCIENTIFIC_FIELDS
-)
-
-from core.paper_manager import (
-    save_paper,
-    get_saved_papers,
-    search_saved_papers
-)
-
-from services.providers.literature_engine import search_literature
-from services.classifier import classify_research
-from services.ai_agent import generate_answer
-
-from services.biological_databases import (
-    search_uniprot,
-    search_ncbi_gene,
-    search_ncbi_taxonomy
-)
-
-from modules.field_content import FIELD_CONTENT
-from modules.dashboard_extras import render_dashboard_extras
+from config.settings import SCIENTIFIC_FIELDS
+from core.paper_manager import save_paper, get_saved_papers, search_saved_papers
 
 
 @st.cache_resource
@@ -52,13 +24,6 @@ current_user = render_auth_page(tool_count())
 
 if not current_user:
     st.stop()
-
-try:
-    current_profile = get_current_profile() or {}
-except Exception:
-    # The tools still work; only the profile details are missing for now.
-    current_profile = {}
-
 
 # ==================================================
 # ORINNCO DESIGN SYSTEM
@@ -188,7 +153,15 @@ if page != "Dashboard":
 
 if page == "Dashboard":
 
+    # Load dashboard-only data and modules only when the Dashboard is actually open.
+    from core.auth import get_current_profile
+    from modules.dashboard_extras import render_dashboard_extras
+
     papers = get_saved_papers() or []
+    try:
+        current_profile = get_current_profile() or {}
+    except Exception:
+        current_profile = {}
 
     display_name = (st.session_state.get("sb_user") or {}).get("full_name") or current_profile.get("full_name") \
         or (st.session_state.get("sb_user") or {}).get("email", "").split("@")[0]
@@ -287,6 +260,9 @@ if page == "Dashboard":
 # ==================================================
 
 elif page == "Literature Search":
+
+    from services.providers.literature_engine import search_literature
+    from services.classifier import classify_research
 
     st.header("📚 Scientific Literature Search")
 
@@ -452,6 +428,8 @@ elif page == "Research Library":
 
 elif page == "Scientific Fields":
 
+    from modules.field_content import FIELD_CONTENT
+
     st.header("🧪 Scientific Knowledge Explorer")
 
     selected_field = st.selectbox(
@@ -515,6 +493,8 @@ elif page == "Scientific Fields":
 
 elif page == "Scientific Explorer":
 
+    from services.classifier import classify_research
+
     st.header("🔎 Scientific Explorer")
 
     st.write(
@@ -567,6 +547,9 @@ elif page == "Scientific Explorer":
 # ==================================================
 
 elif page == "Biological Database Explorer":
+
+    import requests
+    from services.biological_databases import search_uniprot, search_ncbi_gene, search_ncbi_taxonomy
 
     st.header("🧬 Biological Database Explorer")
     from core.billing import require_researcher
@@ -736,6 +719,7 @@ elif page == "Biological Database Explorer":
 # ==================================================
 
 elif page == "Research Project Workspace":
+    import pandas as pd
     from core.auth import get_authenticated_supabase_client
 
     st.header("📁 Research Project Workspace")

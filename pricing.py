@@ -62,6 +62,38 @@ tab_plans, tab_mine, tab_college, tab_verify, tab_policy = st.tabs(
 with tab_plans:
     free_now = billing.free_for_me()
     student, researcher = billing.PLANS["student_year"], billing.PLANS["researcher_year"]
+
+    if st.session_state.get("selected_college_plan"):
+        st.success(f"Selected: **{st.session_state['selected_college_plan']}** plan")
+        st.markdown("#### Complete your college enquiry")
+        st.caption("Fill this short form here itself. ORINNCO team will contact you to arrange the demo and activation.")
+        with st.form("college_enquiry_from_plans", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            institution = c1.text_input("College / institution name *", max_chars=150)
+            contact = c2.text_input("Your name *", max_chars=100)
+            role = c1.text_input("Your role (HOD, Principal, Teacher...)", max_chars=80)
+            email = c2.text_input("Email *", max_chars=150)
+            phone = c1.text_input("Phone", max_chars=20)
+            city = c2.text_input("City and state", max_chars=100)
+            courses = st.text_input("Courses (e.g. BMLT, B.Sc Nursing)", max_chars=200)
+            students = st.number_input("Approximate number of students", min_value=0, max_value=100000, step=10)
+            message = st.text_area("Anything else?", max_chars=1500)
+            ok = st.form_submit_button("Send college enquiry", type="primary")
+        if ok:
+            if not institution.strip() or not contact.strip() or not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email.strip()):
+                st.warning("Please fill the college name, your name and a valid email.")
+            else:
+                try:
+                    billing.save_college_enquiry({
+                        "institution": institution.strip(), "contact_name": contact.strip(), "role": role.strip(),
+                        "email": email.strip(), "phone": phone.strip(), "city": city.strip(), "courses": courses.strip(),
+                        "students": int(students), "message": message.strip(),
+                    })
+                    st.success("Thank you! We will contact you within 2 working days to set up your demo.")
+                    st.session_state.pop("selected_college_plan", None)
+                except Exception:
+                    st.error(f"Your enquiry could not be sent. Please email us at {billing.support_email()}.")
+
     cards = st.columns(3)
     with cards[0].container(border=True):
         st.subheader("Free")
@@ -94,36 +126,6 @@ with tab_plans:
                 if st.button("Choose " + college_name, key=f"choose_college_{college_name}", type="primary", width="stretch"):
                     st.session_state["selected_college_plan"] = college_name
                     st.session_state["show_college_enquiry_hint"] = True
-    if st.session_state.get("selected_college_plan"):
-        st.success(f"Selected: **{st.session_state['selected_college_plan']}** plan")
-        st.markdown("#### Complete your college enquiry")
-        st.caption("Fill this short form here itself. ORINNCO team will contact you to arrange the demo and activation.")
-        with st.form("college_enquiry_from_plans", clear_on_submit=True):
-            c1, c2 = st.columns(2)
-            institution = c1.text_input("College / institution name *", max_chars=150)
-            contact = c2.text_input("Your name *", max_chars=100)
-            role = c1.text_input("Your role (HOD, Principal, Teacher...)", max_chars=80)
-            email = c2.text_input("Email *", max_chars=150)
-            phone = c1.text_input("Phone", max_chars=20)
-            city = c2.text_input("City and state", max_chars=100)
-            courses = st.text_input("Courses (e.g. BMLT, B.Sc Nursing)", max_chars=200)
-            students = st.number_input("Approximate number of students", min_value=0, max_value=100000, step=10)
-            message = st.text_area("Anything else?", max_chars=1500)
-            ok = st.form_submit_button("Send college enquiry", type="primary")
-        if ok:
-            if not institution.strip() or not contact.strip() or not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email.strip()):
-                st.warning("Please fill the college name, your name and a valid email.")
-            else:
-                try:
-                    billing.save_college_enquiry({
-                        "institution": institution.strip(), "contact_name": contact.strip(), "role": role.strip(),
-                        "email": email.strip(), "phone": phone.strip(), "city": city.strip(), "courses": courses.strip(),
-                        "students": int(students), "message": message.strip(),
-                    })
-                    st.success("Thank you! We will contact you within 2 working days to set up your demo.")
-                    st.session_state.pop("selected_college_plan", None)
-                except Exception:
-                    st.error(f"Your enquiry could not be sent. Please email us at {billing.support_email()}.")
 
     if free_now:
         st.info("🎉 Right now **everything is free for everyone**. These plans start only after online payment is added, "

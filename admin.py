@@ -34,8 +34,43 @@ This key can read and change everything, so keep it only in Streamlit secrets. N
 """)
     st.stop()
 
-st.title("🛠️ Admin Panel")
-st.caption("Only you can see this page. Give Premium for free, ask users to upgrade, and see everything. Times are in IST.")
+st.markdown("""
+<style>
+/* Admin workspace polish */
+div[data-testid="stTabs"] button[role="tab"] {
+    border-radius: 10px 10px 0 0; padding: 10px 13px; font-weight: 650;
+}
+div[data-testid="stMetric"] {
+    background: linear-gradient(145deg, rgba(15,23,42,.055), rgba(59,130,246,.045));
+    border: 1px solid rgba(100,116,139,.20); border-radius: 14px;
+    padding: 13px 15px; min-height: 105px;
+}
+div[data-testid="stMetricLabel"] p { font-size: 12px; font-weight: 650; }
+div[data-testid="stMetricValue"] { font-size: 25px; font-weight: 800; }
+.admin-hero {
+    border: 1px solid rgba(59,130,246,.24); border-radius: 18px;
+    padding: 20px 23px; margin: 4px 0 18px;
+    background: linear-gradient(115deg, rgba(8,47,73,.96), rgba(30,27,75,.96));
+}
+.admin-kicker { color:#7dd3fc; font-size:11px; font-weight:800; letter-spacing:2px; }
+.admin-heading { color:#f8fafc; font-size:26px; font-weight:850; margin-top:4px; }
+.admin-sub { color:#cbd5e1; font-size:13px; margin-top:4px; }
+.admin-section {
+    font-size:18px; font-weight:800; padding:3px 0 9px;
+    border-bottom:1px solid rgba(100,116,139,.22); margin:12px 0 14px;
+}
+.premium-panel {
+    border:1px solid rgba(59,130,246,.28); border-radius:16px;
+    padding:16px 18px; background:linear-gradient(120deg,rgba(37,99,235,.08),rgba(124,58,237,.07));
+    margin:5px 0 14px;
+}
+</style>
+<div class="admin-hero">
+  <div class="admin-kicker">ORINNCO • FOUNDER WORKSPACE</div>
+  <div class="admin-heading">Admin Control Panel</div>
+  <div class="admin-sub">Manage users, Premium access, platform activity and support from one place · All times in IST</div>
+</div>
+""", unsafe_allow_html=True)
 if st.button("🔄 Refresh data"):
     st.cache_data.clear()
 
@@ -101,15 +136,18 @@ enquiries = at.fetch("institution_enquiries")
 feedback_items = at.fetch("user_feedback")
 support_tickets = at.fetch("support_tickets")
 
-c = st.columns(7)
-c[0].metric("Total users", len(users))
-c[1].metric("New (7 days)", new7)
-c[2].metric("New (30 days)", new30)
-c[3].metric("Active (7 days)", active7)
-c[4].metric("New ideas", sum(1 for i in ideas if i.get("status") == "Submitted"))
-c[5].metric("New college leads", sum(1 for e in enquiries if e.get("status") == "new"))
-c[6].metric("Open support tickets", sum(1 for t in support_tickets if t.get("status") not in ("Resolved", "Closed")))
+st.markdown('<div class="admin-section">Platform snapshot</div>', unsafe_allow_html=True)
+c = st.columns(4)
+c[0].metric("👥 Total users", len(users))
+c[1].metric("🟢 Active · 7 days", active7)
+c[2].metric("✨ Premium accounts", pro_count)
+c[3].metric("🛟 Open support", sum(1 for t in support_tickets if t.get("status") not in ("Resolved", "Closed")))
+c2 = st.columns(3)
+c2[0].metric("🆕 New users · 7 days", new7)
+c2[1].metric("📈 New users · 30 days", new30)
+c2[2].metric("🏫 New college leads", sum(1 for e in enquiries if e.get("status") == "new"))
 
+st.markdown('<div class="admin-section">Premium access control</div>', unsafe_allow_html=True)
 with st.container(border=True):
     st.markdown("#### ⭐ Premium switch")
     secret_override = billing._truthy(billing._secret("FREE_LAUNCH"))
@@ -142,6 +180,13 @@ t_over, t_users, t_ideas, t_feedback, t_support, t_leads, t_equip, t_money, t_sy
 
 # ---------------- Overview ----------------
 with t_over:
+    st.markdown('<div class="admin-section">Overview at a glance</div>', unsafe_allow_html=True)
+    ov = st.columns(4)
+    ov[0].metric("👥 Total accounts", len(users))
+    ov[1].metric("⚡ Active this week", active7)
+    ov[2].metric("⭐ Premium users", pro_count)
+    ov[3].metric("💬 Feedback received", len(feedback_items))
+    st.markdown('<div class="admin-section">Sign-up activity</div>', unsafe_allow_html=True)
     st.subheader("Sign-ups in the last 30 days")
     days = pd.date_range(end=pd.Timestamp.now(tz=IST).normalize(), periods=30, freq="D")
     per_day = pd.Series(0, index=days.date)
@@ -171,6 +216,14 @@ def _plan_text(row):
 
 
 with t_users:
+    st.markdown('<div class="admin-section">Users & Premium management</div>', unsafe_allow_html=True)
+    premium_count = sum(1 for row in subs.values() if _is_pro(row))
+    free_count = max(0, len(users) - premium_count)
+    uc = st.columns(3)
+    uc[0].metric("👥 All users", len(users))
+    uc[1].metric("✨ Premium", premium_count)
+    uc[2].metric("🆓 Free accounts", free_count)
+    st.caption("Search accounts, review their plan and manage Premium access from the controls below.")
     f1, f2 = st.columns([3, 2])
     search = f1.text_input("Search by email, name or college", placeholder="e.g. gmail.com or AIIMS")
     plan_filter = f2.selectbox("Show", ["Everyone", "Premium only", "Free only", "Asked to upgrade"])
@@ -192,13 +245,18 @@ with t_users:
     st.caption(f"{len(rows)} users")
     st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
-    st.subheader("Manage one user")
+    st.markdown('<div class="admin-section">Individual account controls</div>', unsafe_allow_html=True)
     by_email = {u["email"]: u for u in users if u["email"]}
     pick = st.selectbox("User", sorted(by_email), index=None, placeholder="Type or choose a user email")
     if pick:
         uid = by_email[pick]["id"]
         current = subs.get(uid)
-        st.markdown(f"**Now:** {_plan_text(current)}" + (f" · note: {current.get('note')}" if current and current.get("note") else ""))
+        with st.container(border=True):
+            st.markdown("##### 👤 Selected account")
+            st.markdown(f"**{pick}**")
+            st.markdown(f"**Current plan:** {_plan_text(current)}")
+            if current and current.get("note"):
+                st.caption(f"Private admin note: {current.get('note')}")
 
         give, ask, msg = st.tabs(["🎁 Give Premium free", "⭐ Ask to buy Premium", "📣 Send a message"])
         with give:

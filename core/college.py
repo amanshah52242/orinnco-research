@@ -397,6 +397,8 @@ def add_member(college, email, role="student", full_name="", class_name="", by="
         raise CollegeError(f"'{email}' is not a valid email.")
     if role not in ROLE_LABELS:
         raise CollegeError("Unknown role.")
+    if role == "student" and not college_active(college):
+        raise CollegeError("Student enrollment is available only while the college plan is active.")
     existing = _member_by_email(email)
     if existing:
         if existing["college_id"] == college["id"]:

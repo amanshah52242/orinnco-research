@@ -510,7 +510,7 @@ with t_system:
         <div class="monitor-hero">
           <div class="monitor-kicker">ORINNCO • COMMAND CENTRE</div>
           <div class="monitor-title">Platform Monitoring</div>
-          <div class="monitor-sub">Your platform at a glance. Green means working, yellow means check, red means action needed.</div>
+          <div class="monitor-sub">● LIVE MONITORING · Auto-refresh every 30 seconds · Green = working, yellow = check, red = action needed.</div>
         </div>
         """, unsafe_allow_html=True)
 

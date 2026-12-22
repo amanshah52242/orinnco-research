@@ -1,5 +1,6 @@
 """Pricing, payments, certificates and college enquiries (/pricing). Open to everyone,
 so Razorpay can send students back here even if they are logged out in that tab."""
+import logging
 import re
 
 import streamlit as st
@@ -107,8 +108,14 @@ with tab_plans:
                     try:
                         st.session_state["checkout_url"] = billing.create_checkout(plan_id)
                         st.session_state["checkout_plan"] = plan["name"]
-                    except Exception:
-                        st.error("The payment page could not be opened. Please try again in a minute.")
+                    except Exception as exc:
+                        logging.exception("ORINNCO checkout creation failed for plan %s", plan_id)
+                        # Show a useful, non-secret diagnostic to the signed-in user.
+                        detail = str(exc).replace("\\n", " ").strip()
+                        if len(detail) > 350:
+                            detail = detail[:350] + "..."
+                        st.error("The payment page could not be opened.")
+                        st.caption(f"Technical reason: {type(exc).__name__}: {detail or 'No additional error message.'}")
     if st.session_state.get("checkout_url"):
         st.success(f"Your payment page for **{st.session_state['checkout_plan']}** is ready. Pay with UPI, card, "
                    "net banking or a wallet on Razorpay's secure page.")

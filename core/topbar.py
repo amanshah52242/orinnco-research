@@ -454,7 +454,7 @@ def render_topbar():
             go_back()
         if user and st.button("☰", key="topbar_menu", help="Menu: Premium features and your account"):
             menu_panel(is_admin)
-        if st.button("ORINNCO", key="topbar_brand", help="Go to the Dashboard"):
+        if st.button("◯  ORINNCO", key="topbar_brand", help="Go to the Dashboard"):
             open_target(("page", HOME))
 
         with st.container(key="topbar_search_wrap"):

@@ -309,9 +309,6 @@ def _handle_search_choice(items, user):
         st.session_state["lab_tools_query"] = target[1]
         st.session_state["pending_action"] = "lab_tools"
         return
-    if target[0] == "profile":
-        st.session_state["profile_section"] = target[1]
-        st.switch_page("profile_page.py")
     open_target(target)
 
 
@@ -357,13 +354,13 @@ def menu_panel(is_admin):
             if st.button(label, key=f"menu_acc_{section}", width="stretch"):
                 open_target(("profile", section))
         if is_admin and st.button("🛠️ Admin panel", key="menu_admin", width="stretch"):
-            st.switch_page("admin.py")
+            open_target(("page", "admin.py"))
 
         st.caption("❓ HELP")
         if st.button("🎬 How to use ORINNCO", key="menu_howto", width="stretch"):
             open_target(("action", "tutorials"))
         if st.button("⚖️ Legal & policies", key="menu_legal", width="stretch"):
-            st.switch_page("legal.py")
+            open_target(("page", "legal.py"))
         if st.button("🚪 Log out", key="menu_logout", width="stretch"):
             sign_out()
             st.switch_page(HOME)
@@ -390,12 +387,11 @@ def _profile_menu(user, is_admin):
         for label, section in [("👤 My profile", "Overview"), ("💳 My subscription", "Subscription"),
                                ("🔒 Password & security", "Security")]:
             if st.button(label, key=f"pm_{section}", width="stretch"):
-                st.session_state["profile_section"] = section
-                st.switch_page("profile_page.py")
+                open_target(("profile", section))
         if not billing.has_paid_plan() and st.button("⭐ Upgrade plan", key="pm_upgrade", width="stretch"):
-            st.switch_page("pricing.py")
+            open_target(("page", "pricing.py"))
         if is_admin and st.button("🛠️ Admin panel", key="pm_admin", width="stretch"):
-            st.switch_page("admin.py")
+            open_target(("page", "admin.py"))
         if st.button("🚪 Log out", key="pm_logout", width="stretch"):
             sign_out()
             st.switch_page(HOME)
@@ -433,8 +429,7 @@ def render_topbar():
             sound_toggle_button()
             if billing.has_paid_plan():
                 if st.button(f"⭐ {billing.plan_name()}", key="topbar_plan", help=billing.plan_label()):
-                    st.session_state["profile_section"] = "Subscription"
-                    st.switch_page("profile_page.py")
+                    open_target(("profile", "Subscription"))
             elif st.button("⭐ Upgrade", key="topbar_upgrade",
                            help="Free during launch" if billing.free_for_me() else "See plans"):
                 st.switch_page("pricing.py")

@@ -165,6 +165,17 @@ if "biological_database" not in st.session_state:
     st.session_state.biological_database = ""
 
 
+# Restore Dashboard sections from the URL. Streamlit updates this value
+# when the browser Back/Forward buttons move through navigation history.
+_route = st.query_params.get("orinnco", "")
+if _route.startswith("home|"):
+    _url_section = _route.split("|", 1)[1]
+    if _url_section:
+        st.session_state["home_section"] = _url_section
+elif not _route and st.session_state.get("_orinnco_current_page") == "home.py":
+    # A direct return to the Dashboard without a section means its home view.
+    st.session_state["home_section"] = "Dashboard"
+
 # The section is chosen from the tool grid on the Dashboard, the search bar or the Menu
 page = st.session_state.get("home_section", "Dashboard")
 if page != "Dashboard":

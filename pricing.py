@@ -81,7 +81,7 @@ with tab_plans:
                     "- Protein 3D Structure, Structure Analysis and Active Site tools\n- Biological Database Explorer")
     with cards[3].container(border=True):
         st.subheader("College 🏫")
-        st.markdown("### ₹50 / student / year")
+        st.markdown("### ₹99 / student / year")
         st.markdown("- Student plan for every student\n- Two admins: Dean + HOD or Lab instructor\n"
                     "- Homework, classwork, grades and each student's activity")
         st.caption("See the For colleges tab.")

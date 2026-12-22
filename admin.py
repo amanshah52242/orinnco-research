@@ -101,13 +101,14 @@ enquiries = at.fetch("institution_enquiries")
 feedback_items = at.fetch("user_feedback")
 support_tickets = at.fetch("support_tickets")
 
-c = st.columns(6)
+c = st.columns(7)
 c[0].metric("Total users", len(users))
 c[1].metric("New (7 days)", new7)
 c[2].metric("New (30 days)", new30)
 c[3].metric("Active (7 days)", active7)
 c[4].metric("New ideas", sum(1 for i in ideas if i.get("status") == "Submitted"))
 c[5].metric("New college leads", sum(1 for e in enquiries if e.get("status") == "new"))
+c[6].metric("Open support tickets", sum(1 for t in support_tickets if t.get("status") not in ("Resolved", "Closed")))
 
 with st.container(border=True):
     st.markdown("#### ⭐ Premium switch")
@@ -322,6 +323,7 @@ with t_support:
                         index=["Open", "In progress", "Waiting for user", "Resolved", "Closed"].index(current_status))
                     response = st.text_area("Reply to user", value=item.get("admin_response") or "",
                                             max_chars=4000, height=120)
+                    notify_user = st.checkbox("Send this update to the user's notification inbox", value=True)
                     save_reply = st.form_submit_button("Save status and reply", type="primary")
                 if save_reply:
                     try:
@@ -330,7 +332,14 @@ with t_support:
                             "admin_response": response.strip() or None,
                             "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                         }).eq("id", item["id"]).execute()
-                        st.success("Ticket updated. The user can see your reply in Support Center.")
+                        if notify_user:
+                            at.send_notice(
+                                item["user_id"],
+                                f"Your support ticket '{item.get('subject')}' is now {status}."
+                                + (f" ORINNCO team reply: {response.strip()}" if response.strip() else ""),
+                                "info",
+                            )
+                        st.success("Ticket updated. The user can see your reply in Support Center and notifications.")
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Could not update ticket: {str(exc)[:250]}")

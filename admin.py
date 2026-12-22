@@ -294,7 +294,7 @@ with t_over:
         recent_rows = [{
             "User": (u.get("name") or u.get("email") or "User")[:27],
             "Joined": _d(u.get("created_at"))[:11],
-            "Plan": _plan_text(subs.get(u["id"]))
+            "Plan": "Premium" if billing.has_paid_plan(subs.get(u["id"])) else "Free"
         } for u in recent]
         if recent_rows:
             st.dataframe(pd.DataFrame(recent_rows), width="stretch", hide_index=True, height=245)

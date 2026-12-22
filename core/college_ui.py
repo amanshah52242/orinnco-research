@@ -397,21 +397,88 @@ def _overview(college, students, activity, subs, tasks, stats):
 
 
 def _students_tab(college, students, stats, by):
-    with st.form(f"cp_add_students_{college['id']}", clear_on_submit=True):
-        st.markdown("**Add students:** one student per line, the email and then the roll number")
-        emails = st.text_area("Student emails and roll numbers", height=120, label_visibility="collapsed",
-                              placeholder="riya@example.com, 21BMLT045\naman@example.com, 21BMLT046")
-        cls = st.text_input("Class / batch (optional)", placeholder="e.g. BMLT 2nd year")
-        if st.form_submit_button("Add students", type="primary"):
-            out = C.add_students(college, emails, cls, by=by)
-            if out["added"]:
-                st.success(f"Added {len(out['added'])}: they have Premium now.")
-            if out["invited"]:
-                st.info(f"Invited {len(out['invited'])}: they get Premium as soon as they sign up or log in with that email.")
-            for e in out["errors"]:
-                st.warning(e)
-            if out["added"] or out["invited"]:
-                st.rerun()
+    if not C.college_active(college):
+        st.warning("Student enrollment is available only while the college plan is active. Complete or renew the college purchase to enable these options.")
+    else:
+        st.markdown("#### Add students — choose the method that suits your college")
+        manual, bulk, upload, self_join = st.tabs([
+            "➕ Manual add", "📋 Bulk paste", "📁 CSV upload", "🔗 Student self-join"
+        ])
+        with manual:
+            with st.form(f"cp_manual_student_{college['id']}", clear_on_submit=True):
+                c1, c2 = st.columns(2)
+                full_name = c1.text_input("Student full name")
+                email = c2.text_input("Student email *")
+                c3, c4 = st.columns(2)
+                roll = c3.text_input("Roll number *")
+                cls = c4.text_input("Class / batch", placeholder="e.g. BMLT 2nd year")
+                if st.form_submit_button("Add student", type="primary"):
+                    try:
+                        result = C.add_member(college, email, role="student", full_name=full_name,
+                                              class_name=cls, by=by, roll_no=roll)
+                        st.success("Student added." if result == "added" else
+                                   "Invitation saved. Student gets college access after signing in with this email.")
+                        st.rerun()
+                    except CollegeError as exc:
+                        st.warning(str(exc))
+                    except Exception:
+                        st.error("Could not add this student. Please check the details and try again.")
+        with bulk:
+            st.caption("Paste one student per line. Format: email, roll number. You can add a whole class at once.")
+            with st.form(f"cp_add_students_{college['id']}", clear_on_submit=True):
+                emails = st.text_area("Student emails and roll numbers", height=150,
+                                      placeholder="riya@example.com, 21BMLT045\naman@example.com, 21BMLT046")
+                cls = st.text_input("Class / batch for this list (optional)", placeholder="e.g. BMLT 2nd year")
+                if st.form_submit_button("Add student list", type="primary"):
+                    out = C.add_students(college, emails, cls, by=by)
+                    if out["added"]:
+                        st.success(f"Added {len(out['added'])} students.")
+                    if out["invited"]:
+                        st.info(f"Invited {len(out['invited'])}; they receive access after signing in with the invited email.")
+                    for e in out["errors"]:
+                        st.warning(e)
+                    if out["added"] or out["invited"]:
+                        st.rerun()
+        with upload:
+            st.caption("Upload a CSV file with columns: email, roll_no. Optional columns: full_name, class_name.")
+            file = st.file_uploader("Choose student CSV", type=["csv"], key=f"cp_csv_{college['id']}")
+            if file is not None and st.button("Import CSV students", type="primary", key=f"cp_import_csv_{college['id']}"):
+                try:
+                    frame = pd.read_csv(file).fillna("")
+                    frame.columns = [str(c).strip().lower() for c in frame.columns]
+                    if not {"email", "roll_no"}.issubset(set(frame.columns)):
+                        st.error("CSV must contain email and roll_no columns.")
+                    else:
+                        added = invited = 0
+                        errors = []
+                        for _, row in frame.iterrows():
+                            try:
+                                result = C.add_member(
+                                    college, str(row["email"]), role="student",
+                                    full_name=str(row.get("full_name", "")),
+                                    class_name=str(row.get("class_name", "")), by=by,
+                                    roll_no=str(row["roll_no"]),
+                                )
+                                if result == "added":
+                                    added += 1
+                                else:
+                                    invited += 1
+                            except CollegeError as exc:
+                                errors.append(str(exc))
+                        st.success(f"CSV import complete: {added} added, {invited} invited.")
+                        for err in errors[:30]:
+                            st.warning(err)
+                        if added or invited:
+                            st.rerun()
+                except Exception:
+                    st.error("CSV could not be read. Please use a valid UTF-8 CSV with email and roll_no columns.")
+        with self_join:
+            st.caption("Students can create/sign in to their own ORINNCO account and join using the college code and their roll number.")
+            st.markdown(f"**College join code:** {college['join_code']}")
+            join_url = "https://orinnco-research.streamlit.app/college"
+            st.markdown(f"[Open ORINNCO College portal]({join_url})")
+            st.code(f"Portal: {join_url}\nCollege code: {college['join_code']}", language="text")
+            st.info("Share both the portal link and college code with students. They must sign in first, then choose Join your college.")
     if not students:
         st.caption("No students yet.")
         return

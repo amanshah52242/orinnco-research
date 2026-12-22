@@ -398,9 +398,6 @@ def menu_panel(is_admin):
             open_target(("action", "tutorials"))
         if st.button("⚖️ Legal & policies", key="menu_legal", width="stretch"):
             open_target(("page", "legal.py"))
-        if st.button("🚪 Log out", key="menu_logout", width="stretch"):
-            sign_out()
-            st.switch_page(HOME)
         if st.button("💬 Share feedback", key="menu_feedback", width="stretch"):
             open_target(("page", "feedback.py"))
         st.caption("ORINNCO · SCIENCE • TECHNOLOGY • DISCOVERY")

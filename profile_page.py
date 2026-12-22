@@ -7,7 +7,8 @@ import streamlit as st
 
 from core import billing
 from core.auth import (friendly_error, get_authenticated_supabase_client, get_current_profile, sign_in,
-                       sign_out_everywhere, update_full_name, update_institution, update_password, delete_my_account)
+                       sign_out_everywhere, update_full_name, update_institution, update_researcher_profile,
+                       update_password, delete_my_account)
 from core.auth_ui import password_problem
 from core.profile_store import get_avatar_url, remove_avatar, upload_avatar
 
@@ -130,6 +131,32 @@ if section == "Overview":
                 st.rerun()
             except Exception:
                 st.error("The photo could not be removed right now. Please try again later.")
+
+    st.divider()
+    st.subheader("🔬 Researcher portfolio")
+    st.caption("Build a professional research profile. These optional details are private to your ORINNCO account unless you choose to share them.")
+    with st.form("researcher_portfolio_form"):
+        bio = st.text_area("About your research", value=user.get("research_bio", ""),
+                           placeholder="Briefly describe your research interests, goals or current work...", max_chars=1000, height=90)
+        interests = st.text_input("Research interests", value=user.get("research_interests", ""),
+                                  placeholder="e.g. Biochemistry, Cellulase, Molecular Biology", max_chars=500)
+        skills = st.text_input("Research skills", value=user.get("research_skills", ""),
+                               placeholder="e.g. Gel electrophoresis, BLAST, Literature review", max_chars=500)
+        p1, p2 = st.columns(2)
+        orcid = p1.text_input("ORCID iD (optional)", value=user.get("orcid", ""), placeholder="0000-0000-0000-0000", max_chars=40)
+        portfolio_url = p2.text_input("Portfolio / lab website (optional)", value=user.get("portfolio_url", ""),
+                                      placeholder="https://...", max_chars=250)
+        save_portfolio = st.form_submit_button("Save researcher profile", type="primary")
+    if save_portfolio:
+        if portfolio_url and not portfolio_url.startswith(("https://", "http://")):
+            st.warning("Portfolio link must start with https:// or http://.")
+        else:
+            try:
+                update_researcher_profile(bio, interests, skills, orcid, portfolio_url)
+                st.success("Your researcher profile has been saved privately.")
+                st.rerun()
+            except Exception as exc:
+                st.error(friendly_error(exc, "save your researcher profile"))
 
     @st.dialog("🎟️ Monthly lab credit usage")
     def show_credit_usage():

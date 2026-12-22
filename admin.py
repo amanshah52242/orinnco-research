@@ -134,7 +134,7 @@ with st.container(border=True):
                 except Exception:
                     st.error("Could not save. Run supabase/migrations/20261218120000_admin_controls.sql in Supabase first.")
 
-t_over, t_users, t_ideas, t_leads, t_equip, t_money = st.tabs(
+t_over, t_users, t_ideas, t_feedback, t_leads, t_equip, t_money = st.tabs(
     ["📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback", "🏫 College enquiries", "🧪 Equipment enquiries",
      "💳 Payments & certificates"])
 

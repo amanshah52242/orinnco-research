@@ -64,7 +64,14 @@ header[data-testid="stHeader"] * { pointer-events: none; }
     font-weight: 900 !important; letter-spacing: 4px !important; font-size: 20px !important;
     background: linear-gradient(90deg, #e0f2fe, #7dd3fc 50%, #c4b5fd);
     -webkit-background-clip: text; background-clip: text; color: transparent !important;
+    display: flex; align-items: center; gap: 9px;
 }
+.st-key-topbar_brand button p::before {
+    content: "🌐"; display: inline-block; font-size: 22px; letter-spacing: 0;
+    -webkit-text-fill-color: initial; background: none;
+    transform-origin: center; animation: orinnco-globe-spin 7s linear infinite;
+}
+@keyframes orinnco-globe-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .orinnco-sub { margin: 0; font-size: 10px; letter-spacing: 3px; color: #7c8db5; line-height: 1; }
 
 /* Search: takes the free space in the middle */
@@ -164,7 +171,7 @@ header[data-testid="stHeader"] * { pointer-events: none; }
     [data-testid="stHorizontalBlock"]:has(> div [data-testid="stMetric"]) > div {
         flex: 1 1 calc(50% - 8px) !important; min-width: calc(50% - 8px) !important; }
     div[data-testid="stMetric"] { padding: 10px 12px !important; }
-    .st-key-topbar_brand button p { font-size: 17px !important; letter-spacing: 3px !important; }
+    .st-key-topbar_brand button p { font-size: 17px !important; letter-spacing: 3px !important; gap: 6px; }\n    .st-key-topbar_brand button p::before { font-size: 19px; }
     .orinnco-sub, .st-key-topbar_sound, .st-key-topbar_plan { display: none !important; }
     .st-key-orinnco_topbar button { min-height: 34px !important; padding: 2px 10px !important; font-size: 13px !important; }
     .st-key-topbar_profile button { width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; }
@@ -454,7 +461,7 @@ def render_topbar():
             go_back()
         if user and st.button("☰", key="topbar_menu", help="Menu: Premium features and your account"):
             menu_panel(is_admin)
-        if st.button("◯  ORINNCO", key="topbar_brand", help="Go to the Dashboard"):
+        if st.button("ORINNCO", key="topbar_brand", help="Go to the Dashboard"):
             open_target(("page", HOME))
 
         with st.container(key="topbar_search_wrap"):

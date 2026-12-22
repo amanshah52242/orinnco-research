@@ -9,6 +9,7 @@ from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
 from core.footer import render_footer
 from core.admin_tools import looks_like_admin
+from core import billing
 from core.notices import render_notices
 
 st.set_page_config(
@@ -28,6 +29,15 @@ restore_from_cookie()
 write_login_cookie()
 
 home = st.Page("home.py", title="Dashboard", icon=":material/home:", default=True)
+
+def _feature_enabled(key):
+    # Feature flags live in app_settings. Default to ON so existing users keep current access.
+    return billing._truthy(billing.app_setting(key, "true")) is not False
+
+feature_lab_tools = _feature_enabled("feature_lab_tools")
+feature_college_portal = _feature_enabled("feature_college_portal")
+feature_ai_assistant = _feature_enabled("feature_ai_assistant")
+
 other_pages = [st.Page(str(p)) for p in sorted(Path("app_pages").glob("*.py"))]
 all_pages = [home] + other_pages
 
@@ -45,13 +55,17 @@ college_page = st.Page("college_portal.py", title="College portal", icon="🏫",
 # Every tool, Laboratory Tools included, needs an account.
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
-    pg = st.navigation(
-        all_pages + [
-            student_hub, idea_page, education, feedback_page, profile_page,
-            legal_page, pricing_page, lab_page, college_page,
-        ] + ([admin_page] if looks_like_admin() else []),
-        position="hidden",
-    )
+    nav_pages = [
+        student_hub, idea_page, education, feedback_page, profile_page,
+        legal_page, pricing_page,
+    ]
+    if feature_lab_tools:
+        nav_pages.append(lab_page)
+    if feature_college_portal:
+        nav_pages.append(college_page)
+    if looks_like_admin():
+        nav_pages.append(admin_page)
+    pg = st.navigation(all_pages + nav_pages, position="hidden")
 else:
     pg = st.navigation([home, legal_page, pricing_page], position="hidden")
 
@@ -95,12 +109,13 @@ with st.container(key="orinnco_subbar"):
         except TypeError:  # older Streamlit without horizontal containers
             buttons = st.container(key="orinnco_subbtns")
         with buttons:
-            if render_lab_tools_button:
+            if render_lab_tools_button and feature_lab_tools:
                 # after a refresh the open machine comes back (?machine=...); on the full Laboratory Tools page it opens there
                 render_lab_tools_button(auto_open=pg.url_path != lab_page.url_path)
             # College portal: college admins see their students' activity and give homework / classwork
-            from core.college_ui import render_portal_button
-            render_portal_button(college_page)
+            if feature_college_portal:
+                from core.college_ui import render_portal_button
+                render_portal_button(college_page)
     if logged_in and pg.url_path != home.url_path:
         from core.tool_grid import render_back_to_tools
         render_back_to_tools()
@@ -111,7 +126,7 @@ if logged_in:
 
 render_sound()
 render_dock()
-if logged_in:
+if logged_in and feature_ai_assistant:
     render_ai_button()
 # Footer with legal links. Drawn before the page so it also shows on the login page;
 # core/footer.py moves it to the bottom of the screen.

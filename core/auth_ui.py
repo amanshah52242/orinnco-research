@@ -189,11 +189,11 @@ def render_auth_forms(prefix="auth"):
         login_tab, signup_tab, reset_tab = st.tabs(tab_names)
 
     with login_tab:
+        render_login_cat(password_mode=bool(st.session_state.get(f"{prefix}_login_password", "")))
         email = st.text_input("Email address", key=f"{prefix}_login_email", placeholder="you@example.com",
                               autocomplete="email")
         password = st.text_input("Password", type="password", key=f"{prefix}_login_password",
                                  autocomplete="current-password")
-        render_login_cat(password_mode=bool(password))
         submitted = st.button("Sign in", key=f"{prefix}_login_submit", type="primary", width="stretch")
         if submitted:
             if not email.strip() or not password:

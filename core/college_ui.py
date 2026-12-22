@@ -34,8 +34,8 @@ CSS = """
     height: 36px !important; min-height: 36px !important; max-height: 36px !important;
     font-size: 0.875rem !important; line-height: 1.2 !important; white-space: nowrap !important;
     width: auto !important;
-    background: linear-gradient(90deg, #15803d, #0e7490) !important; color: #fff !important; font-weight: 700 !important;
-    border: 1px solid rgba(134,239,172,0.6) !important; box-shadow: 0 4px 18px rgba(34,197,94,0.3);
+    background: linear-gradient(90deg, #0e7490, #6d28d9) !important; color: #fff !important; font-weight: 700 !important;
+    border: 1px solid rgba(125,211,252,0.6) !important; box-shadow: 0 4px 18px rgba(56,189,248,0.35);
 }
 .cp-card { border: 1px solid rgba(56,189,248,0.35); border-radius: 14px; padding: 14px 18px; margin: 4px 0 12px;
     background: linear-gradient(135deg, rgba(14,116,144,0.18), rgba(109,40,217,0.14)); }

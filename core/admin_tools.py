@@ -22,6 +22,7 @@ ACTIVITY_TABLES = [
     ("institution_enquiries", "College enquiries", "🏫"),
     ("certificates", "Certificates issued", "🎓"),
     ("payments", "Payment attempts", "💳"),
+    ("support_tickets", "Support tickets", "🛟"),
 ]
 IDEA_STATUSES = ["Submitted", "Under review", "Shortlisted", "Approved", "Rejected"]
 ENQUIRY_STATUSES = ["new", "contacted", "demo done", "pilot", "won", "lost"]

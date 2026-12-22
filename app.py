@@ -34,6 +34,7 @@ all_pages = [home] + other_pages
 student_hub = st.Page("student_hub.py", title="Student Learning Hub", icon="🎓")
 idea_page = st.Page("idea_submission.py", title="Submit Your Idea", icon="💡")
 education = st.Page("education_hub.py", title="Education Hub", icon="📚")
+feedback_page = st.Page("feedback.py", title="Share Feedback", icon="💬", url_path="feedback")
 profile_page = st.Page("profile_page.py", title="My Profile", icon="👤", url_path="profile")
 legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_path="legal")
 pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pricing")
@@ -44,7 +45,13 @@ college_page = st.Page("college_portal.py", title="College portal", icon="🏫",
 # Every tool, Laboratory Tools included, needs an account.
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
-    pg = st.navigation(all_pages + [student_hub, idea_page, education, profile_page, legal_page, pricing_page, lab_page, college_page] + ([admin_page] if looks_like_admin() else []), position="hidden")
+    pg = st.navigation(
+        all_pages + [
+            student_hub, idea_page, education, feedback_page, profile_page,
+            legal_page, pricing_page, lab_page, college_page,
+        ] + ([admin_page] if looks_like_admin() else []),
+        position="hidden",
+    )
 else:
     pg = st.navigation([home, legal_page, pricing_page], position="hidden")
 

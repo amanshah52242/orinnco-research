@@ -28,6 +28,13 @@ AUTH_CSS = """
     background: linear-gradient(135deg, rgba(23,39,71,0.85), rgba(36,28,67,0.85)); }
 .orinnco-features b { color: #e0f2fe; display: block; margin-bottom: 4px; }
 .orinnco-features small { color: #a9b9dd; }
+.orinnco-login-cat { display:flex; justify-content:center; margin: 2px auto 12px; }
+.orinnco-login-cat svg { width:112px; height:92px; overflow:visible; filter: drop-shadow(0 8px 18px rgba(56,189,248,.18)); }
+.orinnco-cat-pupil { animation: cat-look 4.8s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+.orinnco-cat-eyelid { animation: cat-blink 5.4s infinite; transform-origin:center; }
+@keyframes cat-look { 0%,35%,100% { transform:translate(0,0); } 45%,65% { transform:translate(2px,-1px); } 75%,90% { transform:translate(-1px,0); } }
+@keyframes cat-blink { 0%,44%,48%,88%,92%,100% { transform:scaleY(0); } 46%,90% { transform:scaleY(1); } }
+.orinnco-cat-caption { text-align:center; color:#9fb4d8; font-size:11px; letter-spacing:1.2px; margin-top:-5px; }
 </style>
 """
 
@@ -124,6 +131,37 @@ def _resend_box(prefix, email):
             st.error(friendly_error(exc, "send the email"))
 
 
+
+def render_login_cat():
+    """Small animated ORINNCO cat mascot above the sign-in form."""
+    st.markdown(
+        """
+        <div class="orinnco-login-cat" aria-label="ORINNCO cat mascot">
+          <svg viewBox="0 0 140 112" role="img" aria-hidden="true">
+            <defs>
+              <linearGradient id="orinncoCatFur" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#38bdf8"/>
+              </linearGradient>
+            </defs>
+            <path d="M27 43 L24 12 Q23 5 31 11 L52 28 Q70 20 88 28 L109 11 Q117 5 116 14 L112 47 Q122 61 116 81 Q108 103 70 103 Q32 103 24 81 Q18 61 27 43Z"
+                  fill="url(#orinncoCatFur)" stroke="#dbeafe" stroke-width="2"/>
+            <path d="M34 31 L31 19 L47 32 M106 31 L110 19 L93 32" fill="#7c3aed" opacity=".55"/>
+            <ellipse cx="51" cy="58" rx="10" ry="12" fill="#f8fafc"/>
+            <ellipse cx="89" cy="58" rx="10" ry="12" fill="#f8fafc"/>
+            <g class="orinnco-cat-pupil"><ellipse cx="53" cy="59" rx="4.5" ry="7" fill="#172554"/><ellipse cx="91" cy="59" rx="4.5" ry="7" fill="#172554"/></g>
+            <g class="orinnco-cat-eyelid"><path d="M39 57 Q51 43 63 57 M77 57 Q89 43 101 57" fill="none" stroke="#6d5ca8" stroke-width="5" stroke-linecap="round"/></g>
+            <path d="M65 73 Q70 68 75 73 Q70 80 65 73Z" fill="#fb7185"/>
+            <path d="M70 79 Q63 87 57 81 M70 79 Q77 87 83 81" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round"/>
+            <path d="M24 73 L8 69 M25 81 L9 84 M116 73 L132 69 M115 81 L131 84" stroke="#e0e7ff" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="38" cy="76" r="4" fill="#fda4af" opacity=".7"/><circle cx="102" cy="76" r="4" fill="#fda4af" opacity=".7"/>
+          </svg>
+        </div>
+        <div class="orinnco-cat-caption">YOUR RESEARCH COMPANION IS WATCHING 👀</div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def render_auth_forms(prefix="auth"):
     """Sign in / Create account / Forgot password tabs. Returns nothing; reruns the app after a login."""
     st.markdown(AUTH_CSS, unsafe_allow_html=True)
@@ -136,6 +174,7 @@ def render_auth_forms(prefix="auth"):
         login_tab, signup_tab, reset_tab = st.tabs(tab_names)
 
     with login_tab:
+        render_login_cat()
         with st.form(f"{prefix}_login_form"):
             email = st.text_input("Email address", key=f"{prefix}_login_email", placeholder="you@example.com",
                                   autocomplete="email")

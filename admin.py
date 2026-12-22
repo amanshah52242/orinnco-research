@@ -98,6 +98,7 @@ def _is_pro(row):
 pro_count = sum(1 for r in subs.values() if _is_pro(r))
 ideas = at.fetch("idea_submissions")
 enquiries = at.fetch("institution_enquiries")
+feedback_items = at.fetch("user_feedback")
 
 c = st.columns(6)
 c[0].metric("Total users", len(users))
@@ -134,7 +135,7 @@ with st.container(border=True):
                     st.error("Could not save. Run supabase/migrations/20261218120000_admin_controls.sql in Supabase first.")
 
 t_over, t_users, t_ideas, t_leads, t_equip, t_money = st.tabs(
-    ["📊 Overview", "👥 Users & Premium", "💡 Ideas", "🏫 College enquiries", "🧪 Equipment enquiries",
+    ["📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback", "🏫 College enquiries", "🧪 Equipment enquiries",
      "💳 Payments & certificates"])
 
 # ---------------- Overview ----------------
@@ -345,3 +346,17 @@ with t_money:
         st.dataframe(pd.DataFrame([{"ID": c["id"], "Name": c["full_name"], "Course": c["course_title"],
                                     "Score %": c["score"], "Issued": _d(c["issued_at"])} for c in certs]),
                      width="stretch", hide_index=True)
+
+
+# ---------------- User feedback ----------------
+with t_feedback:
+    st.subheader("💬 User feedback")
+    st.caption(f"{len(feedback_items)} submissions · newest first")
+    if not feedback_items:
+        st.info("No feedback submissions yet.")
+    else:
+        for item in feedback_items:
+            with st.container(border=True):
+                st.markdown(f"**{item.get('category') or 'Feedback'}**")
+                st.write(item.get("message") or "")
+                st.caption(f"{item.get('email') or 'No email'} · {_d(item.get('created_at'))}")

@@ -13,7 +13,7 @@ from core.notices import render_notices
 
 st.set_page_config(
     page_title="ORINNCO Research | Bioinformatics, Literature & 3D Virtual Lab",
-    page_icon="🧬",
+    page_icon="🌐",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -88,7 +88,7 @@ render_dock()
 if logged_in:
     render_ai_button()
 # Footer with legal links. Drawn before the page so it also shows on the login page;
-# CSS in core/footer.py moves it to the bottom of the screen.
+# core/footer.py moves it to the bottom of the screen.
 render_footer(legal_page)
 pg.run()
 write_login_cookie()  # new tokens from this run (a token refresh or a sign in) go into the cookie

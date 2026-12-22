@@ -180,28 +180,132 @@ t_over, t_users, t_ideas, t_feedback, t_support, t_leads, t_equip, t_money, t_sy
 
 # ---------------- Overview ----------------
 with t_over:
-    st.markdown('<div class="admin-section">Overview at a glance</div>', unsafe_allow_html=True)
-    ov = st.columns(4)
-    ov[0].metric("👥 Total accounts", len(users))
-    ov[1].metric("⚡ Active this week", active7)
-    ov[2].metric("⭐ Premium users", pro_count)
-    ov[3].metric("💬 Feedback received", len(feedback_items))
-    st.markdown('<div class="admin-section">Sign-up activity</div>', unsafe_allow_html=True)
-    st.subheader("Sign-ups in the last 30 days")
-    days = pd.date_range(end=pd.Timestamp.now(tz=IST).normalize(), periods=30, freq="D")
-    per_day = pd.Series(0, index=days.date)
-    for u in users:
-        if u["created_at"]:
-            d = u["created_at"].astimezone(IST).date()
-            if d in per_day.index:
-                per_day[d] += 1
-    st.bar_chart(per_day.rename("Sign-ups"))
-    st.subheader("Activity in the app")
-    cols = st.columns(4)
-    for i, (table, label, icon) in enumerate(at.ACTIVITY_TABLES):
-        n = at.count_rows(table)
-        cols[i % 4].metric(f"{icon} {label}", "-" if n is None else n)
-    st.caption("A dash (-) means that table has not been created in Supabase yet.")
+    overview_payments = at.fetch("payments")
+    successful_payments = [
+        p for p in overview_payments
+        if str(p.get("status", "")).lower() in ("paid", "captured", "success", "successful")
+    ]
+    revenue_inr = sum((p.get("amount_paise") or 0) for p in successful_payments) / 100
+    free_users = max(0, len(users) - pro_count)
+
+    st.markdown("""
+    <style>
+    .oc-hero {
+      background:linear-gradient(112deg,#10172d 0%,#17183b 58%,#102d3d 100%);
+      border:1px solid rgba(129,140,248,.27); border-radius:18px;
+      padding:17px 20px; margin:2px 0 15px;
+    }
+    .oc-kicker {font-size:10px;letter-spacing:2px;font-weight:800;color:#67e8f9;}
+    .oc-title {font-size:25px;line-height:1.25;font-weight:850;color:#f8fafc;margin-top:4px;}
+    .oc-sub {font-size:12px;color:#a5b4c9;margin-top:4px;}
+    .oc-kpi {
+      min-height:122px;border-radius:15px;padding:15px 16px;
+      border:1px solid rgba(148,163,184,.22);
+      background:linear-gradient(145deg,rgba(26,35,65,.96),rgba(16,24,45,.96));
+      margin-bottom:12px;
+    }
+    .oc-kpi-label {font-size:11px;font-weight:700;color:#b5c2d7;letter-spacing:.45px;}
+    .oc-kpi-value {font-size:25px;font-weight:850;color:#f8fafc;margin:8px 0 3px;}
+    .oc-kpi-note {font-size:10px;color:#94a3b8;}
+    .oc-kpi-a {border-color:rgba(192,132,252,.48);background:linear-gradient(145deg,rgba(76,29,149,.34),rgba(17,24,48,.96));}
+    .oc-kpi-b {border-color:rgba(103,232,249,.42);background:linear-gradient(145deg,rgba(8,105,120,.30),rgba(17,24,48,.96));}
+    .oc-kpi-c {border-color:rgba(167,139,250,.45);background:linear-gradient(145deg,rgba(91,33,182,.28),rgba(17,24,48,.96));}
+    .oc-kpi-d {border-color:rgba(45,212,191,.42);background:linear-gradient(145deg,rgba(13,98,91,.28),rgba(17,24,48,.96));}
+    .oc-panel {
+      background:linear-gradient(145deg,rgba(18,27,49,.96),rgba(13,20,38,.96));
+      border:1px solid rgba(148,163,184,.20);border-radius:16px;
+      padding:14px 16px;margin:0 0 12px;
+    }
+    .oc-panel-title {font-size:14px;font-weight:800;color:#eaf2ff;margin-bottom:2px;}
+    .oc-panel-sub {font-size:10px;color:#94a3b8;}
+    </style>
+    <div class="oc-hero">
+      <div class="oc-kicker">ORINNCO • FOUNDER COMMAND CENTRE</div>
+      <div class="oc-title">Platform Overview</div>
+      <div class="oc-sub">A live snapshot of your research platform · refreshed with current account and payment records</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    k = st.columns(4)
+    kpis = [
+        ("TOTAL USERS", f"{len(users):,}", "All registered accounts", "oc-kpi-a"),
+        ("TOTAL REVENUE", f"₹{revenue_inr:,.0f}", f"{len(successful_payments)} successful payments", "oc-kpi-b"),
+        ("ACTIVE USERS", f"{active7:,}", "Signed in during last 7 days", "oc-kpi-c"),
+        ("PREMIUM USERS", f"{pro_count:,}", "Active paid or gifted plans", "oc-kpi-d"),
+    ]
+    for col, (label, value, note, style) in zip(k, kpis):
+        with col:
+            st.markdown(
+                f'<div class="oc-kpi {style}"><div class="oc-kpi-label">{label}</div>'
+                f'<div class="oc-kpi-value">{value}</div><div class="oc-kpi-note">{note}</div></div>',
+                unsafe_allow_html=True
+            )
+
+    st.markdown('<div class="oc-panel-title">Growth & account mix</div>', unsafe_allow_html=True)
+    left, right = st.columns([1.8, 1])
+    with left:
+        st.markdown('<div class="oc-panel"><div class="oc-panel-title">User Growth</div><div class="oc-panel-sub">New registrations · last 30 days</div></div>', unsafe_allow_html=True)
+        days = pd.date_range(end=pd.Timestamp.now(tz=IST).normalize(), periods=30, freq="D")
+        signups = pd.Series(0, index=days.date, dtype="int64")
+        for user in users:
+            created = user.get("created_at")
+            if created:
+                day = created.astimezone(IST).date()
+                if day in signups.index:
+                    signups[day] += 1
+        st.area_chart(signups.rename("New accounts"), height=245, color="#a855f7")
+    with right:
+        st.markdown('<div class="oc-panel"><div class="oc-panel-title">Account Distribution</div><div class="oc-panel-sub">Premium vs free accounts</div></div>', unsafe_allow_html=True)
+        mix = pd.DataFrame({"Plan": ["Free", "Premium"], "Accounts": [free_users, pro_count]})
+        st.vega_lite_chart(
+            mix,
+            {
+                "mark": {"type": "arc", "innerRadius": 62, "outerRadius": 105, "stroke": "#111827", "strokeWidth": 2},
+                "encoding": {
+                    "theta": {"field": "Accounts", "type": "quantitative"},
+                    "color": {"field": "Plan", "type": "nominal",
+                              "scale": {"domain": ["Free", "Premium"], "range": ["#22d3ee", "#a855f7"]},
+                              "legend": {"orient": "bottom", "labelColor": "#cbd5e1", "title": None}},
+                    "tooltip": [{"field": "Plan"}, {"field": "Accounts"}]
+                },
+                "view": {"stroke": None},
+                "background": "transparent",
+                "height": 220
+            },
+            use_container_width=True
+        )
+
+    st.markdown('<div class="oc-panel-title">Engagement & latest accounts</div>', unsafe_allow_html=True)
+    lower_left, lower_right = st.columns([1.15, 1])
+    with lower_left:
+        st.markdown('<div class="oc-panel"><div class="oc-panel-title">User Engagement</div><div class="oc-panel-sub">Users whose latest sign-in was on each of the last 7 days</div></div>', unsafe_allow_html=True)
+        week = pd.date_range(end=pd.Timestamp.now(tz=IST).normalize(), periods=7, freq="D")
+        signins = pd.Series(0, index=[d.strftime("%a") for d in week], dtype="int64")
+        for user in users:
+            last_login = user.get("last_sign_in_at")
+            if last_login:
+                day = last_login.astimezone(IST).date()
+                if day in [d.date() for d in week]:
+                    signins[day.strftime("%a")] += 1
+        st.bar_chart(signins.rename("Accounts"), height=220, color="#22d3ee")
+    with lower_right:
+        st.markdown('<div class="oc-panel"><div class="oc-panel-title">Recent Sign-ups</div><div class="oc-panel-sub">Newest registered accounts</div></div>', unsafe_allow_html=True)
+        recent = sorted(users, key=lambda user: user.get("created_at") or now, reverse=True)[:6]
+        recent_rows = [{
+            "User": (u.get("name") or u.get("email") or "User")[:27],
+            "Joined": _d(u.get("created_at"))[:11],
+            "Plan": _plan_text(subs.get(u["id"]))
+        } for u in recent]
+        if recent_rows:
+            st.dataframe(pd.DataFrame(recent_rows), width="stretch", hide_index=True, height=245)
+        else:
+            st.info("No registered users yet.")
+
+    st.caption(
+        f"New users: {new7} in 7 days · {new30} in 30 days · "
+        f"Open support requests: {sum(1 for item in support_tickets if item.get('status') not in ('Resolved', 'Closed'))} · "
+        f"Last refreshed: {dt.datetime.now(IST).strftime('%d %b %Y, %I:%M:%S %p')} IST"
+    )
 
 # ---------------- Users & Premium ----------------
 def _plan_text(row):

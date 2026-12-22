@@ -136,44 +136,6 @@ enquiries = at.fetch("institution_enquiries")
 feedback_items = at.fetch("user_feedback")
 support_tickets = at.fetch("support_tickets")
 
-st.markdown('<div class="admin-section">Platform snapshot</div>', unsafe_allow_html=True)
-c = st.columns(4)
-c[0].metric("👥 Total users", len(users))
-c[1].metric("🟢 Active · 7 days", active7)
-c[2].metric("✨ Premium accounts", pro_count)
-c[3].metric("🛟 Open support", sum(1 for t in support_tickets if t.get("status") not in ("Resolved", "Closed")))
-c2 = st.columns(3)
-c2[0].metric("🆕 New users · 7 days", new7)
-c2[1].metric("📈 New users · 30 days", new30)
-c2[2].metric("🏫 New college leads", sum(1 for e in enquiries if e.get("status") == "new"))
-
-st.markdown('<div class="admin-section">Premium access control</div>', unsafe_allow_html=True)
-with st.container(border=True):
-    st.markdown("#### ⭐ Premium switch")
-    secret_override = billing._truthy(billing._secret("FREE_LAUNCH"))
-    launch_on = billing.free_launch()
-    sw1, sw2 = st.columns([3, 2], vertical_alignment="center")
-    with sw1:
-        if launch_on:
-            st.success(f"🎉 **Free launch is ON**: every user gets every Pro feature (except users you asked to upgrade). "
-                       f"Pro / college accounts on record: {pro_count}.")
-        else:
-            st.info(f"💳 **Paid plans are ON**: only Pro / college users get Pro features. Active: {pro_count}. "
-                    f"Razorpay keys: {'✅ set' if billing.payments_ready() else '❌ missing'}"
-                    f"{' (TEST mode)' if billing.is_test_mode() else ''}.")
-    with sw2:
-        if secret_override is not None:
-            st.caption("The FREE_LAUNCH line in Streamlit secrets decides this. Remove it to use this switch.")
-        else:
-            want = st.toggle("Free launch (everything free)", value=launch_on, key="admin_free_launch")
-            if want != launch_on:
-                try:
-                    at.set_app_setting("free_launch", "true" if want else "false")
-                    st.success("Saved. Every user sees the change within a minute.")
-                    st.rerun()
-                except Exception:
-                    st.error("Could not save. Run supabase/migrations/20261218120000_admin_controls.sql in Supabase first.")
-
 admin_sections = [
     "📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback",
     "🛟 Support tickets", "🏫 College enquiries", "🧪 Equipment enquiries",
@@ -339,6 +301,33 @@ def _plan_text(row):
 
 if admin_section == admin_sections[1]:
     st.markdown('<div class="admin-section">Users & Premium management</div>', unsafe_allow_html=True)
+    st.markdown('<div class="admin-section">Premium access control</div>', unsafe_allow_html=True)
+    with st.container(border=True):
+        st.markdown("#### ⭐ Premium switch")
+        secret_override = billing._truthy(billing._secret("FREE_LAUNCH"))
+        launch_on = billing.free_launch()
+        sw1, sw2 = st.columns([3, 2], vertical_alignment="center")
+        with sw1:
+            if launch_on:
+                st.success(f"🎉 **Free launch is ON**: every user gets every Pro feature (except users you asked to upgrade). "
+                           f"Pro / college accounts on record: {pro_count}.")
+            else:
+                st.info(f"💳 **Paid plans are ON**: only Pro / college users get Pro features. Active: {pro_count}. "
+                        f"Razorpay keys: {'✅ set' if billing.payments_ready() else '❌ missing'}"
+                        f"{' (TEST mode)' if billing.is_test_mode() else ''}.")
+        with sw2:
+            if secret_override is not None:
+                st.caption("The FREE_LAUNCH line in Streamlit secrets decides this. Remove it to use this switch.")
+            else:
+                want = st.toggle("Free launch (everything free)", value=launch_on, key="admin_free_launch")
+                if want != launch_on:
+                    try:
+                        at.set_app_setting("free_launch", "true" if want else "false")
+                        st.success("Saved. Every user sees the change within a minute.")
+                        st.rerun()
+                    except Exception:
+                        st.error("Could not save. Run supabase/migrations/20261218120000_admin_controls.sql in Supabase first.")
+
     premium_count = sum(1 for row in subs.values() if _is_pro(row))
     free_count = max(0, len(users) - premium_count)
     uc = st.columns(3)

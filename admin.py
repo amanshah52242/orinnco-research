@@ -174,12 +174,30 @@ with st.container(border=True):
                 except Exception:
                     st.error("Could not save. Run supabase/migrations/20261218120000_admin_controls.sql in Supabase first.")
 
-t_over, t_users, t_ideas, t_feedback, t_support, t_leads, t_equip, t_money, t_system = st.tabs(
-    ["📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback", "🛟 Support tickets",
-     "🏫 College enquiries", "🧪 Equipment enquiries", "💳 Payments & certificates", "⚙️ System & controls"])
+admin_sections = [
+    "📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback",
+    "🛟 Support tickets", "🏫 College enquiries", "🧪 Equipment enquiries",
+    "💳 Payments & certificates", "⚙️ System & controls"
+]
+st.markdown("""
+<style>
+div[data-testid="stPopover"] > button {
+    width:100%; justify-content:flex-start; border-radius:12px;
+    min-height:46px; font-weight:750; border:1px solid rgba(129,140,248,.38);
+    background:linear-gradient(110deg,rgba(37,99,235,.18),rgba(124,58,237,.16));
+}
+.admin-nav-caption {font-size:11px;color:#94a3b8;letter-spacing:1.2px;font-weight:800;margin:4px 0 8px;}
+</style>
+<div class="admin-nav-caption">ADMINISTRATION MENU</div>
+""", unsafe_allow_html=True)
+with st.popover("☰  Open Admin Menu", use_container_width=True):
+    st.markdown("**ORINNCO • COMMAND CENTRE**")
+    st.caption("Choose a section to manage")
+    admin_section = st.radio("Admin sections", admin_sections, key="admin_section_nav", label_visibility="collapsed")
+
 
 # ---------------- Overview ----------------
-with t_over:
+if admin_section == admin_sections[0]:
     overview_payments = at.fetch("payments")
     successful_payments = [
         p for p in overview_payments
@@ -319,7 +337,7 @@ def _plan_text(row):
     return "Free"
 
 
-with t_users:
+if admin_section == admin_sections[1]:
     st.markdown('<div class="admin-section">Users & Premium management</div>', unsafe_allow_html=True)
     premium_count = sum(1 for row in subs.values() if _is_pro(row))
     free_count = max(0, len(users) - premium_count)
@@ -438,7 +456,7 @@ with t_users:
     st.caption("To block or delete a user, use Supabase → Authentication → Users.")
 
 # ---------------- Ideas ----------------
-with t_ideas:
+if admin_section == admin_sections[2]:
     status_filter = st.multiselect("Show status", at.IDEA_STATUSES, default=at.IDEA_STATUSES)
     shown = [i for i in ideas if i.get("status") in status_filter or i.get("status") not in at.IDEA_STATUSES]
     st.caption(f"{len(shown)} of {len(ideas)} ideas")
@@ -462,7 +480,7 @@ with t_ideas:
                 st.rerun()
 
 # ---------------- Support tickets ----------------
-with t_support:
+if admin_section == admin_sections[4]:
     st.subheader("🛟 User support tickets")
     st.caption(f"{len(support_tickets)} tickets · newest first")
     if not support_tickets:
@@ -508,7 +526,7 @@ with t_support:
 
 
 # ---------------- College enquiries ----------------
-with t_leads:
+if admin_section == admin_sections[5]:
     st.caption(f"{len(enquiries)} enquiries")
     for e in enquiries:
         with st.expander(f"{e.get('status')} · {e.get('institution')} · {e.get('city') or ''} · {_d(e.get('created_at'))[:11]}"):
@@ -524,7 +542,7 @@ with t_leads:
                 st.rerun()
 
 # ---------------- Equipment enquiries (Laboratory Tools) ----------------
-with t_equip:
+if admin_section == admin_sections[6]:
     equip = at.fetch("equipment_enquiries")
     st.caption(f"{len(equip)} enquiries" if equip else "No equipment enquiries yet.")
     for e in equip:
@@ -537,7 +555,7 @@ with t_equip:
                 st.markdown(f"**Message:** {e['message']}")
 
 # ---------------- Payments & certificates ----------------
-with t_money:
+if admin_section == admin_sections[7]:
     pays = at.fetch("payments")
     paid = [p for p in pays if p.get("status") == "paid"]
     m = st.columns(3)
@@ -559,7 +577,7 @@ with t_money:
 
 
 # ---------------- User feedback ----------------
-with t_feedback:
+if admin_section == admin_sections[3]:
     st.subheader("💬 User feedback")
     st.caption(f"{len(feedback_items)} submissions · newest first")
     if not feedback_items:
@@ -573,7 +591,7 @@ with t_feedback:
 
 
 # ---------------- Live monitoring dashboard & controls ----------------
-with t_system:
+if admin_section == admin_sections[8]:
     @st.fragment(run_every="30s")
     def render_live_monitoring():
         # Refresh source data inside the fragment so every heartbeat reads current records.

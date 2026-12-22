@@ -43,7 +43,7 @@ if submitted:
             st.balloons()
         except Exception as exc:
             st.error("Feedback could not be submitted. Please try again in a moment.")
-            st.caption("If this continues, contact orinnco@zohomail.in.")
+            st.caption(f"Technical detail: {str(exc)[:350]}")\n            st.info("If the detail says that user_feedback does not exist, run the SQL migration linked in the setup instructions in Supabase → SQL Editor.")
 
 if st.button("← Back to ORINNCO"):
     st.switch_page("home.py")

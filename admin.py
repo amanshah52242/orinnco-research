@@ -136,9 +136,9 @@ with st.container(border=True):
                 except Exception:
                     st.error("Could not save. Run supabase/migrations/20261218120000_admin_controls.sql in Supabase first.")
 
-t_over, t_users, t_ideas, t_feedback, t_support, t_leads, t_equip, t_money = st.tabs(
+t_over, t_users, t_ideas, t_feedback, t_support, t_leads, t_equip, t_money, t_system = st.tabs(
     ["📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback", "🛟 Support tickets",
-     "🏫 College enquiries", "🧪 Equipment enquiries", "💳 Payments & certificates"])
+     "🏫 College enquiries", "🧪 Equipment enquiries", "💳 Payments & certificates", "⚙️ System & controls"])
 
 # ---------------- Overview ----------------
 with t_over:
@@ -408,3 +408,76 @@ with t_feedback:
                 st.markdown(f"**{item.get('category') or 'Feedback'}**")
                 st.write(item.get("message") or "")
                 st.caption(f"{item.get('email') or 'No email'} · {_d(item.get('created_at'))}")
+
+
+# ---------------- System health & feature controls ----------------
+with t_system:
+    st.subheader("🩺 ORINNCO system health")
+    st.caption("Live checks run when this tab is opened. These checks do not expose secrets.")
+
+    health = []
+    try:
+        db = at.service_client()
+        db.table("profiles").select("id").limit(1).execute()
+        health.append(("Supabase database", "Operational", True,
+                       "Connection and authenticated service access are working."))
+    except Exception as exc:
+        health.append(("Supabase database", "Needs attention", False, str(exc)[:220]))
+
+    health.append(("Admin service key", "Configured" if billing._secret("SUPABASE_SERVICE_ROLE_KEY") else "Missing",
+                   bool(billing._secret("SUPABASE_SERVICE_ROLE_KEY")),
+                   "Stored server-side in Streamlit secrets." if billing._secret("SUPABASE_SERVICE_ROLE_KEY")
+                   else "Add the service key in Streamlit Cloud → Manage app → Settings → Secrets."))
+
+    razorpay_ready = billing.payment_option_added()
+    health.append(("Razorpay gateway", "Configured" if razorpay_ready else "Not configured", razorpay_ready,
+                   ("Test mode" if billing.is_test_mode() else "Live mode") if razorpay_ready
+                   else "Payment keys are not fully configured."))
+
+    required_tables = ("profiles", "app_settings", "subscriptions", "payments", "research_projects", "support_tickets")
+    missing_tables = [name for name in required_tables if at.count_rows(name) is None]
+    health.append(("Core database tables", "All available" if not missing_tables else "Missing tables",
+                   not missing_tables, "All core tables responded." if not missing_tables
+                   else "Missing or inaccessible: " + ", ".join(missing_tables)))
+
+    health_cols = st.columns(2)
+    for i, (label, status, ok, detail) in enumerate(health):
+        with health_cols[i % 2]:
+            with st.container(border=True):
+                st.markdown(f"**{label}**")
+                st.success(status) if ok else st.warning(status)
+                st.caption(detail)
+
+    st.caption("Last checked: " + dt.datetime.now(IST).strftime("%d %b %Y, %I:%M:%S %p") + " IST")
+    st.divider()
+
+    st.subheader("🎛️ Feature control")
+    st.caption("Switches apply to the whole platform. Disabled tools are removed from navigation and quick-access buttons. Changes can take up to 60 seconds to reach existing sessions.")
+
+    feature_rows = [
+        ("feature_lab_tools", "Laboratory Tools", "Show or hide the Laboratory Tools page and header shortcut."),
+        ("feature_college_portal", "College Portal", "Show or hide the College Portal page and header shortcut."),
+        ("feature_ai_assistant", "AI Research Assistant", "Show or hide the floating AI Assistant button."),
+    ]
+    for key, label, help_text in feature_rows:
+        current = billing._truthy(billing.app_setting(key, "true"))
+        if current is None:
+            current = True
+        enabled = st.toggle(label, value=current, key="system_flag_" + key,
+                            help=help_text)
+        if enabled != current:
+            try:
+                at.set_app_setting(key, "true" if enabled else "false")
+                st.success(f"{label} {'enabled' if enabled else 'disabled'} platform-wide.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Could not save {label}: {str(exc)[:220]}")
+
+    st.divider()
+    st.subheader("💾 Backup & recovery")
+    st.warning("Your connected Supabase organization is currently on the Free plan. Supabase's managed daily downloadable database backups are included on Pro, Team and Enterprise plans, not Free.")
+    st.markdown(
+        "For now, keep an off-site export of the database and a separate copy of uploaded Storage files. "
+        "A database export does not include Storage file contents. Do not store database dumps in this public GitHub repository."
+    )
+    st.markdown("[Open Supabase backup and restore guide](https://supabase.com/docs/guides/platform/backups)")

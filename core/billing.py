@@ -48,7 +48,7 @@ LEGACY_PLANS = {
 }
 # Free accounts (once paid plans are on): this many machine tests / hands-on practicals each month.
 # The owner can change it with the app setting "free_lab_credits".
-FREE_LAB_CREDITS = 30
+FREE_LAB_CREDITS = 15
 
 COLLEGE_PLANS = [
     ("Pilot", "Free for 30 days", "Up to 50 students, all Pro labs, setup help"),
@@ -300,7 +300,7 @@ def plan_label():
 
 
 # ------------------------------------------------------------------
-# Free lab credits (only once paid plans are on, and only for accounts without a plan)
+# Monthly free credits for accounts without an active paid plan. Admins are exempt.
 # ------------------------------------------------------------------
 CREDIT_KINDS = ("test_run", "practical_open")
 CREDIT_CACHE = "lab_credit_cache"
@@ -337,13 +337,25 @@ def _credits_used():
     return used
 
 
+def _is_admin_user():
+    """Use the same server-verified owner allowlist as the Admin page."""
+    try:
+        from core.admin_tools import verify_admin
+        return verify_admin()
+    except Exception:
+        return False
+
+
 def lab_credits_left():
-    """None = unlimited (any plan, or free launch). Otherwise free credits left this month."""
-    if is_pro():
+    """None = unlimited for admins and active paid plans; otherwise monthly free credits left.
+
+    Free-launch access does not bypass the monthly credit allowance.
+    """
+    if _is_admin_user() or has_paid_plan():
         return None
     used = _credits_used()
     if used is None:
-        return None
+        return None  # Keep access available if activity storage is temporarily unavailable.
     return max(0, free_lab_credits() - used)
 
 
@@ -355,13 +367,13 @@ def note_credit_used():
 
 def render_credit_note(left):
     total = free_lab_credits()
-    st.caption(f"🎟️ Free plan: {left} of {total} lab credits left this month (1 credit = 1 test or 1 hands-on practical). "
-               f"Unlimited with the Student plan, ₹{PLANS['student_year']['price']}/year.")
+    st.caption(f"🎟️ Free account: {left} of {total} monthly credits left (1 credit = 1 lab test or 1 hands-on practical). "
+               f"Credits refresh to {total} on the 1st of each month. Paid plans remain unlimited.")
 
 
 def render_out_of_credits(what="this test"):
-    st.warning(f"🎟️ You have used all {free_lab_credits()} free lab credits for this month, so {what} cannot run. "
-               f"Get unlimited tests with the **Student plan (₹{PLANS['student_year']['price']}/year)**, or wait for next month's credits.")
+    st.warning(f"🎟️ You have used all {free_lab_credits()} monthly credits, so {what} cannot run. "
+               f"Your balance refreshes on the 1st of next month. Paid plans remain unlimited.")
     try:
         st.page_link("pricing.py", label="💎 See plans")
     except Exception:

@@ -62,30 +62,37 @@ tab_plans, tab_mine, tab_college, tab_verify, tab_policy = st.tabs(
 with tab_plans:
     free_now = billing.free_for_me()
     student, researcher = billing.PLANS["student_year"], billing.PLANS["researcher_year"]
-    cards = st.columns(4)
+    cards = st.columns(3)
     with cards[0].container(border=True):
         st.subheader("Free")
         st.markdown("### ₹0")
-        st.markdown(f"- Literature Search and Research Library\n- DNA & RNA, Protein Sequence and Amino Acid tools\n"
-                    f"- **{billing.free_lab_credits()} lab credits every month** (1 credit = 1 machine test or 1 hands-on practical)\n"
+        st.markdown(f"- Literature Search and Research Library\\n- DNA & RNA, Protein Sequence and Amino Acid tools\\n"
+                    f"- **{billing.free_lab_credits()} lab credits every month** (1 credit = 1 machine test or 1 hands-on practical)\\n"
                     "- 🧊 3D Microscope, all calculators and quizzes")
         st.caption("Free forever. No card needed.")
     with cards[1].container(border=True):
         st.subheader("Student ⭐")
         st.markdown(f"### ₹{student['price']} / year")
-        st.markdown("- Everything in Free\n- **All 182 lab machines without limits**: tests and hands-on practicals\n"
-                    "- Every 3D lab with the tutor\n- **Completion certificates (PDF)** with a verify ID")
+        st.markdown("- Everything in Free\\n- **All 182 lab machines without limits**: tests and hands-on practicals\\n"
+                    "- Every 3D lab with the tutor\\n- **Completion certificates (PDF)** with a verify ID")
     with cards[2].container(border=True):
         st.subheader("Researcher / PhD 🔬")
         st.markdown(f"### ₹{researcher['price']} / year")
-        st.markdown("- **Everything in ORINNCO**\n- Everything in Student\n- Research Project Workspace and BLAST Explorer\n"
-                    "- Protein 3D Structure, Structure Analysis and Active Site tools\n- Biological Database Explorer")
-    with cards[3].container(border=True):
-        st.subheader("College 🏫")
-        st.markdown("### ₹99 / student / year")
-        st.markdown("- Student plan for every student\n- Two admins: Dean + HOD or Lab instructor\n"
-                    "- Homework, classwork, grades and each student's activity")
-        st.caption("See the For colleges tab.")
+        st.markdown("- **Everything in ORINNCO**\\n- Everything in Student\\n- Research Project Workspace and BLAST Explorer\\n"
+                    "- Protein 3D Structure, Structure Analysis and Active Site tools\\n- Biological Database Explorer")
+
+    st.markdown("---")
+    st.subheader("🏫 College & University Plans")
+    st.caption("Institution-wide access with student management, teaching tools and department-level support.")
+    college_cols = st.columns(4)
+    for col, (college_name, college_price, college_detail) in zip(college_cols, billing.COLLEGE_PLANS):
+        with col:
+            with st.container(border=True):
+                st.markdown(f"**{college_name}**")
+                st.markdown(f"### {college_price}")
+                st.caption(college_detail)
+    st.info("College plans are arranged directly with the institution. Open the **For colleges** tab below to request a free demo and receive an invoice.")
+
     if free_now:
         st.info("🎉 Right now **everything is free for everyone**. These plans start only after online payment is added, "
                 "and everyone who joins now keeps using ORINNCO free until then.")

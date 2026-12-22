@@ -1,6 +1,4 @@
 """ORINNCO Support Center: submit requests and track their resolution."""
-import datetime as dt
-
 import streamlit as st
 
 from core.auth import get_authenticated_supabase_client

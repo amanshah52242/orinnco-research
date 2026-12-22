@@ -115,8 +115,31 @@ if section == "Overview":
             except Exception:
                 st.error("The photo could not be removed right now. Please try again later.")
 
+    @st.dialog("🎟️ Monthly lab credit usage")
+    def show_credit_usage():
+        total = billing.free_lab_credits()
+        used = billing._credits_used()
+        unlimited = billing._is_admin_user() or billing.has_paid_plan()
+        st.caption("Credits are counted for machine tests and hands-on practicals. The monthly balance refreshes on the 1st.")
+        if used is None:
+            st.info("Your credit activity could not be loaded right now. Please try again shortly.")
+        else:
+            remaining = max(0, total - used)
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Credits used", used)
+            c2.metric("Monthly allowance", "Unlimited" if unlimited else total)
+            c3.metric("Credits remaining", "Unlimited" if unlimited else remaining)
+            if not unlimited:
+                st.progress(min(1.0, used / total) if total else 1.0,
+                            text=f"{used} of {total} monthly credits used")
+                if remaining == 0:
+                    st.warning("You have used all your monthly free lab credits. Your balance refreshes on the 1st.")
+            else:
+                st.success("Your account has unlimited lab credits.")
+        st.caption("1 credit = 1 machine test or 1 hands-on practical. Other research tools do not use these lab credits.")
+
     st.subheader("Quick links")
-    q = st.columns(3)
+    q = st.columns(4)
     q[0].button("💳 Manage subscription", width="stretch",
                 on_click=lambda: st.session_state.update(profile_section="Subscription"))
     if q[1].button("🎓 My certificates", width="stretch"):
@@ -124,6 +147,8 @@ if section == "Overview":
     if q[2].button("🧰 All tools", width="stretch"):
         st.session_state["home_section"] = "Dashboard"
         st.switch_page("home.py")
+    if q[3].button("🎟️ Credit usage", width="stretch"):
+        show_credit_usage()
 
 # ---------- Subscription ----------
 elif section == "Subscription":

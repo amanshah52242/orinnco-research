@@ -893,10 +893,27 @@ st.markdown("---")
 
 st.markdown(
     """
+    <style>
+        @keyframes orinnco-footer-globe-spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .orinnco-footer-globe {
+            display: block;
+            width: fit-content;
+            margin: 0 auto 8px;
+            font-size: 34px;
+            line-height: 1;
+            transform-origin: center;
+            animation: orinnco-footer-globe-spin 6s linear infinite;
+            filter: drop-shadow(0 0 9px rgba(56,189,248,0.45));
+        }
+    </style>
     <div style="
         text-align:center;
         color:#9eafd4;
         padding:15px;">
+        <span class="orinnco-footer-globe" aria-label="Rotating globe">🌐</span>
         <strong style="color:#b8caff;letter-spacing:3px;">
             ORINNCO
         </strong>

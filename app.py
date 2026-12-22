@@ -57,6 +57,32 @@ else:
 
 render_topbar()
 
+# Keep the two quick-access tools visually centered as one group below the search/header.
+st.markdown("""
+<style>
+.st-key-orinnco_subbar {
+    width: 100% !important;
+}
+.st-key-orinnco_subbtns {
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: center !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 12px !important;
+    width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+}
+.st-key-orinnco_subbtns > div {
+    flex: 0 0 250px !important;
+    width: 250px !important;
+    min-width: 250px !important;
+    max-width: 250px !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
 # Slot right under the header: Laboratory Tools button (signed-in users only) and messages for the user
 with st.container(key="orinnco_subbar"):
     try:

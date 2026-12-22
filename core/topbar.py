@@ -385,6 +385,10 @@ def menu_panel(is_admin):
                     unsafe_allow_html=True)
         pro = billing.is_pro()
         for i, (icon, fname, desc, target) in enumerate(PREMIUM_FEATURES):
+            # AI Assistance and college access are available from their dedicated
+            # locations; avoid duplicating them in the left-side menu.
+            if any(term in fname.casefold() for term in ("ai assistant", "ai assistance", "college")):
+                continue
             lock = "" if pro else "🔒 "
             if st.button(f"{icon} {lock}{fname}", key=f"menu_prem_{i}", width="stretch", help=desc):
                 open_target(target)

@@ -392,14 +392,6 @@ def menu_panel(is_admin):
             if st.button("⭐ Upgrade plan", key="menu_upgrade", width="stretch"):
                 open_target(("page", "pricing.py"))
 
-        st.caption("👤 ACCOUNT")
-        for label, section in [("👤 My profile", "Overview"), ("💳 My subscription", "Subscription"),
-                               ("🔒 Password & security", "Security"), ("📦 My data & privacy", "Privacy & data")]:
-            if st.button(label, key=f"menu_acc_{section}", width="stretch"):
-                open_target(("profile", section))
-        if is_admin and st.button("🛠️ Admin panel", key="menu_admin", width="stretch"):
-            open_target(("page", "admin.py"))
-
         st.caption("❓ HELP & SUPPORT")
         notice_count = len(billing.my_notices())
         if st.button(f"🔔 Notification inbox ({notice_count})", key="menu_notifications", width="stretch"):

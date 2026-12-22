@@ -410,74 +410,139 @@ with t_feedback:
                 st.caption(f"{item.get('email') or 'No email'} · {_d(item.get('created_at'))}")
 
 
-# ---------------- System health & feature controls ----------------
+# ---------------- Visual monitoring dashboard & controls ----------------
 with t_system:
-    st.subheader("🩺 ORINNCO system health")
-    st.caption("Live checks run when this tab is opened. These checks do not expose secrets.")
+    st.markdown("""
+    <style>
+    .monitor-hero {
+        background: linear-gradient(115deg, rgba(8,47,73,.96), rgba(30,27,75,.96));
+        border: 1px solid rgba(56,189,248,.28); border-radius: 20px;
+        padding: 22px 24px; margin: 4px 0 18px;
+    }
+    .monitor-kicker { color:#7dd3fc; font-size:11px; font-weight:800; letter-spacing:2px; }
+    .monitor-title { color:#f8fafc; font-size:26px; font-weight:800; margin-top:5px; }
+    .monitor-sub { color:#cbd5e1; font-size:13px; margin-top:5px; }
+    .monitor-card {
+        background: linear-gradient(145deg, rgba(15,23,42,.94), rgba(17,24,39,.92));
+        border:1px solid rgba(148,163,184,.20); border-radius:16px;
+        padding:17px 18px; min-height:132px; margin-bottom:10px;
+    }
+    .monitor-label { color:#94a3b8; font-size:12px; font-weight:700; letter-spacing:.5px; }
+    .monitor-value { color:#f8fafc; font-size:25px; font-weight:800; margin:8px 0 4px; }
+    .monitor-note { color:#94a3b8; font-size:11px; }
+    .monitor-ok { color:#4ade80; font-size:12px; font-weight:800; }
+    .monitor-warn { color:#fbbf24; font-size:12px; font-weight:800; }
+    .monitor-bad { color:#f87171; font-size:12px; font-weight:800; }
+    .monitor-section { color:#e2e8f0; font-size:17px; font-weight:800; margin:18px 0 9px; }
+    </style>
+    """, unsafe_allow_html=True)
 
-    health = []
+    st.markdown("""
+    <div class="monitor-hero">
+      <div class="monitor-kicker">ORINNCO • COMMAND CENTRE</div>
+      <div class="monitor-title">Platform Monitoring</div>
+      <div class="monitor-sub">Your platform at a glance. Green means working, yellow means check, red means action needed.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Collect real checks; never show guessed uptime or performance figures.
+    db_ok = False
+    db_message = "Database connection could not be verified."
     try:
-        db = at.service_client()
-        db.table("profiles").select("id").limit(1).execute()
-        health.append(("Supabase database", "Operational", True,
-                       "Connection and authenticated service access are working."))
+        at.service_client().table("profiles").select("id").limit(1).execute()
+        db_ok, db_message = True, "Database connection is responding."
     except Exception as exc:
-        health.append(("Supabase database", "Needs attention", False, str(exc)[:220]))
+        db_message = str(exc)[:160]
 
-    health.append(("Admin service key", "Configured" if billing._secret("SUPABASE_SERVICE_ROLE_KEY") else "Missing",
-                   bool(billing._secret("SUPABASE_SERVICE_ROLE_KEY")),
-                   "Stored server-side in Streamlit secrets." if billing._secret("SUPABASE_SERVICE_ROLE_KEY")
-                   else "Add the service key in Streamlit Cloud → Manage app → Settings → Secrets."))
-
+    service_key_ok = bool(billing._secret("SUPABASE_SERVICE_ROLE_KEY"))
     razorpay_ready = billing.payment_option_added()
-    health.append(("Razorpay gateway", "Configured" if razorpay_ready else "Not configured", razorpay_ready,
-                   ("Test mode" if billing.is_test_mode() else "Live mode") if razorpay_ready
-                   else "Payment keys are not fully configured."))
-
     required_tables = ("profiles", "app_settings", "subscriptions", "payments", "research_projects", "support_tickets")
     missing_tables = [name for name in required_tables if at.count_rows(name) is None]
-    health.append(("Core database tables", "All available" if not missing_tables else "Missing tables",
-                   not missing_tables, "All core tables responded." if not missing_tables
-                   else "Missing or inaccessible: " + ", ".join(missing_tables)))
+    tables_ok = not missing_tables
 
-    health_cols = st.columns(2)
-    for i, (label, status, ok, detail) in enumerate(health):
-        with health_cols[i % 2]:
+    active_users = active7
+    total_users = len(users)
+    paid_users = pro_count
+    support_open = sum(1 for t in support_tickets if t.get("status") not in ("Resolved", "Closed"))
+    payment_rows = at.fetch("payments")
+    paid_payments = [p for p in payment_rows if str(p.get("status", "")).lower() in ("paid", "captured", "success", "successful")]
+    payment_count = len(paid_payments)
+
+    def _monitor_card(label, value, note, status=""):
+        status_html = f'<div class="{"monitor-ok" if status == "ok" else "monitor-warn" if status == "warn" else "monitor-bad"}">{ "● ALL GOOD" if status == "ok" else "● CHECK THIS" if status == "warn" else "● ACTION NEEDED"}</div>' if status else ""
+        st.markdown(
+            f'<div class="monitor-card"><div class="monitor-label">{label}</div>'
+            f'<div class="monitor-value">{value}</div><div class="monitor-note">{note}</div>{status_html}</div>',
+            unsafe_allow_html=True
+        )
+
+    st.markdown('<div class="monitor-section">Live platform overview</div>', unsafe_allow_html=True)
+    cards = st.columns(4)
+    with cards[0]: _monitor_card("REGISTERED USERS", f"{total_users:,}", "Total accounts created")
+    with cards[1]: _monitor_card("ACTIVE USERS", f"{active_users:,}", "Signed in during last 7 days")
+    with cards[2]: _monitor_card("PREMIUM ACCOUNTS", f"{paid_users:,}", "Paid or active premium accounts")
+    with cards[3]: _monitor_card("OPEN SUPPORT REQUESTS", f"{support_open:,}", "Requests waiting for resolution")
+
+    st.markdown('<div class="monitor-section">System status</div>', unsafe_allow_html=True)
+    status_items = [
+        ("Supabase database", db_ok, db_message),
+        ("Core database tables", tables_ok, "All key tables are responding." if tables_ok else "Check: " + ", ".join(missing_tables)),
+        ("Admin access key", service_key_ok, "Secure admin key is configured." if service_key_ok else "Add the service key in Streamlit Cloud → Settings → Secrets."),
+        ("Razorpay payments", razorpay_ready, ("Payment gateway configured (" + ("Test" if billing.is_test_mode() else "Live") + " mode)." if razorpay_ready else "Payment gateway keys need checking.")),
+    ]
+    status_cols = st.columns(2)
+    for i, (label, ok, detail) in enumerate(status_items):
+        with status_cols[i % 2]:
             with st.container(border=True):
-                st.markdown(f"**{label}**")
-                st.success(status) if ok else st.warning(status)
+                left, right = st.columns([3, 1], vertical_alignment="center")
+                left.markdown(f"**{label}**")
+                right.markdown("🟢 Working" if ok else "🟡 Check")
                 st.caption(detail)
 
+    st.markdown('<div class="monitor-section">Platform activity</div>', unsafe_allow_html=True)
+    activity_left, activity_right = st.columns([1.5, 1])
+    with activity_left:
+        st.markdown("**New user sign-ups · last 30 days**")
+        days = pd.date_range(end=pd.Timestamp.now(tz=IST).normalize(), periods=30, freq="D")
+        per_day = pd.Series(0, index=days.date)
+        for u in users:
+            if u["created_at"]:
+                day = u["created_at"].astimezone(IST).date()
+                if day in per_day.index:
+                    per_day[day] += 1
+        st.area_chart(per_day.rename("New users"), height=220)
+    with activity_right:
+        _monitor_card("SUCCESSFUL PAYMENTS", f"{payment_count:,}", "Payments marked successful in records")
+        _monitor_card("SUPPORT TO RESOLVE", f"{support_open:,}", "Open user requests")
+
     st.caption("Last checked: " + dt.datetime.now(IST).strftime("%d %b %Y, %I:%M:%S %p") + " IST")
+    if st.button("↻ Refresh monitoring", key="refresh_monitoring"):
+        st.cache_data.clear()
+        st.rerun()
+
     st.divider()
-
-    st.subheader("🎛️ Feature control")
-    st.caption("Switches apply to the whole platform. Disabled tools are removed from navigation and quick-access buttons. Changes can take up to 60 seconds to reach existing sessions.")
-
+    st.markdown('<div class="monitor-section">Feature controls</div>', unsafe_allow_html=True)
+    st.caption("Turn platform sections on or off. Keep them ON unless you are doing maintenance.")
     feature_rows = [
-        ("feature_lab_tools", "Laboratory Tools", "Show or hide the Laboratory Tools page and header shortcut."),
-        ("feature_college_portal", "College Portal", "Show or hide the College Portal page and header shortcut."),
-        ("feature_ai_assistant", "AI Research Assistant", "Show or hide the floating AI Assistant button."),
+        ("feature_lab_tools", "🧪 Laboratory Tools", "Show or hide Laboratory Tools for everyone."),
+        ("feature_college_portal", "🏫 College Portal", "Show or hide the College Portal for everyone."),
+        ("feature_ai_assistant", "🤖 AI Research Assistant", "Show or hide the AI Assistant for everyone."),
     ]
     for key, label, help_text in feature_rows:
         current = billing._truthy(billing.app_setting(key, "true"))
         if current is None:
             current = True
-        enabled = st.toggle(label, value=current, key="system_flag_" + key,
-                            help=help_text)
+        enabled = st.toggle(label, value=current, key="system_flag_" + key, help=help_text)
         if enabled != current:
             try:
                 at.set_app_setting(key, "true" if enabled else "false")
-                st.success(f"{label} {'enabled' if enabled else 'disabled'} platform-wide.")
+                st.success(f"{label} {'enabled' if enabled else 'disabled'}.")
                 st.rerun()
             except Exception as exc:
-                st.error(f"Could not save {label}: {str(exc)[:220]}")
+                st.error(f"Could not save this setting: {str(exc)[:180]}")
 
     st.divider()
-    st.subheader("💾 Backup & recovery")
-    st.warning("Your connected Supabase organization is currently on the Free plan. Supabase's managed daily downloadable database backups are included on Pro, Team and Enterprise plans, not Free.")
-    st.markdown(
-        "For now, keep an off-site export of the database and a separate copy of uploaded Storage files. "
-        "A database export does not include Storage file contents. Do not store database dumps in this public GitHub repository."
-    )
-    st.markdown("[Open Supabase backup and restore guide](https://supabase.com/docs/guides/platform/backups)")
+    st.markdown('<div class="monitor-section">Backup & safety</div>', unsafe_allow_html=True)
+    st.warning("Automatic daily backup is not included in the current Supabase Free plan.")
+    st.info("For now, database backup and uploaded-file backup must be handled separately. We will add a scheduled secure export workflow as the next setup step.")
+    st.link_button("View backup & recovery guide", "https://supabase.com/docs/guides/platform/backups")

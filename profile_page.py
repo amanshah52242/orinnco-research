@@ -266,24 +266,181 @@ elif section == "Security":
 # ---------- Privacy & data ----------
 elif section == "Privacy & data":
     st.subheader("Download my data")
-    st.caption("A copy of your projects, notes, saved papers, BLAST results, ideas, payments and certificates (JSON).")
-    if st.button("Prepare my data"):
-        bundle = {"account": {"email": email, "name": name, "plan": billing.plan_label()},
-                  "exported_at": dt.datetime.now(dt.timezone.utc).isoformat()}
+    st.caption("Download a readable, ORINNCO-branded copy of the information saved in your account.")
+    st.info("Your export contains only your account information and your own saved records. Internal database IDs, user IDs, payment-provider links, API details and ORINNCO system data are excluded.")
+
+    if st.button("Prepare my data", type="primary"):
         try:
             client = get_authenticated_supabase_client()
-            for table in ["research_projects", "research_notes", "research_papers", "blast_results",
-                          "idea_submissions", "payments", "certificates"]:
+            # Export only user-facing fields. Never include internal IDs, user_id,
+            # payment URLs, Razorpay references, credentials or application metadata.
+            field_labels = {
+                "research_projects": {
+                    "project_name": "Project", "research_field": "Research field",
+                    "status": "Status", "description": "Description",
+                    "created_at": "Created", "updated_at": "Last updated",
+                },
+                "research_notes": {
+                    "title": "Title", "content": "Note", "note": "Note",
+                    "created_at": "Created", "updated_at": "Last updated",
+                },
+                "research_papers": {
+                    "title": "Title", "authors": "Authors", "journal": "Journal",
+                    "publication_year": "Year", "year": "Year", "doi": "DOI",
+                    "abstract": "Abstract", "url": "Paper link", "saved_at": "Saved",
+                    "created_at": "Saved",
+                },
+                "blast_results": {
+                    "title": "Result", "accession": "Accession", "program": "BLAST program",
+                    "identity": "Identity", "query_sequence": "Query sequence",
+                    "subject_sequence": "Subject sequence", "saved_at": "Saved",
+                    "created_at": "Saved",
+                },
+                "idea_submissions": {
+                    "title": "Idea", "description": "Description", "category": "Category",
+                    "status": "Status", "created_at": "Submitted",
+                },
+                "payments": {
+                    "plan_id": "Plan", "amount_paise": "Amount (paise)",
+                    "status": "Payment status", "created_at": "Created",
+                    "paid_at": "Paid on",
+                },
+                "certificates": {
+                    "id": "Certificate number", "full_name": "Name on certificate",
+                    "course_title": "Course", "score": "Score",
+                    "issued_at": "Issued on",
+                },
+            }
+            section_titles = {
+                "research_projects": "Research projects",
+                "research_notes": "Research notes",
+                "research_papers": "Saved papers",
+                "blast_results": "BLAST results",
+                "idea_submissions": "Idea submissions",
+                "payments": "Payment history",
+                "certificates": "Certificates",
+            }
+            exported = {}
+            unavailable = []
+            for table, labels in field_labels.items():
                 try:
-                    bundle[table] = client.table(table).select("*").eq("user_id", user["id"]).execute().data or []
+                    rows = client.table(table).select("*").eq("user_id", user["id"]).execute().data or []
+                    clean_rows = []
+                    for row in rows:
+                        clean = {}
+                        for key, label in labels.items():
+                            value = row.get(key)
+                            if value not in (None, ""):
+                                if key == "amount_paise":
+                                    clean["Amount (INR)"] = f"Rs {int(value) / 100:.2f}"
+                                elif key == "plan_id":
+                                    clean[label] = {
+                                        "student_year": "Student",
+                                        "researcher_year": "Researcher / PhD",
+                                    }.get(str(value), str(value).replace("_", " ").title())
+                                else:
+                                    clean[label] = value
+                        if clean:
+                            clean_rows.append(clean)
+                    exported[section_titles[table]] = clean_rows
                 except Exception:
-                    bundle[table] = "not available"
-            st.session_state["my_data_export"] = json.dumps(bundle, indent=2, default=str)
+                    unavailable.append(section_titles[table])
+
+            exported_at = dt.datetime.now(dt.timezone.utc).strftime("%d %B %Y, %H:%M UTC")
+            account_data = {"Name": name, "Email": email, "Current plan": billing.plan_label()}
+            bundle = {
+                "brand": "ORINNCO Research",
+                "tagline": "Research Beyond Boundaries",
+                "account": account_data,
+                "exported_at": exported_at,
+                "my_data": exported,
+            }
+            st.session_state["my_data_export"] = json.dumps(bundle, indent=2, ensure_ascii=False, default=str)
+            st.session_state["my_data_pdf"] = None
+
+            # Build a simple branded PDF using the already-installed fpdf2 package.
+            from fpdf import FPDF
+
+            def _pdf_text(value):
+                # Built-in PDF fonts support Latin-1; replace unsupported glyphs safely.
+                return str(value).replace("\\n", " ").encode("latin-1", "replace").decode("latin-1")
+
+            pdf = FPDF()
+            pdf.set_auto_page_break(auto=True, margin=16)
+            pdf.add_page()
+            pdf.set_fill_color(10, 24, 48)
+            pdf.rect(0, 0, 210, 43, style="F")
+            pdf.set_draw_color(75, 180, 255)
+            pdf.set_line_width(1.2)
+            pdf.circle(18, 19, 6)
+            pdf.set_text_color(255, 255, 255)
+            pdf.set_xy(30, 10)
+            pdf.set_font("Helvetica", "B", 21)
+            pdf.cell(0, 10, "ORINNCO", ln=1)
+            pdf.set_x(30)
+            pdf.set_font("Helvetica", "", 9)
+            pdf.cell(0, 6, "RESEARCH BEYOND BOUNDARIES", ln=1)
+            pdf.set_xy(14, 51)
+            pdf.set_text_color(25, 45, 75)
+            pdf.set_font("Helvetica", "B", 17)
+            pdf.cell(0, 10, "My Data Report", ln=1)
+            pdf.set_font("Helvetica", "", 9)
+            pdf.set_text_color(90, 100, 115)
+            pdf.cell(0, 6, f"Prepared on {exported_at}", ln=1)
+            pdf.ln(4)
+
+            def _pdf_section(title, rows):
+                pdf.set_fill_color(232, 242, 252)
+                pdf.set_text_color(20, 55, 95)
+                pdf.set_font("Helvetica", "B", 12)
+                pdf.cell(0, 9, _pdf_text(title), ln=1, fill=True)
+                pdf.ln(1)
+                pdf.set_text_color(40, 48, 60)
+                if not rows:
+                    pdf.set_font("Helvetica", "I", 9)
+                    pdf.multi_cell(0, 6, "No saved records.")
+                else:
+                    for index, record in enumerate(rows, 1):
+                        pdf.set_font("Helvetica", "B", 9)
+                        pdf.multi_cell(0, 6, f"Record {index}")
+                        for label, value in record.items():
+                            pdf.set_font("Helvetica", "B", 8)
+                            pdf.write(5, _pdf_text(f"{label}: "))
+                            pdf.set_font("Helvetica", "", 8)
+                            pdf.multi_cell(0, 5, _pdf_text(value))
+                        pdf.ln(2)
+                pdf.ln(3)
+
+            _pdf_section("Account information", [account_data])
+            for title, rows in exported.items():
+                _pdf_section(title, rows)
+            if unavailable:
+                _pdf_section("Export note", [{"Note": "Some sections could not be loaded: " + ", ".join(unavailable)}])
+
+            pdf.set_y(-14)
+            pdf.set_font("Helvetica", "I", 8)
+            pdf.set_text_color(120, 130, 145)
+            pdf.cell(0, 6, "ORINNCO Research | Personal data export", align="C")
+            st.session_state["my_data_pdf"] = bytes(pdf.output())
+            st.success("Your personal data report is ready.")
         except Exception:
-            st.error("Your data could not be loaded right now. Please log in again.")
-    if st.session_state.get("my_data_export"):
-        st.download_button("⬇️ Download my data", st.session_state["my_data_export"],
-                           file_name="orinnco-my-data.json", mime="application/json", type="primary")
+            st.error("Your data could not be prepared right now. Please log in again and try once more.")
+
+    if st.session_state.get("my_data_pdf"):
+        st.download_button(
+            "⬇️ Download readable PDF",
+            st.session_state["my_data_pdf"],
+            file_name="ORINNCO_My_Data.pdf",
+            mime="application/pdf",
+            type="primary",
+        )
+        with st.expander("Also download clean JSON (technical format)"):
+            st.download_button(
+                "Download JSON",
+                st.session_state["my_data_export"],
+                file_name="ORINNCO_My_Data.json",
+                mime="application/json",
+            )
 
     st.subheader("Delete my account")
     st.caption("This deletes your login and everything you saved in ORINNCO. It cannot be undone. "

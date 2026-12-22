@@ -173,48 +173,18 @@ if page == "Dashboard":
     metric3.metric("Scientific Fields", len(SCIENTIFIC_FIELDS))
     metric4.metric("Data Sources", 5)
 
-    # Personal account snapshot: show the real monthly lab allowance and plan status.
-    from core import billing
-    st.markdown("### Your account")
-    account_col, progress_col = st.columns([1, 1.4])
-    with account_col:
-        st.metric("Current plan", billing.plan_name())
-        st.caption("Manage your plan, payment history and account security from My Profile.")
-        if st.button("👤 Open my profile", key="dashboard_open_profile", width="stretch"):
-            st.switch_page("profile_page.py")
-    with progress_col:
-        used = billing._credits_used()
-        unlimited = billing._is_admin_user() or billing.has_paid_plan()
-        if unlimited:
-            st.metric("Monthly lab credits", "Unlimited")
-            st.caption("Your account has unlimited lab machine tests and practicals.")
-        elif used is None:
-            st.metric("Monthly lab credits", "Temporarily unavailable")
-            st.caption("Your research tools remain available. Credit usage will appear when activity data is reachable.")
-        else:
-            allowance = billing.free_lab_credits()
-            remaining = max(0, allowance - used)
-            st.metric("Credits remaining", f"{remaining} / {allowance}")
-            st.progress(min(1.0, used / allowance) if allowance else 1.0,
-                        text=f"{used} used this month · refreshes on the 1st")
-            if remaining <= 3:
-                st.caption("You are close to your monthly lab credit limit. Research tools are not affected.")
 
-    with st.expander("🚀 Quick start checklist", expanded=not bool(account.get("institution"))):
+    with st.expander("🚀 Quick start checklist", expanded=False):
         tasks = [
-            ("Complete your profile", bool(account.get("full_name") and account.get("institution")),
-             "Add your name and college / institute in My Profile."),
             ("Build your research library", bool(papers),
              "Search PubMed or Europe PMC and save useful papers."),
         ]
-        completed_tasks = sum(1 for _, done, _ in tasks if done)
+        completed_tasks = sum(1 for _, done, _ in tasks)
         st.progress(completed_tasks / len(tasks), text=f"{completed_tasks} of {len(tasks)} steps completed")
         for task, done, hint in tasks:
             st.markdown(f"{'✅' if done else '◻️'} **{task}**")
             if not done:
                 st.caption(hint)
-        if st.button("Complete profile / view account", key="dashboard_checklist_profile"):
-            st.switch_page("profile_page.py")
 
     render_tool_grid()
 

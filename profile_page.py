@@ -56,10 +56,26 @@ with info_col:
     st.title(name)
     st.caption(f"{email} · ⭐ {billing.plan_label()}")
 
+# Restore the selected profile tab from the URL after browser Back/Forward.
+_route = st.query_params.get("orinnco", "")
+if _route.startswith("profile|"):
+    _url_section = _route.split("|", 1)[1]
+    if _url_section in SECTIONS:
+        st.session_state["profile_section"] = _url_section
+
 if st.session_state.get("profile_section") not in SECTIONS:
     st.session_state["profile_section"] = "Overview"
+
+
+def _profile_section_changed():
+    selected = st.session_state.get("profile_section", "Overview")
+    if selected in SECTIONS:
+        st.query_params["orinnco"] = f"profile|{selected}"
+
+
 section = st.segmented_control("Section", SECTIONS, key="profile_section", label_visibility="collapsed",
-                               format_func=lambda s: f"{SECTION_ICONS[s]} {s}") or "Overview"
+                               format_func=lambda s: f"{SECTION_ICONS[s]} {s}",
+                               on_change=_profile_section_changed) or "Overview"
 st.divider()
 
 

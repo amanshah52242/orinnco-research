@@ -402,7 +402,7 @@ def menu_panel(is_admin):
             sign_out()
             st.switch_page(HOME)
         if st.button("💬 Share feedback", key="menu_feedback", width="stretch"):
-            feedback_dialog()
+            open_target(("page", "feedback.py"))
         st.caption("ORINNCO · SCIENCE • TECHNOLOGY • DISCOVERY")
 
 

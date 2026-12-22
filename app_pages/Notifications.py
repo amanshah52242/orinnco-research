@@ -43,7 +43,6 @@ else:
 
 if unread and st.button("✓ Mark all as read", type="primary"):
     try:
-        client = get_authenticated_supabase_client()
         for notice in unread:
             dismiss_notice(notice["id"])
         st.success("All notifications marked as read.")

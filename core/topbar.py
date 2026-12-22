@@ -401,7 +401,8 @@ def menu_panel(is_admin):
             open_target(("page", "admin.py"))
 
         st.caption("❓ HELP & SUPPORT")
-        if st.button("🔔 Notification inbox", key="menu_notifications", width="stretch"):
+        notice_count = len(billing.my_notices())
+        if st.button(f"🔔 Notification inbox ({notice_count})", key="menu_notifications", width="stretch"):
             open_target(("page", "app_pages/Notifications.py"))
         if st.button("🛟 Support Center", key="menu_support", width="stretch"):
             open_target(("page", "app_pages/Support_Center.py"))

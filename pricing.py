@@ -74,7 +74,7 @@ with tab_plans:
         selected = st.session_state["selected_college_plan"]
         st.success(f"Selected college package: **{selected}**")
         st.markdown("#### Institution and billing details")
-        st.caption("After payment, ORINNCO verifies the order and provisions your college workspace. The Dean/admin email will receive the setup details.")
+        st.caption("After payment, ORINNCO verifies the order. The college workspace and admin access are provisioned after admin activation; keep your order reference.")
         with st.form("college_plan_checkout_form", clear_on_submit=False):
             c1, c2 = st.columns(2)
             institution = c1.text_input("College / university name *", max_chars=150)
@@ -323,8 +323,8 @@ with tab_college:
                 st.markdown(f"**{name}**")
                 st.markdown(f"#### {price}")
                 st.caption(detail)
-    st.caption("Prices include all taxes. Paid by bank transfer against an invoice.")
-    st.info("Choose a college package from the Plans tab to open its enquiry form directly below the selected plan.")
+    st.caption("Prices include all taxes. Pilot is a free 30-day request; Department, Campus and University plans are paid securely online through Razorpay.")
+    st.info("Open the Plans tab, choose a college package, complete the institution details and continue to secure Razorpay checkout.")
 
 # ---------------- Verify ----------------
 with tab_verify:

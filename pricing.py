@@ -49,7 +49,7 @@ def handle_razorpay_return():
     else:
         st.warning(f"Razorpay says this payment is **{result}**. If money was taken, wait a minute and refresh this page.")
     if college_order:
-        for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount", "college_checkout_plan"):
+        for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount", "college_checkout_currency", "college_checkout_plan"):
             st.session_state.pop(key, None)
     st.query_params.clear()
 

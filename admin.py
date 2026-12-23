@@ -575,6 +575,38 @@ if admin_section == admin_sections[7]:
                      width="stretch", hide_index=True)
     else:
         st.caption("No payments yet.")
+    st.divider()
+    st.subheader("🏫 College plan orders")
+    try:
+        college_orders = (billing.service_client().table("college_plan_orders").select("*")
+                          .order("created_at", desc=True).limit(100).execute().data or [])
+    except Exception as exc:
+        college_orders = []
+        st.warning("College checkout orders could not be loaded. Confirm the college plan migration has been applied.")
+    paid_college_orders = [o for o in college_orders if o.get("status") in ("paid", "activated")]
+    st.caption(f"{len(paid_college_orders)} paid college orders · {sum(1 for o in paid_college_orders if o.get('status') == 'paid')} awaiting activation")
+    if not paid_college_orders:
+        st.info("No paid college plan orders yet.")
+    for order in paid_college_orders:
+        title = (f"{order.get('status', '').upper()} · {order.get('institution_name')} · "
+                 f"{order.get('tier')} · ₹{int(order.get('amount_paise') or 0) // 100:,}")
+        with st.expander(title):
+            st.write(f"**Billing contact:** {order.get('buyer_name')} · {order.get('buyer_email')} · {order.get('phone') or '-'}")
+            st.write(f"**College admin:** {order.get('dean_name') or '-'} · {order.get('dean_email')}")
+            st.write(f"**Second admin:** {order.get('second_admin_name') or '-'} · {order.get('second_admin_email') or '-'}")
+            st.write(f"**Seats:** {order.get('seat_limit')} · **City:** {order.get('city') or '-'} · **Order:** {order.get('reference_id')}")
+            if order.get("status") == "paid":
+                if st.button("Activate college & create admin access", key=f"activate_college_order_{order['id']}", type="primary"):
+                    try:
+                        college_id = billing.activate_college_order(order["id"], by="ORINNCO Admin")
+                        st.success(f"College activated successfully. College ID: {college_id}")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error("Payment is verified, but college activation needs attention.")
+                        st.caption(f"{type(exc).__name__}: {str(exc)[:220]}")
+            else:
+                st.success(f"Activated · College ID: {order.get('college_id') or '-'}")
+
     certs = at.fetch("certificates", order="issued_at")
     if certs:
         st.dataframe(pd.DataFrame([{"ID": c["id"], "Name": c["full_name"], "Course": c["course_title"],

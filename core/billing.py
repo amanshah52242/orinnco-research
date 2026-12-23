@@ -51,12 +51,8 @@ LEGACY_PLANS = {
 # The owner can change it with the app setting "free_lab_credits".
 FREE_LAB_CREDITS = 15
 
-COLLEGE_PLANS = [
-    ("Pilot", "Free for 30 days", "Up to 50 students, all Pro labs, setup help"),
-    ("Department", "₹9,900 / year", "Up to 100 students (₹99 per student), all Pro labs and certificates, progress reports"),
-    ("Campus", "₹29,700 / year", "Up to 300 students (₹99 per student), several departments, teacher training session"),
-    ("University", "₹99 per student / year", "300+ students or many campuses, custom labs on request"),
-]
+# College Premium is fully custom: institutions choose their exact seat count.
+COLLEGE_PLANS = []
 
 # OWNER: launch switch.
 #   True  = everything is FREE for everyone (all 3D labs and certificates). No payment buttons.
@@ -452,10 +448,15 @@ def create_checkout(plan_id):
     return link["short_url"]
 
 
-COLLEGE_PAID_PLANS = {
-    "Department": {"tier": "department", "seats": 100, "amount": 9900},
-    "Campus": {"tier": "campus", "seats": 300, "amount": 29700},
-}
+def create_college_checkout(data):
+    """Create a custom-seat Razorpay link. Server-calculated price: ₹99 per seat/year."""
+    if not payment_option_added():
+        raise RuntimeError("Online payments are not configured yet.")
+    seats = int(data.get("students") or 0)
+    if seats < 1 or seats > 100000:
+        raise ValueError("Choose between 1 and 100000 student seats.")
+    tier, amount = "custom", seats * 99
+    name = "Custom"
 
 
 def create_college_checkout(data):
@@ -487,7 +488,7 @@ def create_college_checkout(data):
     if second_email and (not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", second_email) or second_email == dean_email):
         raise ValueError("Enter a different valid HOD / lab instructor email.")
     reference = "ornc_" + uuid.uuid4().hex[:20]
-    description = f"ORINNCO {name} College Plan - {institution[:80]}"
+    description = f"ORINNCO Custom College Premium · {seats} seats · {institution[:80]}"
     customer = {"name": buyer[:100], "email": buyer_email}
     if (data.get("phone")):
         customer["contact"] = str(data.get("phone"))[:20]
@@ -496,7 +497,7 @@ def create_college_checkout(data):
         "description": description, "reference_id": reference,
         "customer": customer,
         "notify": {"sms": False, "email": False}, "reminder_enable": False,
-        "notes": {"reference_id": reference, "product": "college_plan", "plan": name},
+        "notes": {"reference_id": reference, "product": "college_plan", "plan": "Custom", "seats": str(seats)},
         "callback_url": app_url() + "/pricing", "callback_method": "get",
     })
     order = {

@@ -83,14 +83,22 @@ def _save_session(session):
 
 
 def clear_legacy_login_cookie():
-    """Delete the old JavaScript-readable token cookie left by earlier app versions."""
+    """Delete the old token cookie once; it is never read or used for authentication."""
+    if st.session_state.get("_legacy_login_cookie_cleared"):
+        return
     js = f"<script>document.cookie = '{LEGACY_LOGIN_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');</script>"
     try:
         st.html(js, unsafe_allow_javascript=True)
+        st.session_state["_legacy_login_cookie_cleared"] = True
     except TypeError:
-        import streamlit.components.v1 as components
-        components.html(js, height=0)
+        try:
+            import streamlit.components.v1 as components
+            components.html(js, height=0)
+            st.session_state["_legacy_login_cookie_cleared"] = True
+        except Exception:
+            pass
     except Exception:
+        # A blocked cleanup must not block sign-in; the old cookie is never consulted.
         pass
 
 

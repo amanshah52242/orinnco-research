@@ -229,13 +229,29 @@ def get_subscription(force=False):
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 
+def has_college_access():
+    """True only while the signed-in account belongs to an active college workspace."""
+    if not st.session_state.get("sb_user"):
+        return False
+    try:
+        from core.college import college_active, my_membership
+        membership = my_membership()
+        return bool(membership and college_active(membership.get("college")))
+    except Exception:
+        return False
+
+
 def has_paid_plan(row=None):
-    """True when the user has an active Pro / college plan of their own (paid or given by the owner)."""
+    """True when an individual paid plan or a currently valid college entitlement is active."""
     row = get_subscription() if row is None else row
     if not row or row.get("status") != "active" or row.get("plan") not in PRO_PLANS:
         return False
     end = _parse_time(row.get("current_period_end"))
-    return end is None or end > _now()
+    if end is not None and end <= _now():
+        return False
+    if row.get("plan") == "college":
+        return has_college_access()
+    return True
 
 
 def launch_excluded(row=None):
@@ -245,9 +261,9 @@ def launch_excluded(row=None):
 
 
 def is_pro():
-    """Unlimited lab machines, every 3D lab and certificates (Student, College or Researcher plan, or free launch)."""
+    """Unlimited lab machines, every 3D lab and certificates for paid users or active college members."""
     row = get_subscription()
-    if has_paid_plan(row):
+    if has_paid_plan(row) or has_college_access():
         return True
     return _free_now(row)
 
@@ -262,7 +278,16 @@ def is_researcher():
 
 def plan_end():
     row = get_subscription()
-    return _parse_time(row.get("current_period_end")) if has_paid_plan(row) else None
+    if has_paid_plan(row):
+        return _parse_time(row.get("current_period_end"))
+    if has_college_access():
+        try:
+            from core.college import my_membership
+            membership = my_membership()
+            return _parse_time((membership or {}).get("college", {}).get("valid_until"))
+        except Exception:
+            return None
+    return None
 
 
 def days_left():
@@ -277,6 +302,8 @@ def plan_name():
     row = get_subscription()
     if has_paid_plan(row):
         return {"college": "College", "researcher": "Researcher"}.get(row.get("plan"), "Student")
+    if has_college_access():
+        return "College"
     if _free_now(row):
         return "Free launch"
     return "Free"
@@ -292,6 +319,8 @@ def plan_label():
             until = f" until {end.astimezone(IST):%d %b %Y}" if end else ""
         gift = " · gift from ORINNCO" if row.get("source") == "admin_gift" else ""
         return PLAN_NAMES.get(row.get("plan"), "Student plan") + until + gift
+    if has_college_access():
+        return "College plan" + (f" until {plan_end().astimezone(IST):%d %b %Y}" if plan_end() else "")
     if _free_now(row):
         return "Free launch: everything unlocked"
     return "Free"
@@ -597,16 +626,22 @@ def confirm_payment_link(link_id):
     if int(link.get("amount_paid", 0)) < expected_amount:
         return "partially_paid"
     payment_id = ((link.get("payments") or [{}])[-1] or {}).get("payment_id")
-    # Mark as paid only if it is still "created". This makes sure one payment adds days only once.
-    updated = (db.table("payments").update({"status": "paid", "razorpay_payment_id": payment_id,
-                                            "paid_at": _now().isoformat()})
-               .eq("payment_link_id", link_id).eq("status", "created").execute().data)
-    if not updated:
-        return "already"
+    # The SQL function locks the payment row and updates the subscription + payment
+    # status in one transaction. A retry cannot double-extend a plan or strand a paid row.
     info = plan_info(pay["plan_id"]) or {"days": 365, "plan": "pro"}
-    _extend_plan(db, pay["user_id"], info["days"], info.get("plan", "pro"))
-    st.session_state.pop("plan_cache", None)
-    return "paid"
+    activation = db.rpc("orinnco_activate_payment", {
+        "p_payment_link_id": link_id,
+        "p_days": int(info["days"]),
+        "p_bought_plan": info.get("plan", "pro"),
+    }).execute().data
+    if isinstance(activation, list):
+        activation = activation[0] if activation else None
+    if isinstance(activation, dict):
+        activation = activation.get("orinnco_activate_payment") or activation.get("result")
+    if activation in ("paid", "already"):
+        st.session_state.pop("plan_cache", None)
+        return activation
+    return str(activation or "activation_failed")
 
 
 def _extend_plan(db, user_id, days, bought="pro"):

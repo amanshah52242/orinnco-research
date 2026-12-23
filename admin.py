@@ -6,7 +6,7 @@ import streamlit as st
 
 from core import admin_tools as at
 from core import billing
-from core.payment_reporting import format_payment, format_revenue
+from core.payment_reporting import format_payment, format_revenue, format_revenue_totals, revenue_transaction_count
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
@@ -189,7 +189,13 @@ if admin_section == admin_sections[0]:
                                    .in_("status", ["paid", "activated"]).limit(1000).execute().data or [])
     except Exception:
         overview_college_orders = []
-    revenue_display = format_revenue(successful_payments + overview_college_orders)
+    try:
+        revenue_totals = (billing.service_client().rpc("orinnco_revenue_totals", {}).execute().data or [])
+        revenue_display = format_revenue_totals(revenue_totals)
+        revenue_transactions = revenue_transaction_count(revenue_totals)
+    except Exception:
+        revenue_display = format_revenue(successful_payments + overview_college_orders)
+        revenue_transactions = len(successful_payments) + len(overview_college_orders)
     free_users = max(0, len(users) - pro_count)
 
     st.markdown("""
@@ -233,7 +239,7 @@ if admin_section == admin_sections[0]:
     k = st.columns(4)
     kpis = [
         ("TOTAL USERS", f"{len(users):,}", "All registered accounts", "oc-kpi-a"),
-        ("TOTAL REVENUE", revenue_display, f"{len(successful_payments) + len(overview_college_orders)} successful payments / orders", "oc-kpi-b"),
+        ("TOTAL REVENUE", revenue_display, f"{revenue_transactions} successful payments / orders", "oc-kpi-b"),
         ("ACTIVE USERS", f"{active7:,}", "Signed in during last 7 days", "oc-kpi-c"),
         ("PREMIUM USERS", f"{pro_count:,}", "Active paid or gifted plans", "oc-kpi-d"),
     ]
@@ -577,9 +583,15 @@ if admin_section == admin_sections[7]:
     except Exception:
         college_orders = []
     college_paid = [o for o in college_orders if o.get("status") in ("paid", "activated")]
-    total_revenue = format_revenue(paid + college_paid)
+    try:
+        revenue_totals = (billing.service_client().rpc("orinnco_revenue_totals", {}).execute().data or [])
+        total_revenue = format_revenue_totals(revenue_totals)
+        total_paid_count = revenue_transaction_count(revenue_totals)
+    except Exception:
+        total_revenue = format_revenue(paid + college_paid)
+        total_paid_count = len(paid) + len(college_paid)
     m = st.columns(3)
-    m[0].metric("Paid payments", len(paid) + len(college_paid))
+    m[0].metric("Paid payments", total_paid_count)
     m[1].metric("Revenue by currency", total_revenue)
     m[2].metric("Certificates", at.count_rows("certificates") or 0)
     if pays:

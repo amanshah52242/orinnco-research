@@ -455,25 +455,7 @@ def create_college_checkout(data):
     seats = int(data.get("students") or 0)
     if seats < 1 or seats > 100000:
         raise ValueError("Choose between 1 and 100000 student seats.")
-    tier, amount = "custom", seats * 99
-    name = "Custom"
-
-
-def create_college_checkout(data):
-    """Create a Razorpay link for a college plan. Price and seat limits are server-calculated."""
-    if not payment_option_added():
-        raise RuntimeError("Online payments are not configured yet.")
-    name = (data.get("plan") or "").strip()
-    if name == "University":
-        seats = int(data.get("students") or 0)
-        if seats < 300:
-            raise ValueError("University plan starts from 300 students.")
-        tier, amount = "custom", seats * 99
-    elif name in COLLEGE_PAID_PLANS:
-        cfg = COLLEGE_PAID_PLANS[name]
-        tier, seats, amount = cfg["tier"], cfg["seats"], cfg["amount"]
-    else:
-        raise ValueError("Choose a valid paid college plan.")
+    amount = seats * 99
     institution = (data.get("institution_name") or "").strip()
     buyer = (data.get("buyer_name") or "").strip()
     buyer_email = (data.get("buyer_email") or "").strip().lower()
@@ -490,7 +472,7 @@ def create_college_checkout(data):
     reference = "ornc_" + uuid.uuid4().hex[:20]
     description = f"ORINNCO Custom College Premium · {seats} seats · {institution[:80]}"
     customer = {"name": buyer[:100], "email": buyer_email}
-    if (data.get("phone")):
+    if data.get("phone"):
         customer["contact"] = str(data.get("phone"))[:20]
     link = _razorpay("POST", "/payment_links", json={
         "amount": amount * 100, "currency": "INR", "accept_partial": False,
@@ -505,7 +487,7 @@ def create_college_checkout(data):
         "institution_name": institution[:150], "buyer_name": buyer[:100], "buyer_email": buyer_email,
         "phone": (data.get("phone") or "").strip()[:30] or None,
         "city": (data.get("city") or "").strip()[:100] or None,
-        "tier": tier, "seat_limit": seats, "dean_email": dean_email,
+        "tier": "custom", "seat_limit": seats, "dean_email": dean_email,
         "dean_name": (data.get("dean_name") or "").strip()[:120] or None,
         "second_admin_email": second_email or None,
         "second_admin_name": (data.get("second_admin_name") or "").strip()[:120] or None,

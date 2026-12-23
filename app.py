@@ -3,6 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from core.ai_popup import render_ai_button
+from core.college_enquiry_popup import render_college_enquiry_button
 from core.auth import clear_legacy_login_cookie, restore_session
 from core.auth_ui import handle_auth_links, render_password_recovery, show_auth_flash, _complete_pending_college_join
 from core.topbar import render_topbar
@@ -125,6 +126,7 @@ if logged_in:
 
 render_sound()
 render_dock()
+render_college_enquiry_button()
 if logged_in and feature_ai_assistant:
     render_ai_button()
 # Footer with legal links. Drawn before the page so it also shows on the login page;

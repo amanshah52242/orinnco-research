@@ -63,18 +63,18 @@ THREE_DECIMAL = {"BHD", "JOD", "KWD", "OMR", "TND"}
 # Country-specific student price overrides are deliberately set as local market prices,
 # not raw FX conversions. Researcher is proportionally priced; College uses student rate/seat.
 LOCAL_STUDENT_PRICES = {
-    "LK": 399, "BD": 349, "US": 299, "GB": 249, "CA": 399, "AU": 449,
-    "NZ": 449, "SG": 399, "AE": 999, "SA": 999, "PK": 799, "NP": 399,
-    "MY": 999, "PH": 149, "ID": 29900, "TH": 99, "JP": 399, "KR": 3990,
+    "LK": 399, "BD": 349, "US": 2.99, "GB": 2.49, "CA": 3.99, "AU": 4.49,
+    "NZ": 4.49, "SG": 3.99, "AE": 9.99, "SA": 9.99, "PK": 799, "NP": 399,
+    "MY": 999, "PH": 149, "ID": 29900, "TH": 299, "JP": 399, "KR": 3990,
     "ZA": 499, "NG": 1999, "KE": 399, "GH": 399, "BR": 1499, "MX": 499,
-    "CH": 299, "NO": 299, "SE": 299, "DK": 299, "TR": 99, "EG": 99,
+    "CH": 2.99, "NO": 299, "SE": 299, "DK": 299, "TR": 99, "EG": 199,
 }
 LOCAL_RESEARCHER_PRICES = {
-    "LK": 599, "BD": 599, "US": 499, "GB": 399, "CA": 599, "AU": 699,
-    "NZ": 699, "SG": 599, "AE": 1499, "SA": 1499, "PK": 1199, "NP": 599,
-    "MY": 1499, "PH": 249, "ID": 49900, "TH": 149, "JP": 599, "KR": 5990,
+    "LK": 599, "BD": 599, "US": 4.99, "GB": 3.99, "CA": 5.99, "AU": 6.99,
+    "NZ": 6.99, "SG": 5.99, "AE": 14.99, "SA": 14.99, "PK": 1199, "NP": 599,
+    "MY": 1499, "PH": 249, "ID": 49900, "TH": 449, "JP": 599, "KR": 5990,
     "ZA": 799, "NG": 2999, "KE": 599, "GH": 599, "BR": 2499, "MX": 799,
-    "CH": 499, "NO": 499, "SE": 499, "DK": 499, "TR": 149, "EG": 149,
+    "CH": 4.99, "NO": 499, "SE": 499, "DK": 499, "TR": 149, "EG": 299,
 }
 
 @st.cache_data(ttl=21600, show_spinner=False)
@@ -89,6 +89,9 @@ def _fx_rates():
 def _client_ip():
     try:
         headers = st.context.headers
+        country_hint = str(headers.get("CF-IPCountry", "")).upper().strip()
+        if country_hint in COUNTRY_CURRENCY:
+            st.session_state["pricing_country_hint"] = country_hint
         raw = headers.get("X-Forwarded-For", "").split(",")[0].strip()
         if not raw:
             raw = headers.get("X-Real-IP", "").strip()
@@ -112,7 +115,7 @@ def _country_for_ip(ip):
 
 def pricing_context():
     """Resolve country/currency on the server; safe INR fallback if lookup or FX fails."""
-    country = _country_for_ip(_client_ip())
+    country = st.session_state.get("pricing_country_hint") or _country_for_ip(_client_ip())
     currency = COUNTRY_CURRENCY.get(country, "INR")
     if currency not in SUPPORTED_CURRENCIES:
         currency = "INR"

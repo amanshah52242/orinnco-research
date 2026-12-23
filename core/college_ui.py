@@ -255,28 +255,55 @@ def _college_preview_section():
         _render_dashboard_preview()
 
 
-def _locked_admin_view(college):
-    st.subheader("🔒 College Dashboard is locked")
-    st.info("Your college workspace is not active right now. The live dashboard, student management and academic tools unlock only after the college Premium plan is purchased and activated by ORINNCO.")
-    st.markdown(f"**College:** {college.get('name', 'Your institution')}  ·  **Status:** Inactive / awaiting activation")
-    _college_preview_section()
-    st.divider()
-    st.markdown("#### Activate your college")
-    st.write("Choose a college package, complete the institution details and pay securely. ORINNCO verifies the payment and activates the workspace before admins and students can use it.")
+def _college_plans_hub():
+    """College plan discovery in the same College Portal hub."""
     try:
-        st.page_link(PRICING_PAGE, label="💎 View college plans & purchase", icon="💎")
+        from core.billing import COLLEGE_PLANS
     except Exception:
-        st.markdown("[💎 View college plans & purchase](/pricing)")
+        COLLEGE_PLANS = []
+    st.markdown("#### College plans & activation")
+    st.write("Compare packages here, then continue to the secure application and checkout.")
+    cols = st.columns(min(4, max(1, len(COLLEGE_PLANS))))
+    for col, plan in zip(cols, COLLEGE_PLANS):
+        with col:
+            with st.container(border=True):
+                st.markdown(f"**{plan[0]}**")
+                st.markdown(f"### {plan[1]}")
+                if len(plan) > 2:
+                    st.caption(plan[2])
+    st.info("After submitting institution and administrator details, Razorpay payment is verified by ORINNCO. The live workspace unlocks after activation.")
+    try:
+        st.page_link(PRICING_PAGE, label="💎 Continue to college application & secure checkout", icon="💎")
+    except Exception:
+        st.markdown("[💎 Continue to college application & secure checkout](/pricing)")
+
+
+def _locked_admin_view(college):
+    st.subheader("🔒 College Dashboard · Your College Hub")
+    st.caption(f"College: {college.get('name', 'Your institution')} · Live tools are locked until Premium activation.")
+    overview, preview, plans = st.tabs(["Overview", "Dashboard preview", "Plans & activation"])
+    with overview:
+        st.info("Your college workspace is not active yet. After Premium purchase and ORINNCO activation, student management, assignments, submissions and activity tools unlock here.")
+        st.markdown("**What becomes available:** Students · Homework & classwork · Submissions · Activity · Admin management.")
+    with preview:
+        _college_preview_section()
+    with plans:
+        _college_plans_hub()
 
 
 def _visitor_view():
-    _visitor_info()
-    _college_preview_section()
-    st.divider()
-    left, right = st.columns(2)
-    with left:
-        st.markdown("#### 🎓 Join your college")
-        st.caption("Your teacher shares an 8-character college code. Enter it with your roll number to join and get Premium through your college.")
+    overview, preview, join, plans = st.tabs(
+        ["🏫 Overview", "👀 Dashboard preview", "🎓 Join a college", "💎 College plans"]
+    )
+    with overview:
+        _visitor_info()
+        st.markdown("**Everything for your institution, in one workspace**")
+        st.markdown("- Student enrollment and seat management\n- Homework, classwork and virtual-lab practicals\n- Submission review, grades and feedback\n- Student activity and administrator access")
+    with preview:
+        _college_preview_section()
+    with join:
+        st.markdown("#### Join your college")
+        st.caption("Your teacher shares an 8-character college code. Enter it with your roll number to join.")
         with st.form("cp_join"):
             code = st.text_input("College code *", placeholder="e.g. K7M2QX9P", max_chars=12)
             roll = st.text_input("Your roll number *", placeholder="e.g. 21BMLT045", max_chars=40)
@@ -289,13 +316,8 @@ def _visitor_view():
                     st.warning(str(exc))
                 except Exception:
                     st.error("Could not join right now. Please try again.")
-    with right:
-        st.markdown("#### 🏫 Want ORINNCO for your college?")
-        st.caption("Send the request from the Pricing page and we will set up your college with its two admins.")
-        try:
-            st.page_link(PRICING_PAGE, label="Ask for the college plan →", icon="💎")
-        except Exception:  # page not registered (for example when this page runs on its own)
-            st.markdown("[💎 Ask for the college plan →](/pricing)")
+    with plans:
+        _college_plans_hub()
 
 
 # ------------------------------------------------------------------ owner

@@ -6,6 +6,7 @@ import re
 import streamlit as st
 
 from core import billing, country_pricing
+from core.invoices import payment_invoice_pdf
 from core.certificates import (COURSES, PASS_MARK, certificate_pdf, issue_certificate,
                                lookup_certificate, my_certificates, score)
 
@@ -232,9 +233,32 @@ with tab_mine:
         rows = billing.my_payments()
         if rows:
             with st.expander("Payment history"):
+                metadata = user.get("user_metadata") or {}
+                customer_name = (metadata.get("full_name") or metadata.get("name")
+                                 or metadata.get("display_name") or "")
                 for r in rows:
-                    name = (billing.plan_info(r["plan_id"]) or {}).get("name", r["plan_id"])
-                    st.write(f"{str(r['created_at'])[:10]} · {name} · {country_pricing.format_price((r.get('amount_minor') or r['amount_paise']) / (10 ** country_pricing.currency_exponent(r.get('currency') or 'INR')), r.get('currency') or 'INR')} · {r['status']}")
+                    plan_title = (billing.plan_info(r["plan_id"]) or {}).get("name", r["plan_id"])
+                    currency_code = r.get("currency") or "INR"
+                    display_amount = country_pricing.format_price(
+                        (r.get("amount_minor") or r["amount_paise"]) /
+                        (10 ** country_pricing.currency_exponent(currency_code)), currency_code
+                    )
+                    st.write(f"{str(r.get('paid_at') or r['created_at'])[:10]} · {plan_title} · {display_amount} · {r['status']}")
+                    if r.get("status") == "paid":
+                        try:
+                            invoice_bytes = payment_invoice_pdf(r, customer_name, billing.app_url())
+                            invoice_id = str(r.get("id") or r.get("reference_id") or "payment")[-10:].replace("-", "").upper()
+                            st.download_button(
+                                "⬇️ Download premium ORINNCO invoice",
+                                data=invoice_bytes,
+                                file_name=f"ORINNCO_Invoice_{invoice_id}.pdf",
+                                mime="application/pdf",
+                                key=f"invoice_{r.get('id') or invoice_id}",
+                                width="stretch",
+                            )
+                        except Exception:
+                            logging.exception("Could not generate ORINNCO payment invoice")
+                            st.caption("Your payment is verified. The invoice PDF is temporarily unavailable; please contact support.")
 
         st.divider()
         st.subheader("🎓 Certificate courses")

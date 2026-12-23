@@ -105,9 +105,9 @@ with tab_plans:
             submitted = st.form_submit_button(
                 "Send Pilot request" if selected == "Pilot" else "Continue to secure payment",
                 type="primary", width="stretch",
-                disabled=(selected != "Pilot" and not billing.payments_ready())
+                disabled=(selected != "Pilot" and not billing.payment_option_added())
             )
-        if selected != "Pilot" and not billing.payments_ready():
+        if selected != "Pilot" and not billing.payment_option_added():
             st.warning("College checkout is temporarily unavailable because the payment gateway is not fully configured.")
         if submitted:
             valid = (
@@ -127,8 +127,7 @@ with tab_plans:
                         "email": buyer_email.strip(), "phone": phone.strip(), "city": city.strip(),
                         "courses": "", "students": int(students),
                         "message": f"Requested: 30-day free Pilot. Dean/admin: {dean_name.strip()} ({dean_email.strip()}). "
-                                   f"Second admin: {second_name.strip()} ({second_email.strip()})" +
-                                   (f". Additional note: {''}" if False else ""),
+                                   f"Second admin: {second_name.strip()} ({second_email.strip()})",
                     })
                     st.success("Pilot request received. ORINNCO will contact you to arrange the 30-day setup.")
                     st.session_state.pop("selected_college_plan", None)

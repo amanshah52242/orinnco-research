@@ -20,6 +20,7 @@ import datetime as dt
 import hashlib
 import hmac
 import os
+import re
 import time
 import uuid
 

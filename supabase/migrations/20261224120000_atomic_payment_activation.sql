@@ -200,3 +200,31 @@ $$;
 
 REVOKE ALL ON FUNCTION public.orinnco_activate_college_order(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.orinnco_activate_college_order(UUID) TO service_role;
+
+
+-- Exact lifetime revenue totals by currency; avoids truncation from UI pagination.
+CREATE OR REPLACE FUNCTION public.orinnco_revenue_totals()
+RETURNS TABLE(currency TEXT, total_minor NUMERIC, transaction_count BIGINT)
+LANGUAGE SQL
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT revenue.currency, SUM(revenue.amount_minor)::NUMERIC, COUNT(*)::BIGINT
+    FROM (
+        SELECT COALESCE(currency, 'INR') AS currency,
+               COALESCE(amount_minor, amount_paise)::NUMERIC AS amount_minor,
+               status
+        FROM public.payments
+        UNION ALL
+        SELECT COALESCE(currency, 'INR') AS currency,
+               COALESCE(amount_minor, amount_paise)::NUMERIC AS amount_minor,
+               status
+        FROM public.college_plan_orders
+    ) AS revenue
+    WHERE LOWER(revenue.status) IN ('paid', 'captured', 'success', 'successful', 'activated')
+    GROUP BY revenue.currency
+    ORDER BY revenue.currency;
+$$;
+
+REVOKE ALL ON FUNCTION public.orinnco_revenue_totals() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.orinnco_revenue_totals() TO service_role;

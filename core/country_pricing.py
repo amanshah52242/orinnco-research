@@ -103,21 +103,29 @@ def _client_ip():
 @st.cache_data(ttl=21600, show_spinner=False)
 def _country_for_ip(ip):
     if not ip:
-        return "IN"
+        return "IN", "INR"
     try:
         response = requests.get(f"https://ipapi.co/{ip}/json/", timeout=3.5)
         response.raise_for_status()
         data = response.json()
         code = str(data.get("country_code", "")).upper()
-        return code if code in COUNTRY_CURRENCY else "IN"
+        currency = str(data.get("currency", "")).upper()
+        if currency not in SUPPORTED_CURRENCIES:
+            currency = COUNTRY_CURRENCY.get(code, "INR")
+        if currency not in SUPPORTED_CURRENCIES:
+            return "IN", "INR"
+        return code or "IN", currency
     except Exception:
-        return "IN"
+        return "IN", "INR"
 
 def pricing_context():
     """Resolve country/currency on the server; safe INR fallback if lookup or FX fails."""
     ip = _client_ip()
-    country = st.session_state.get("pricing_country_hint") or _country_for_ip(ip)
-    currency = COUNTRY_CURRENCY.get(country, "INR")
+    country_hint = st.session_state.get("pricing_country_hint")
+    if country_hint:
+        country, currency = country_hint, COUNTRY_CURRENCY.get(country_hint, "INR")
+    else:
+        country, currency = _country_for_ip(ip)
     if currency not in SUPPORTED_CURRENCIES:
         currency = "INR"
         country = "IN"

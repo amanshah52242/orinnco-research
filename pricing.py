@@ -38,8 +38,8 @@ def handle_razorpay_return():
     if result in ("paid", "already"):
         st.balloons()
         if college_order:
-            st.success("🎉 College plan payment verified! ORINNCO will review the institution details and activate the College Dashboard.")
-            st.info("Your college plan order is safely recorded. Activation details will be sent to the billing email.")
+            st.success("🎉 College plan payment verified! ORINNCO has verified the payment. The college workspace is now queued for admin activation.")
+            st.info("Your order is recorded and waiting for ORINNCO admin activation. Please keep your Razorpay receipt for reference.")
         else:
             st.success("🎉 Payment successful. Your **ORINNCO** plan is active.")
             if not user:
@@ -112,9 +112,9 @@ with tab_plans:
         if submitted:
             valid = (
                 len(institution.strip()) >= 2 and len(buyer.strip()) >= 2
-                and re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", buyer_email.strip()) is not None
+                and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", buyer_email.strip()) is not None
                 and len(dean_name.strip()) >= 2
-                and re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", dean_email.strip()) is not None
+                and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", dean_email.strip()) is not None
             )
             if not valid:
                 st.warning("Please complete the institution, billing contact, valid billing email, Dean name and Dean email.")

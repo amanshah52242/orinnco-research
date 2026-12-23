@@ -479,12 +479,12 @@ def create_college_checkout(data):
     dean_email = (data.get("dean_email") or "").strip().lower()
     if len(institution) < 2 or len(buyer) < 2:
         raise ValueError("Enter the institution name and your name.")
-    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", buyer_email):
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", buyer_email):
         raise ValueError("Enter a valid billing email.")
-    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", dean_email):
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", dean_email):
         raise ValueError("Enter a valid Dean / college admin email.")
     second_email = (data.get("second_admin_email") or "").strip().lower()
-    if second_email and (not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", second_email) or second_email == dean_email):
+    if second_email and (not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", second_email) or second_email == dean_email):
         raise ValueError("Enter a different valid HOD / lab instructor email.")
     reference = "ornc_" + uuid.uuid4().hex[:20]
     description = f"ORINNCO {name} College Plan - {institution[:80]}"

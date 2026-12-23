@@ -193,8 +193,7 @@ with tab_plans:
                     st.rerun()
 
     if free_now:
-        st.info("🎉 Right now **everything is free for everyone**. These plans start only after online payment is added, "
-                "and everyone who joins now keeps using ORINNCO free until then.")
+        st.info("🎉 Right now **everything is free for everyone**. Individual plans are currently free during launch. College packages can still be purchased separately when Razorpay checkout is configured.")
 
     st.markdown("#### Plan prices" if free_now else "#### Choose your plan")
     cols = st.columns(len(billing.PLANS))

@@ -46,7 +46,9 @@ BEGIN
     FOR UPDATE;
 
     IF FOUND AND v_subscription.status = 'active' THEN
-        v_lifetime := v_subscription.current_period_end IS NULL;
+        v_lifetime := v_subscription.plan IN ('pro', 'researcher')
+                      AND v_subscription.source IS DISTINCT FROM 'college'
+                      AND v_subscription.current_period_end IS NULL;
         IF v_subscription.current_period_end > v_start THEN
             v_start := v_subscription.current_period_end;
         END IF;

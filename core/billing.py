@@ -620,6 +620,7 @@ def confirm_payment_link(link_id):
         "p_payment_link_id": link_id,
         "p_days": int(info["days"]),
         "p_bought_plan": info.get("plan", "pro"),
+        "p_razorpay_payment_id": payment_id,
     }).execute().data
     if isinstance(activation, list):
         activation = activation[0] if activation else None

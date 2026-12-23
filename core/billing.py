@@ -396,8 +396,11 @@ def lock_label(name, fn):
 
 def render_locked(title="This lab"):
     st.info(f"🔒 **{title}** is part of the **Student plan**. The 3D microscope and all calculators stay free.")
+    context = country_pricing.pricing_context()
+    amount = country_pricing.plan_price(PLANS["student_year"]["price"], context)
+    label = country_pricing.format_price(amount, context["currency"])
     st.markdown("The Student plan unlocks every 3D lab machine with the tutor, unlimited Laboratory Tools tests and "
-                f"completion certificates, for **₹{PLANS['student_year']['price']}/year**.")
+                f"completion certificates, for **{label}/year**.")
     try:
         st.page_link("pricing.py", label="💎 See plans and upgrade")
     except Exception:
@@ -408,8 +411,11 @@ def require_researcher(title):
     """Stop the page with a short message if this research tool needs the Researcher / PhD plan."""
     if is_researcher():
         return
+    context = country_pricing.pricing_context()
+    amount = country_pricing.plan_price(PLANS["researcher_year"]["price"], context)
+    label = country_pricing.format_price(amount, context["currency"])
     st.info(f"🔒 **{title}** is part of the **Researcher / PhD plan** "
-            f"(₹{PLANS['researcher_year']['price']}/year): every research and bioinformatics tool, plus all labs.")
+            f"({label}/year): every research and bioinformatics tool, plus all labs.")
     st.caption("Literature Search, Research Library, DNA & RNA Analyzer, Protein Sequence and Amino Acid tools stay free.")
     try:
         st.page_link("pricing.py", label="💎 See plans")

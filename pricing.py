@@ -104,9 +104,9 @@ with tab_plans:
     if submitted:
         valid = (
             len(institution.strip()) >= 2 and len(buyer.strip()) >= 2
-            and re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", buyer_email.strip()) is not None
+            and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", buyer_email.strip()) is not None
             and len(dean_name.strip()) >= 2
-            and re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", dean_email.strip()) is not None
+            and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", dean_email.strip()) is not None
         )
         if not valid:
             st.warning("Please complete the institution, billing contact, valid billing email, Dean name and Dean email.")

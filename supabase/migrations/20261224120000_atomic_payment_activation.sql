@@ -4,7 +4,8 @@
 CREATE OR REPLACE FUNCTION public.orinnco_activate_payment(
     p_payment_link_id TEXT,
     p_days INTEGER,
-    p_bought_plan TEXT
+    p_bought_plan TEXT,
+    p_razorpay_payment_id TEXT DEFAULT NULL
 ) RETURNS TEXT
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -15,6 +16,7 @@ DECLARE
     v_subscription public.subscriptions%ROWTYPE;
     v_start TIMESTAMPTZ := NOW();
     v_plan TEXT;
+    v_lifetime BOOLEAN := FALSE;
 BEGIN
     IF p_days IS NULL OR p_days < 1 OR p_days > 3650 THEN
         RAISE EXCEPTION 'Invalid subscription duration';
@@ -43,9 +45,11 @@ BEGIN
     WHERE user_id = v_payment.user_id
     FOR UPDATE;
 
-    IF FOUND AND v_subscription.status = 'active'
-       AND v_subscription.current_period_end > v_start THEN
-        v_start := v_subscription.current_period_end;
+    IF FOUND AND v_subscription.status = 'active' THEN
+        v_lifetime := v_subscription.current_period_end IS NULL;
+        IF v_subscription.current_period_end > v_start THEN
+            v_start := v_subscription.current_period_end;
+        END IF;
     END IF;
 
     v_plan := CASE
@@ -61,7 +65,8 @@ BEGIN
         user_id, plan, status, current_period_end, source, updated_at
     ) VALUES (
         v_payment.user_id, v_plan, 'active',
-        v_start + make_interval(days => p_days), 'payment', NOW()
+        CASE WHEN v_lifetime THEN NULL ELSE v_start + make_interval(days => p_days) END,
+        'payment', NOW()
     )
     ON CONFLICT (user_id) DO UPDATE SET
         plan = EXCLUDED.plan,
@@ -72,6 +77,7 @@ BEGIN
 
     UPDATE public.payments
     SET status = 'paid',
+        razorpay_payment_id = COALESCE(p_razorpay_payment_id, razorpay_payment_id),
         paid_at = NOW()
     WHERE id = v_payment.id;
 
@@ -79,8 +85,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.orinnco_activate_payment(TEXT, INTEGER, TEXT) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.orinnco_activate_payment(TEXT, INTEGER, TEXT) TO service_role;
+REVOKE ALL ON FUNCTION public.orinnco_activate_payment(TEXT, INTEGER, TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.orinnco_activate_payment(TEXT, INTEGER, TEXT, TEXT) TO service_role;
 
 
 -- Provision a paid college, its admin memberships and college entitlements atomically.

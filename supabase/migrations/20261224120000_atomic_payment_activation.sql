@@ -88,6 +88,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.orinnco_activate_payment(TEXT, INTEGER, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.orinnco_activate_payment(TEXT, INTEGER, TEXT, TEXT) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.orinnco_activate_payment(TEXT, INTEGER, TEXT, TEXT) TO service_role;
 
 
@@ -201,6 +202,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.orinnco_activate_college_order(UUID) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.orinnco_activate_college_order(UUID) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.orinnco_activate_college_order(UUID) TO service_role;
 
 
@@ -229,4 +231,5 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION public.orinnco_revenue_totals() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.orinnco_revenue_totals() FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.orinnco_revenue_totals() TO service_role;

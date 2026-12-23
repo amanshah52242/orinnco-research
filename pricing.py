@@ -27,20 +27,27 @@ def handle_razorpay_return():
         return
     try:
         result = billing.confirm_payment_link(link_id)
+        college_order = False
+        if result == "unknown":
+            result = billing.confirm_college_payment_link(link_id)
+            college_order = result != "unknown"
     except Exception:
-        st.warning("We could not confirm the payment right now. Please sign in and press "
-                   "**Check my payment** on the My plan tab in a minute.")
+        st.warning("We could not confirm the payment right now. Please refresh this page in a minute. "
+                   "Your payment will not be activated until Razorpay verifies it.")
         return
     if result in ("paid", "already"):
         st.balloons()
-        st.success("🎉 Payment successful. Your **ORINNCO** plan is active.")
-        if not user:
-            st.info("You can close this tab and go back to the ORINNCO tab, or sign in here with the Login button.")
+        if college_order:
+            st.success("🎉 College plan payment verified! ORINNCO will review the institution details and activate the College Dashboard.")
+            st.info("Your college plan order is safely recorded. Activation details will be sent to the billing email.")
+        else:
+            st.success("🎉 Payment successful. Your **ORINNCO** plan is active.")
+            if not user:
+                st.info("You can close this tab and go back to the ORINNCO tab, or sign in here with the Login button.")
     elif result == "partially_paid":
-        st.warning("Only part of the amount was received. Please contact us.")
+        st.warning("Only part of the amount was received. Please contact ORINNCO support.")
     else:
-        st.warning(f"Razorpay says this payment is **{result}**. If money was taken, wait a minute and press "
-                   "**Check my payment**.")
+        st.warning(f"Razorpay says this payment is **{result}**. If money was taken, wait a minute and refresh this page.")
     st.query_params.clear()
 
 
@@ -64,35 +71,94 @@ with tab_plans:
     student, researcher = billing.PLANS["student_year"], billing.PLANS["researcher_year"]
 
     if st.session_state.get("selected_college_plan"):
-        st.success(f"Selected: **{st.session_state['selected_college_plan']}** plan")
-        st.markdown("#### Complete your college enquiry")
-        st.caption("Fill this short form here itself. ORINNCO team will contact you to arrange the demo and activation.")
-        with st.form("college_enquiry_from_plans", clear_on_submit=True):
+        selected = st.session_state["selected_college_plan"]
+        st.success(f"Selected college package: **{selected}**")
+        st.markdown("#### Institution and billing details")
+        st.caption("After payment, ORINNCO verifies the order and provisions your college workspace. The Dean/admin email will receive the setup details.")
+        with st.form("college_plan_checkout_form", clear_on_submit=False):
             c1, c2 = st.columns(2)
-            institution = c1.text_input("College / institution name *", max_chars=150)
-            contact = c2.text_input("Your name *", max_chars=100)
-            role = c1.text_input("Your role (HOD, Principal, Teacher...)", max_chars=80)
-            email = c2.text_input("Email *", max_chars=150)
-            phone = c1.text_input("Phone", max_chars=20)
-            city = c2.text_input("City and state", max_chars=100)
-            courses = st.text_input("Courses (e.g. BMLT, B.Sc Nursing)", max_chars=200)
-            students = st.number_input("Approximate number of students", min_value=0, max_value=100000, step=10)
-            message = st.text_area("Anything else?", max_chars=1500)
-            ok = st.form_submit_button("Send college enquiry", type="primary")
-        if ok:
-            if not institution.strip() or not contact.strip() or not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email.strip()):
-                st.warning("Please fill the college name, your name and a valid email.")
+            institution = c1.text_input("College / university name *", max_chars=150)
+            buyer = c2.text_input("Billing contact name *", max_chars=100)
+            buyer_email = c1.text_input("Billing email *", max_chars=150)
+            phone = c2.text_input("Phone number", max_chars=30)
+            city = c1.text_input("City and state", max_chars=100)
+            if selected == "University":
+                students = c2.number_input("Number of student seats * (minimum 300)", min_value=300, max_value=100000, value=300, step=50)
+            elif selected == "Campus":
+                students = 300
+                c2.text_input("Included student seats", value="Up to 300", disabled=True)
+            elif selected == "Department":
+                students = 100
+                c2.text_input("Included student seats", value="Up to 100", disabled=True)
             else:
+                students = 50
+                c2.text_input("Included student seats", value="Up to 50 · 30 days", disabled=True)
+            st.markdown("**College account administrator**")
+            d1, d2 = st.columns(2)
+            dean_name = d1.text_input("Dean / primary admin name *", max_chars=120)
+            dean_email = d2.text_input("Dean / primary admin email *", max_chars=150)
+            st.markdown("**Second administrator (optional)**")
+            a1, a2, a3 = st.columns(3)
+            second_name = a1.text_input("HOD / lab instructor name", max_chars=120)
+            second_email = a2.text_input("Second admin email", max_chars=150)
+            second_role_label = a3.selectbox("Role", ["HOD", "Lab instructor"])
+            submitted = st.form_submit_button(
+                "Send Pilot request" if selected == "Pilot" else "Continue to secure payment",
+                type="primary", width="stretch",
+                disabled=(selected != "Pilot" and not billing.payments_ready())
+            )
+        if selected != "Pilot" and not billing.payments_ready():
+            st.warning("College checkout is temporarily unavailable because the payment gateway is not fully configured.")
+        if submitted:
+            valid = (
+                len(institution.strip()) >= 2 and len(buyer.strip()) >= 2
+                and re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", buyer_email.strip()) is not None
+                and len(dean_name.strip()) >= 2
+                and re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", dean_email.strip()) is not None
+            )
+            if not valid:
+                st.warning("Please complete the institution, billing contact, valid billing email, Dean name and Dean email.")
+            elif second_email.strip() and second_email.strip().lower() == dean_email.strip().lower():
+                st.warning("Use a different email for the second administrator.")
+            elif selected == "Pilot":
                 try:
                     billing.save_college_enquiry({
-                        "institution": institution.strip(), "contact_name": contact.strip(), "role": role.strip(),
-                        "email": email.strip(), "phone": phone.strip(), "city": city.strip(), "courses": courses.strip(),
-                        "students": int(students), "message": message.strip(),
+                        "institution": institution.strip(), "contact_name": buyer.strip(), "role": "Pilot plan request",
+                        "email": buyer_email.strip(), "phone": phone.strip(), "city": city.strip(),
+                        "courses": "", "students": int(students),
+                        "message": f"Requested: 30-day free Pilot. Dean/admin: {dean_name.strip()} ({dean_email.strip()}). "
+                                   f"Second admin: {second_name.strip()} ({second_email.strip()})" +
+                                   (f". Additional note: {''}" if False else ""),
                     })
-                    st.success("Thank you! We will contact you within 2 working days to set up your demo.")
+                    st.success("Pilot request received. ORINNCO will contact you to arrange the 30-day setup.")
                     st.session_state.pop("selected_college_plan", None)
                 except Exception:
-                    st.error(f"Your enquiry could not be sent. Please email us at {billing.support_email()}.")
+                    st.error(f"Your request could not be sent. Please email {billing.support_email()}.")
+            else:
+                try:
+                    url, reference, amount = billing.create_college_checkout({
+                        "plan": selected, "students": int(students), "institution_name": institution,
+                        "buyer_name": buyer, "buyer_email": buyer_email, "phone": phone, "city": city,
+                        "dean_name": dean_name, "dean_email": dean_email, "second_admin_name": second_name,
+                        "second_admin_email": second_email,
+                        "second_admin_role": "hod" if second_role_label == "HOD" else "lab_instructor",
+                    })
+                    st.session_state["college_checkout_url"] = url
+                    st.session_state["college_checkout_reference"] = reference
+                    st.session_state["college_checkout_amount"] = amount
+                    st.session_state["college_checkout_plan"] = selected
+                except Exception as exc:
+                    logging.exception("College checkout creation failed")
+                    st.error("We could not create the college payment link. Please check the details and try again.")
+                    st.caption(f"Reason: {type(exc).__name__}: {str(exc)[:220]}")
+        if st.session_state.get("college_checkout_url"):
+            st.success(
+                f"Your {st.session_state['college_checkout_plan']} plan checkout is ready · "
+                f"₹{st.session_state['college_checkout_amount']:,} · Order {st.session_state['college_checkout_reference']}"
+            )
+            st.link_button("💳 Pay college plan securely with Razorpay", st.session_state["college_checkout_url"],
+                           type="primary", width="stretch")
+            st.caption("After payment, Razorpay returns here and ORINNCO verifies the payment before marking the order paid.")
 
     cards = st.columns(3)
     with cards[0].container(border=True):
@@ -125,7 +191,7 @@ with tab_plans:
                 st.markdown(f"- {college_detail}")
                 if st.button("Choose " + college_name, key=f"choose_college_{college_name}", type="primary", width="stretch"):
                     st.session_state["selected_college_plan"] = college_name
-                    st.session_state["show_college_enquiry_hint"] = True
+                    st.rerun()
 
     if free_now:
         st.info("🎉 Right now **everything is free for everyone**. These plans start only after online payment is added, "

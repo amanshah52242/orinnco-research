@@ -16,7 +16,7 @@ from collections import Counter
 import pandas as pd
 import streamlit as st
 
-from core import college as C
+from core import college as C, country_pricing
 from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, SECOND_ADMIN_ROLES, TIERS, CollegeError
 
 LAB_PAGE = "lab_tools.py"
@@ -170,9 +170,12 @@ def render_page():
 
 # ------------------------------------------------------------------ visitors
 def _visitor_info():
+    context = country_pricing.pricing_context()
+    seat_price = country_pricing.plan_price(99, context)
+    seat_label = country_pricing.format_price(seat_price, context["currency"])
     st.markdown(
         "Colleges can choose exactly how many student seats they need. College Premium is priced at "
-        "**₹99 per student per year**, with no fixed packages. Each activated college workspace includes "
+        f"**{seat_label} per student per year**, with no fixed packages. Each activated college workspace includes "
         "**two admins** (Dean and HOD / Lab instructor), student management, homework and classwork, "
         "submission review, grades, feedback and student activity tracking."
     )

@@ -670,17 +670,18 @@ def _student_view(mem):
                 if s.get("reviewed_at"):
                     st.info(f"Grade: **{s.get('grade') or '-'}** · Feedback: {s.get('feedback') or '-'}")
             if a.get("machine_id"):
-                st.caption("Open the machine, run the test in **🧪 Use the machine**, then press **📤 Submit to my college** under the result."
-                           + (" Sending again replaces your earlier submission." if s else ""))
-                if st.button(f"🧪 Open {a['machine_name'] or _machine_name(a['machine_id'])}", key=f"cp_go_{a['id']}"):
+                st.info("To submit this assignment, open the assigned machine, run its practical/test, then use **📤 Submit to my college** shown directly below the result.")
+                if st.button(f"📤 Start & submit assignment · {a['machine_name'] or _machine_name(a['machine_id'])}", key=f"cp_go_{a['id']}", type="primary"):
                     _open_machine(a["machine_id"])
+                if s:
+                    st.caption("Submitting again replaces your earlier submission.")
             else:
                 with st.form(f"cp_ans_{a['id']}"):
                     ans = st.text_area("Your answer", value=(s or {}).get("note") or "", height=110)
-                    if st.form_submit_button("📤 Submit answer", type="primary"):
+                    if st.form_submit_button("📤 Submit assignment", type="primary"):
                         try:
                             C.submit_note(a, ans)
-                            st.success("Submitted. Your teacher can see it now.")
+                            st.success("Assignment submitted. Your teacher can see it now.")
                             st.rerun()
                         except CollegeError as exc:
                             st.warning(str(exc))

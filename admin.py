@@ -586,11 +586,13 @@ if admin_section == admin_sections[7]:
     st.subheader("🏫 College plan orders")
     if college_orders is None:
         college_orders = []
+    visible_college_orders = college_orders
     paid_college_orders = [o for o in college_orders if o.get("status") in ("paid", "activated")]
-    st.caption(f"{len(paid_college_orders)} paid college orders · {sum(1 for o in paid_college_orders if o.get('status') == 'paid')} awaiting activation")
-    if not paid_college_orders:
-        st.info("No paid college plan orders yet.")
-    for order in paid_college_orders:
+    pending_college_orders = [o for o in college_orders if o.get("status") == "pending"]
+    st.caption(f"{len(paid_college_orders)} paid college orders · {len(pending_college_orders)} awaiting payment verification")
+    if not visible_college_orders:
+        st.info("No college plan orders yet.")
+    for order in visible_college_orders:
         title = (f"{order.get('status', '').upper()} · {order.get('institution_name')} · "
                  f"{order.get('tier')} · ₹{int(order.get('amount_paise') or 0) // 100:,}")
         with st.expander(title):
@@ -598,7 +600,19 @@ if admin_section == admin_sections[7]:
             st.write(f"**College admin:** {order.get('dean_name') or '-'} · {order.get('dean_email')}")
             st.write(f"**Second admin:** {order.get('second_admin_name') or '-'} · {order.get('second_admin_email') or '-'}")
             st.write(f"**Seats:** {order.get('seat_limit')} · **City:** {order.get('city') or '-'} · **Order:** {order.get('reference_id')}")
-            if order.get("status") == "paid":
+            if order.get("status") == "pending":
+                if st.button("Verify Razorpay payment", key=f"verify_college_order_{order['id']}"):
+                    try:
+                        status = billing.confirm_college_payment_link(order["payment_link_id"])
+                        if status in ("paid", "already"):
+                            st.success("Razorpay payment verified. This order is ready for activation.")
+                            st.rerun()
+                        else:
+                            st.info(f"Razorpay payment status: {status}")
+                    except Exception as exc:
+                        st.error("Could not verify this order with Razorpay right now.")
+                        st.caption(f"{type(exc).__name__}: {str(exc)[:180]}")
+            elif order.get("status") == "paid":
                 if st.button("Activate college & create admin access", key=f"activate_college_order_{order['id']}", type="primary"):
                     try:
                         college_id = billing.activate_college_order(order["id"], by="ORINNCO Admin")

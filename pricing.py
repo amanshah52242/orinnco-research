@@ -5,7 +5,7 @@ import re
 
 import streamlit as st
 
-from core import billing
+from core import billing, country_pricing
 from core.certificates import (COURSES, PASS_MARK, certificate_pdf, issue_certificate,
                                lookup_certificate, my_certificates, score)
 
@@ -55,7 +55,8 @@ def handle_razorpay_return():
 
 
 st.title("💎 ORINNCO Plans")
-st.caption("Learn lab skills with 3D virtual machines and a tutor. Prices are in Indian rupees and include all taxes.")
+pricing_region = country_pricing.pricing_context()
+st.caption(f"Learn lab skills with 3D virtual machines and a tutor. Prices shown for {pricing_region['country']} in {pricing_region['currency']}. Your checkout uses the same currency.")
 handle_razorpay_return()
 if billing.free_for_me():
     st.success("🎉 **Free during launch!** Every lab machine, every research tool, the tutor and the certificates are "
@@ -72,10 +73,16 @@ tab_plans, tab_mine, tab_college, tab_verify, tab_policy = st.tabs(
 with tab_plans:
     free_now = billing.free_for_me()
     student, researcher = billing.PLANS["student_year"], billing.PLANS["researcher_year"]
+    student_local = country_pricing.plan_price(student["price"], pricing_region)
+    researcher_local = country_pricing.plan_price(researcher["price"], pricing_region)
+    currency = pricing_region["currency"]
+    student_display = country_pricing.format_price(student_local, currency)
+    researcher_display = country_pricing.format_price(researcher_local, currency)
+    college_seat_display = student_display
 
     st.session_state["selected_college_plan"] = "Custom"
     st.markdown("#### 🏫 Custom College Premium")
-    st.caption("Choose exactly how many student seats your institution needs. Pricing is ₹99 per student per year.")
+    st.caption(f"Choose exactly how many student seats your institution needs. Pricing is {college_seat_display} per student per year.")
     with st.form("college_plan_checkout_form", clear_on_submit=False):
         c1, c2 = st.columns(2)
         institution = c1.text_input("College / university name *", max_chars=150)
@@ -85,7 +92,7 @@ with tab_plans:
         city = c1.text_input("City and state", max_chars=100)
         students = c2.number_input("Number of student seats *", min_value=1, max_value=100000, value=50, step=1,
                                    help="Enter the exact number of students who need college access.")
-        st.caption(f"Estimated annual total: ₹{int(students) * 99:,} (₹99 × {int(students)} seats)")
+        st.caption(f"Estimated annual total: {country_pricing.format_price(int(students) * student_local, currency)} ({college_seat_display} × {int(students)} seats)")
         st.markdown("**College account administrator**")
         d1, d2 = st.columns(2)
         dean_name = d1.text_input("Dean / primary admin name *", max_chars=120)
@@ -114,7 +121,7 @@ with tab_plans:
             st.warning("Use a different email for the second administrator.")
         else:
             try:
-                url, reference, amount = billing.create_college_checkout({
+                url, reference, amount, checkout_currency = billing.create_college_checkout({
                     "plan": "Custom", "students": int(students), "institution_name": institution,
                     "buyer_name": buyer, "buyer_email": buyer_email, "phone": phone, "city": city,
                     "dean_name": dean_name, "dean_email": dean_email, "second_admin_name": second_name,
@@ -124,6 +131,7 @@ with tab_plans:
                 st.session_state["college_checkout_url"] = url
                 st.session_state["college_checkout_reference"] = reference
                 st.session_state["college_checkout_amount"] = amount
+                st.session_state["college_checkout_currency"] = checkout_currency
                 st.session_state["college_checkout_plan"] = f"Custom · {int(students)} seats"
             except Exception as exc:
                 logging.exception("College checkout creation failed")
@@ -132,7 +140,7 @@ with tab_plans:
     if st.session_state.get("college_checkout_url"):
         st.success(
             f"Your {st.session_state['college_checkout_plan']} checkout is ready · "
-            f"₹{st.session_state['college_checkout_amount']:,} · Order {st.session_state['college_checkout_reference']}"
+            f"{country_pricing.format_price(st.session_state['college_checkout_amount'], st.session_state.get('college_checkout_currency', currency))} · Order {st.session_state['college_checkout_reference']}"
         )
         st.link_button("💳 Pay college plan securely with Razorpay", st.session_state["college_checkout_url"],
                        type="primary", width="stretch")
@@ -148,18 +156,18 @@ with tab_plans:
         st.caption("Free forever. No card needed.")
     with cards[1].container(border=True):
         st.subheader("Student ⭐")
-        st.markdown(f"### ₹{student['price']} / year")
+        st.markdown(f"### {student_display} / year")
         st.markdown("- Everything in Free\\n- **All 182 lab machines without limits**: tests and hands-on practicals\\n"
                     "- Every 3D lab with the tutor\\n- **Completion certificates (PDF)** with a verify ID")
     with cards[2].container(border=True):
         st.subheader("Researcher / PhD 🔬")
-        st.markdown(f"### ₹{researcher['price']} / year")
+        st.markdown(f"### {researcher_display} / year")
         st.markdown("- **Everything in ORINNCO**\\n- Everything in Student\\n- Research Project Workspace and BLAST Explorer\\n"
                     "- Protein 3D Structure, Structure Analysis and Active Site tools\\n- Biological Database Explorer")
 
     st.markdown("---")
     st.subheader("🏫 College Premium · Custom seats")
-    st.info("No fixed packages. Your institution chooses the exact number of student seats and pays ₹99 per seat per year. The custom checkout form is above.")
+    st.info(f"No fixed packages. Your institution chooses the exact number of student seats and pays {college_seat_display} per seat per year. The custom checkout form is above.")
 
     if free_now:
         st.info("🎉 Right now **everything is free for everyone**. Individual plans are currently free during launch. College packages can still be purchased separately when Razorpay checkout is configured.")
@@ -170,7 +178,8 @@ with tab_plans:
         with col:
             with st.container(border=True):
                 st.markdown(f"**{plan['name']}**")
-                st.markdown(f"## ₹{plan['price']}")
+                local_plan_price = country_pricing.plan_price(plan["price"], pricing_region)
+                st.markdown(f"## {country_pricing.format_price(local_plan_price, currency)}")
                 st.caption(plan["note"])
                 if free_now:
                     st.caption("✅ Free for now")
@@ -225,7 +234,7 @@ with tab_mine:
             with st.expander("Payment history"):
                 for r in rows:
                     name = (billing.plan_info(r["plan_id"]) or {}).get("name", r["plan_id"])
-                    st.write(f"{str(r['created_at'])[:10]} · {name} · ₹{r['amount_paise'] // 100} · {r['status']}")
+                    st.write(f"{str(r['created_at'])[:10]} · {name} · {country_pricing.format_price((r.get('amount_minor') or r['amount_paise']) / (10 ** country_pricing.currency_exponent(r.get('currency') or 'INR')), r.get('currency') or 'INR')} · {r['status']}")
 
         st.divider()
         st.subheader("🎓 Certificate courses")
@@ -281,7 +290,7 @@ with tab_mine:
 with tab_college:
     st.subheader("🏫 ORINNCO College Premium")
     st.markdown("Give every student access to ORINNCO virtual labs, assignments, submissions and activity tracking.")
-    st.markdown("**Custom pricing:** ₹99 per student seat per year. Choose the exact number of seats your institution needs — no fixed packages.")
+    st.markdown(f"**Custom pricing:** {college_seat_display} per student seat per year in your detected region. Choose the exact number of seats your institution needs — no fixed packages.")
     st.info("Complete the custom college details in the Plans tab to calculate your total and continue to secure Razorpay checkout.")
 
 # ---------------- Verify ----------------
@@ -311,8 +320,7 @@ with tab_policy:
 on in your account right after the payment succeeds. Nothing is shipped. Access lasts for 1 year (365 days)
 and does **not** renew automatically. Free accounts get a set number of lab credits each month.
 
-**Prices.** All prices are in Indian rupees (INR) and include all applicable taxes. We may change prices
-in future; a change never affects a plan you have already paid for.
+**Prices.** Prices are displayed in the local currency available for your detected country. India prices are in INR. International prices use country-specific price points or a converted reference price with a buffer for currency movement and payment costs. The final currency and amount are shown by Razorpay before payment. We may change prices in future; a change never affects a plan you have already paid for.
 
 **Payments.** Payments are processed securely by Razorpay. We never see or store your card, UPI or bank details.
 

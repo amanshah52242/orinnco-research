@@ -572,29 +572,16 @@ def confirm_college_payment_link(link_id):
 
 
 def activate_college_order(order_id, by="ORINNCO Admin"):
-    """Admin-only caller provisions the college after verified payment."""
+    """Atomically provision a verified college order; safe to retry after a timeout."""
     db = service_client()
-    rows = db.table("college_plan_orders").select("*").eq("id", order_id).limit(1).execute().data or []
-    if not rows:
-        raise RuntimeError("College order not found.")
-    order = rows[0]
-    if order.get("status") == "activated" and order.get("college_id"):
-        return order["college_id"]
-    if order.get("status") != "paid":
-        raise RuntimeError("Only a verified paid order can be activated.")
-    from core.college import create_college
-    now = _now()
-    college = create_college(
-        order["institution_name"], order["tier"], order["seat_limit"],
-        now + dt.timedelta(days=365), order["dean_email"], order.get("dean_name") or "",
-        order.get("second_admin_email") or "", order.get("second_admin_name") or "",
-        order.get("second_admin_role") or "hod", order.get("city") or "",
-        f"Purchased {order['seat_limit']} seats via Razorpay · {order['reference_id']}", by=by,
-    )
-    db.table("college_plan_orders").update({
-        "status": "activated", "college_id": college["id"]
-    }).eq("id", order_id).eq("status", "paid").execute()
-    return college["id"]
+    result = db.rpc("orinnco_activate_college_order", {"p_order_id": str(order_id)}).execute().data
+    if isinstance(result, list):
+        result = result[0] if result else None
+    if isinstance(result, dict):
+        result = result.get("orinnco_activate_college_order") or result.get("result")
+    if not result:
+        raise RuntimeError("College activation did not return a college ID.")
+    return str(result)
 
 
 def signature_ok(params):

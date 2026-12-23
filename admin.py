@@ -564,9 +564,16 @@ if admin_section == admin_sections[6]:
 if admin_section == admin_sections[7]:
     pays = at.fetch("payments")
     paid = [p for p in pays if p.get("status") == "paid"]
+    try:
+        college_orders = (billing.service_client().table("college_plan_orders").select("*")
+                          .order("created_at", desc=True).limit(100).execute().data or [])
+    except Exception:
+        college_orders = []
+    college_paid = [o for o in college_orders if o.get("status") in ("paid", "activated")]
+    total_revenue = sum(int(p.get("amount_paise") or 0) for p in paid) + sum(int(o.get("amount_paise") or 0) for o in college_paid)
     m = st.columns(3)
-    m[0].metric("Paid payments", len(paid))
-    m[1].metric("Revenue", f"₹{sum(p['amount_paise'] for p in paid) // 100:,}")
+    m[0].metric("Paid payments", len(paid) + len(college_paid))
+    m[1].metric("Revenue", f"₹{total_revenue // 100:,}")
     m[2].metric("Certificates", at.count_rows("certificates") or 0)
     if pays:
         st.dataframe(pd.DataFrame([{"Date": _d(p.get("created_at")), "Email": p.get("email"),
@@ -577,12 +584,8 @@ if admin_section == admin_sections[7]:
         st.caption("No payments yet.")
     st.divider()
     st.subheader("🏫 College plan orders")
-    try:
-        college_orders = (billing.service_client().table("college_plan_orders").select("*")
-                          .order("created_at", desc=True).limit(100).execute().data or [])
-    except Exception as exc:
+    if college_orders is None:
         college_orders = []
-        st.warning("College checkout orders could not be loaded. Confirm the college plan migration has been applied.")
     paid_college_orders = [o for o in college_orders if o.get("status") in ("paid", "activated")]
     st.caption(f"{len(paid_college_orders)} paid college orders · {sum(1 for o in paid_college_orders if o.get('status') == 'paid')} awaiting activation")
     if not paid_college_orders:

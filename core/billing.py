@@ -451,6 +451,112 @@ def create_checkout(plan_id):
     return link["short_url"]
 
 
+COLLEGE_PAID_PLANS = {
+    "Department": {"tier": "department", "seats": 100, "amount": 9900},
+    "Campus": {"tier": "campus", "seats": 300, "amount": 29700},
+}
+
+
+def create_college_checkout(data):
+    """Create a Razorpay link for a college plan. Price and seat limits are server-calculated."""
+    if not payment_option_added():
+        raise RuntimeError("Online payments are not configured yet.")
+    name = (data.get("plan") or "").strip()
+    if name == "University":
+        seats = int(data.get("students") or 0)
+        if seats < 300:
+            raise ValueError("University plan starts from 300 students.")
+        tier, amount = "custom", seats * 99
+    elif name in COLLEGE_PAID_PLANS:
+        cfg = COLLEGE_PAID_PLANS[name]
+        tier, seats, amount = cfg["tier"], cfg["seats"], cfg["amount"]
+    else:
+        raise ValueError("Choose a valid paid college plan.")
+    institution = (data.get("institution_name") or "").strip()
+    buyer = (data.get("buyer_name") or "").strip()
+    buyer_email = (data.get("buyer_email") or "").strip().lower()
+    dean_email = (data.get("dean_email") or "").strip().lower()
+    if len(institution) < 2 or len(buyer) < 2:
+        raise ValueError("Enter the institution name and your name.")
+    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", buyer_email):
+        raise ValueError("Enter a valid billing email.")
+    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", dean_email):
+        raise ValueError("Enter a valid Dean / college admin email.")
+    second_email = (data.get("second_admin_email") or "").strip().lower()
+    if second_email and (not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", second_email) or second_email == dean_email):
+        raise ValueError("Enter a different valid HOD / lab instructor email.")
+    reference = "ornc_" + uuid.uuid4().hex[:20]
+    description = f"ORINNCO {name} College Plan - {institution[:80]}"
+    link = _razorpay("POST", "/payment_links", json={
+        "amount": amount * 100, "currency": "INR", "accept_partial": False,
+        "description": description, "reference_id": reference,
+        "customer": {"name": buyer[:100], "email": buyer_email, "contact": (data.get("phone") or "")[:20]},
+        "notify": {"sms": False, "email": False}, "reminder_enable": False,
+        "notes": {"reference_id": reference, "product": "college_plan", "plan": name},
+        "callback_url": app_url() + "/pricing", "callback_method": "get",
+    })
+    order = {
+        "reference_id": reference, "payment_link_id": link["id"],
+        "institution_name": institution[:150], "buyer_name": buyer[:100], "buyer_email": buyer_email,
+        "phone": (data.get("phone") or "").strip()[:30] or None,
+        "city": (data.get("city") or "").strip()[:100] or None,
+        "tier": tier, "seat_limit": seats, "dean_email": dean_email,
+        "dean_name": (data.get("dean_name") or "").strip()[:120] or None,
+        "second_admin_email": second_email or None,
+        "second_admin_name": (data.get("second_admin_name") or "").strip()[:120] or None,
+        "second_admin_role": data.get("second_admin_role") if data.get("second_admin_role") in ("hod", "lab_instructor") else "hod",
+        "amount_paise": amount * 100, "status": "pending",
+    }
+    service_client().table("college_plan_orders").insert(order).execute()
+    return link["short_url"], reference, amount
+
+
+def confirm_college_payment_link(link_id):
+    """Verify a college order directly with Razorpay; never trust the browser redirect alone."""
+    db = service_client()
+    rows = db.table("college_plan_orders").select("*").eq("payment_link_id", link_id).limit(1).execute().data or []
+    if not rows:
+        return "unknown"
+    order = rows[0]
+    if order.get("status") in ("paid", "activated"):
+        return "already"
+    link = _razorpay("GET", f"/payment_links/{link_id}")
+    if link.get("status") != "paid":
+        return link.get("status", "unknown")
+    if int(link.get("amount_paid", 0)) < int(order["amount_paise"]):
+        return "partially_paid"
+    changed = (db.table("college_plan_orders").update({
+        "status": "paid", "paid_at": _now().isoformat()
+    }).eq("id", order["id"]).eq("status", "pending").execute().data or [])
+    return "paid" if changed else "already"
+
+
+def activate_college_order(order_id, by="ORINNCO Admin"):
+    """Admin-only caller provisions the college after verified payment."""
+    db = service_client()
+    rows = db.table("college_plan_orders").select("*").eq("id", order_id).limit(1).execute().data or []
+    if not rows:
+        raise RuntimeError("College order not found.")
+    order = rows[0]
+    if order.get("status") == "activated" and order.get("college_id"):
+        return order["college_id"]
+    if order.get("status") != "paid":
+        raise RuntimeError("Only a verified paid order can be activated.")
+    from core.college import create_college
+    now = _now()
+    college = create_college(
+        order["institution_name"], order["tier"], order["seat_limit"],
+        now + dt.timedelta(days=365), order["dean_email"], order.get("dean_name") or "",
+        order.get("second_admin_email") or "", order.get("second_admin_name") or "",
+        order.get("second_admin_role") or "hod", order.get("city") or "",
+        f"Purchased {order['seat_limit']} seats via Razorpay · {order['reference_id']}", by=by,
+    )
+    db.table("college_plan_orders").update({
+        "status": "activated", "college_id": college["id"]
+    }).eq("id", order_id).eq("status", "paid").execute()
+    return college["id"]
+
+
 def signature_ok(params):
     """Check the signature Razorpay adds to the redirect (HMAC-SHA256 with the key secret)."""
     try:

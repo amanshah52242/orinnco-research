@@ -599,6 +599,55 @@ def signature_ok(params):
         return False
 
 
+def _send_branded_invoice_email(db, payment):
+    """Send a verified invoice from ORINNCO's Zoho mailbox."""
+    if payment.get("invoice_email_sent_at"):
+        return True
+    recipient = (payment.get("email") or "").strip()
+    host = _secret("SMTP_HOST", "smtp.zoho.in")
+    port = int(_secret("SMTP_PORT", "465") or 465)
+    username = _secret("SMTP_USERNAME", "orinnco@zohomail.in")
+    password = _secret("SMTP_PASSWORD")
+    sender = _secret("SMTP_FROM_EMAIL", "orinnco@zohomail.in")
+    sender_name = _secret("SMTP_FROM_NAME", "ORINNCO Research")
+    if not (recipient and password and username and sender):
+        return False
+    try:
+        import smtplib, ssl
+        from email.message import EmailMessage
+        from core.invoices import payment_invoice_pdf
+        pdf = payment_invoice_pdf(payment, "", app_url())
+        plan = plan_info(payment.get("plan_id")) or {"name": payment.get("plan_id", "ORINNCO plan")}
+        currency = (payment.get("currency") or "INR").upper()
+        exponent = country_pricing.currency_exponent(currency)
+        minor = payment.get("amount_minor") or payment.get("amount_paise") or 0
+        amount = f"{currency} {int(minor) / (10 ** exponent):,.{exponent}f}"
+        plan_name = plan.get("name", payment.get("plan_id"))
+        msg = EmailMessage()
+        msg["Subject"] = "Your ORINNCO payment invoice"
+        msg["From"] = f"{sender_name} <{sender}>"
+        msg["To"] = recipient
+        msg.set_content("Thank you for choosing ORINNCO Research. Your payment of " + amount + " for " + plan_name + " is verified. Your premium PDF invoice is attached.\n\nQuestions or refunds: orinnco@zohomail.in")
+        msg.add_alternative("<html><body style='background:#080d1f;color:#f5f8ff;font-family:Arial;padding:32px'><div style='max-width:600px;margin:auto;background:#111a36;border:1px solid #2d89ff;border-radius:18px;padding:30px'><h1 style='color:#6fdcff'>ORINNCO RESEARCH</h1><h2>Payment verified.</h2><h1 style='color:#6fdcff'>" + amount + "</h1><p>" + plan_name + "</p><p>Your premium PDF invoice is attached.</p><p>Questions or refunds: orinnco@zohomail.in</p><p>Research Beyond Boundaries</p></div></body></html>", subtype="html")
+        msg.add_attachment(pdf, maintype="application", subtype="pdf", filename="ORINNCO_Payment_Invoice.pdf")
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=20) as smtp:
+                smtp.login(username, password)
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=20) as smtp:
+                smtp.ehlo()
+                smtp.starttls(context=ssl.create_default_context())
+                smtp.login(username, password)
+                smtp.send_message(msg)
+        db.table("payments").update({"invoice_email_sent_at": _now().isoformat()}).eq("id", payment["id"]).is_("invoice_email_sent_at", "null").execute()
+        return True
+    except Exception:
+        import logging
+        logging.exception("ORINNCO branded payment invoice email failed")
+        return False
+
+
 def confirm_payment_link(link_id):
     """Ask Razorpay if a link is paid. If yes (and not counted before), extend the plan.
     Returns "paid", "already", or Razorpay's status such as "created"/"expired"."""
@@ -632,6 +681,9 @@ def confirm_payment_link(link_id):
         activation = activation.get("orinnco_activate_payment") or activation.get("result")
     if activation in ("paid", "already"):
         st.session_state.pop("plan_cache", None)
+        fresh = db.table("payments").select("*").eq("payment_link_id", link_id).limit(1).execute().data or [pay]
+        if fresh and not fresh[0].get("invoice_email_sent_at"):
+            _send_branded_invoice_email(db, fresh[0])
         return activation
     return str(activation or "activation_failed")
 
@@ -666,7 +718,7 @@ def check_my_pending_payments():
 def my_payments():
     try:
         return (get_authenticated_supabase_client().table("payments")
-                .select("id,plan_id,email,reference_id,razorpay_payment_id,amount_paise,amount_minor,currency,country,status,created_at,paid_at")
+                .select("id,plan_id,email,reference_id,razorpay_payment_id,amount_paise,amount_minor,currency,country,status,created_at,paid_at,invoice_email_sent_at")
                 .order("created_at", desc=True).limit(20).execute().data) or []
     except Exception:
         return []

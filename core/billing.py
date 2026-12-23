@@ -648,6 +648,19 @@ def _send_branded_invoice_email(db, payment):
         return False
 
 
+def email_my_paid_invoice(payment_id):
+    """Send or retry the signed-in user's branded invoice for a verified payment."""
+    user = st.session_state.get("sb_user") or {}
+    if not user.get("id"):
+        return False
+    db = service_client()
+    rows = (db.table("payments").select("*").eq("id", str(payment_id))
+            .eq("user_id", user["id"]).eq("status", "paid").limit(1).execute().data or [])
+    if not rows:
+        return False
+    return _send_branded_invoice_email(db, rows[0])
+
+
 def confirm_payment_link(link_id):
     """Ask Razorpay if a link is paid. If yes (and not counted before), extend the plan.
     Returns "paid", "already", or Razorpay's status such as "created"/"expired"."""

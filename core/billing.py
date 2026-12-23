@@ -28,6 +28,7 @@ import requests
 import streamlit as st
 
 from core.auth import get_authenticated_supabase_client
+from core import country_pricing
 
 RAZORPAY_API = "https://api.razorpay.com/v1"
 
@@ -395,8 +396,11 @@ def lock_label(name, fn):
 
 def render_locked(title="This lab"):
     st.info(f"🔒 **{title}** is part of the **Student plan**. The 3D microscope and all calculators stay free.")
+    context = country_pricing.pricing_context()
+    amount = country_pricing.plan_price(PLANS["student_year"]["price"], context)
+    label = country_pricing.format_price(amount, context["currency"])
     st.markdown("The Student plan unlocks every 3D lab machine with the tutor, unlimited Laboratory Tools tests and "
-                f"completion certificates, for **₹{PLANS['student_year']['price']}/year**.")
+                f"completion certificates, for **{label}/year**.")
     try:
         st.page_link("pricing.py", label="💎 See plans and upgrade")
     except Exception:
@@ -407,8 +411,11 @@ def require_researcher(title):
     """Stop the page with a short message if this research tool needs the Researcher / PhD plan."""
     if is_researcher():
         return
+    context = country_pricing.pricing_context()
+    amount = country_pricing.plan_price(PLANS["researcher_year"]["price"], context)
+    label = country_pricing.format_price(amount, context["currency"])
     st.info(f"🔒 **{title}** is part of the **Researcher / PhD plan** "
-            f"(₹{PLANS['researcher_year']['price']}/year): every research and bioinformatics tool, plus all labs.")
+            f"({label}/year): every research and bioinformatics tool, plus all labs.")
     st.caption("Literature Search, Research Library, DNA & RNA Analyzer, Protein Sequence and Amino Acid tools stay free.")
     try:
         st.page_link("pricing.py", label="💎 See plans")
@@ -421,28 +428,34 @@ def require_researcher(title):
 # Payments
 # ------------------------------------------------------------------
 def create_checkout(plan_id):
-    """Create a Razorpay Payment Link for the signed-in user. Returns the payment page URL."""
+    """Create a country-priced Razorpay Payment Link; price and currency are recalculated server-side."""
     user = st.session_state.get("sb_user")
     if not user:
         raise RuntimeError("Please sign in first.")
     plan = PLANS[plan_id]
+    context = country_pricing.pricing_context()
+    currency = context["currency"]
+    local_price = country_pricing.plan_price(plan["price"], context)
+    amount_minor = country_pricing.minor_units(local_price, currency)
     reference = "orn_" + uuid.uuid4().hex[:24]
     link = _razorpay("POST", "/payment_links", json={
-        "amount": plan["price"] * 100,  # paise
-        "currency": "INR",
+        "amount": amount_minor,
+        "currency": currency,
         "accept_partial": False,
-        "description": f"ORINNCO {plan['name']}",
+        "description": f"ORINNCO {plan['name']} · {context['country']}",
         "reference_id": reference,
         "customer": {"email": user.get("email", "")},
         "notify": {"sms": False, "email": False},
         "reminder_enable": False,
-        "notes": {"user_id": user["id"], "plan_id": plan_id},
+        "notes": {"user_id": user["id"], "plan_id": plan_id, "country": context["country"],
+                  "currency": currency, "amount_minor": str(amount_minor)},
         "callback_url": app_url() + "/pricing",
         "callback_method": "get",
     })
     service_client().table("payments").insert({
         "user_id": user["id"], "email": user.get("email"), "plan_id": plan_id,
-        "amount_paise": plan["price"] * 100, "payment_link_id": link["id"],
+        "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": currency,
+        "country": context["country"], "payment_link_id": link["id"],
         "reference_id": reference, "short_url": link.get("short_url"), "status": "created",
     }).execute()
     return link["short_url"]
@@ -455,7 +468,11 @@ def create_college_checkout(data):
     seats = int(data.get("students") or 0)
     if seats < 1 or seats > 100000:
         raise ValueError("Choose between 1 and 100000 student seats.")
-    amount = seats * 99
+    context = country_pricing.pricing_context()
+    currency = context["currency"]
+    seat_price = country_pricing.plan_price(99, context)
+    amount = seats * seat_price
+    amount_minor = country_pricing.minor_units(amount, currency)
     institution = (data.get("institution_name") or "").strip()
     buyer = (data.get("buyer_name") or "").strip()
     buyer_email = (data.get("buyer_email") or "").strip().lower()
@@ -475,11 +492,13 @@ def create_college_checkout(data):
     if data.get("phone"):
         customer["contact"] = str(data.get("phone"))[:20]
     link = _razorpay("POST", "/payment_links", json={
-        "amount": amount * 100, "currency": "INR", "accept_partial": False,
+        "amount": amount_minor, "currency": currency, "accept_partial": False,
         "description": description, "reference_id": reference,
         "customer": customer,
         "notify": {"sms": False, "email": False}, "reminder_enable": False,
-        "notes": {"reference_id": reference, "product": "college_plan", "plan": "Custom", "seats": str(seats)},
+        "notes": {"reference_id": reference, "product": "college_plan", "plan": "Custom",
+                  "seats": str(seats), "country": context["country"], "currency": currency,
+                  "amount_minor": str(amount_minor)},
         "callback_url": app_url() + "/pricing", "callback_method": "get",
     })
     order = {
@@ -492,10 +511,11 @@ def create_college_checkout(data):
         "second_admin_email": second_email or None,
         "second_admin_name": (data.get("second_admin_name") or "").strip()[:120] or None,
         "second_admin_role": data.get("second_admin_role") if data.get("second_admin_role") in ("hod", "lab_instructor") else "hod",
-        "amount_paise": amount * 100, "status": "pending",
+        "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": currency,
+        "country": context["country"], "status": "pending",
     }
     service_client().table("college_plan_orders").insert(order).execute()
-    return link["short_url"], reference, amount
+    return link["short_url"], reference, amount, currency
 
 
 def confirm_college_payment_link(link_id):
@@ -510,7 +530,11 @@ def confirm_college_payment_link(link_id):
     link = _razorpay("GET", f"/payment_links/{link_id}")
     if link.get("status") != "paid":
         return link.get("status", "unknown")
-    if int(link.get("amount_paid", 0)) < int(order["amount_paise"]):
+    expected_amount = int(order.get("amount_minor") or order["amount_paise"])
+    expected_currency = order.get("currency") or "INR"
+    if link.get("currency", "INR") != expected_currency:
+        return "currency_mismatch"
+    if int(link.get("amount_paid", 0)) < expected_amount:
         return "partially_paid"
     changed = (db.table("college_plan_orders").update({
         "status": "paid", "paid_at": _now().isoformat()
@@ -566,7 +590,11 @@ def confirm_payment_link(link_id):
     if not rows:
         return "unknown"
     pay = rows[0]
-    if int(link.get("amount_paid", 0)) < int(pay["amount_paise"]):
+    expected_amount = int(pay.get("amount_minor") or pay["amount_paise"])
+    expected_currency = pay.get("currency") or "INR"
+    if link.get("currency", "INR") != expected_currency:
+        return "currency_mismatch"
+    if int(link.get("amount_paid", 0)) < expected_amount:
         return "partially_paid"
     payment_id = ((link.get("payments") or [{}])[-1] or {}).get("payment_id")
     # Mark as paid only if it is still "created". This makes sure one payment adds days only once.
@@ -611,7 +639,7 @@ def check_my_pending_payments():
 def my_payments():
     try:
         return (get_authenticated_supabase_client().table("payments")
-                .select("plan_id,amount_paise,status,created_at,paid_at")
+                .select("plan_id,amount_paise,amount_minor,currency,country,status,created_at,paid_at")
                 .order("created_at", desc=True).limit(20).execute().data) or []
     except Exception:
         return []

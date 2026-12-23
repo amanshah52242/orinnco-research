@@ -666,7 +666,7 @@ def check_my_pending_payments():
 def my_payments():
     try:
         return (get_authenticated_supabase_client().table("payments")
-                .select("plan_id,amount_paise,amount_minor,currency,country,status,created_at,paid_at")
+                .select("id,plan_id,email,reference_id,razorpay_payment_id,amount_paise,amount_minor,currency,country,status,created_at,paid_at")
                 .order("created_at", desc=True).limit(20).execute().data) or []
     except Exception:
         return []

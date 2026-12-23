@@ -6,6 +6,7 @@ import streamlit as st
 
 from core import admin_tools as at
 from core import billing
+from core.payment_reporting import format_payment, format_revenue, format_revenue_totals, revenue_transaction_count
 
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
@@ -182,7 +183,19 @@ if admin_section == admin_sections[0]:
         p for p in overview_payments
         if str(p.get("status", "")).lower() in ("paid", "captured", "success", "successful")
     ]
-    revenue_inr = sum((p.get("amount_paise") or 0) for p in successful_payments) / 100
+    try:
+        overview_college_orders = (billing.service_client().table("college_plan_orders")
+                                   .select("amount_paise,amount_minor,currency,country,status")
+                                   .in_("status", ["paid", "activated"]).limit(1000).execute().data or [])
+    except Exception:
+        overview_college_orders = []
+    try:
+        revenue_totals = (billing.service_client().rpc("orinnco_revenue_totals", {}).execute().data or [])
+        revenue_display = format_revenue_totals(revenue_totals)
+        revenue_transactions = revenue_transaction_count(revenue_totals)
+    except Exception:
+        revenue_display = format_revenue(successful_payments + overview_college_orders)
+        revenue_transactions = len(successful_payments) + len(overview_college_orders)
     free_users = max(0, len(users) - pro_count)
 
     st.markdown("""
@@ -226,7 +239,7 @@ if admin_section == admin_sections[0]:
     k = st.columns(4)
     kpis = [
         ("TOTAL USERS", f"{len(users):,}", "All registered accounts", "oc-kpi-a"),
-        ("TOTAL REVENUE", f"₹{revenue_inr:,.0f}", f"{len(successful_payments)} successful payments", "oc-kpi-b"),
+        ("TOTAL REVENUE", revenue_display, f"{revenue_transactions} successful payments / orders", "oc-kpi-b"),
         ("ACTIVE USERS", f"{active7:,}", "Signed in during last 7 days", "oc-kpi-c"),
         ("PREMIUM USERS", f"{pro_count:,}", "Active paid or gifted plans", "oc-kpi-d"),
     ]
@@ -570,15 +583,21 @@ if admin_section == admin_sections[7]:
     except Exception:
         college_orders = []
     college_paid = [o for o in college_orders if o.get("status") in ("paid", "activated")]
-    total_revenue = sum(int(p.get("amount_paise") or 0) for p in paid) + sum(int(o.get("amount_paise") or 0) for o in college_paid)
+    try:
+        revenue_totals = (billing.service_client().rpc("orinnco_revenue_totals", {}).execute().data or [])
+        total_revenue = format_revenue_totals(revenue_totals)
+        total_paid_count = revenue_transaction_count(revenue_totals)
+    except Exception:
+        total_revenue = format_revenue(paid + college_paid)
+        total_paid_count = len(paid) + len(college_paid)
     m = st.columns(3)
-    m[0].metric("Paid payments", len(paid) + len(college_paid))
-    m[1].metric("Revenue", f"₹{total_revenue // 100:,}")
+    m[0].metric("Paid payments", total_paid_count)
+    m[1].metric("Revenue by currency", total_revenue)
     m[2].metric("Certificates", at.count_rows("certificates") or 0)
     if pays:
         st.dataframe(pd.DataFrame([{"Date": _d(p.get("created_at")), "Email": p.get("email"),
                                     "Plan": billing.PLANS.get(p.get("plan_id"), {}).get("name", p.get("plan_id")),
-                                    "₹": p["amount_paise"] // 100, "Status": p.get("status")} for p in pays]),
+                                    "Amount": format_payment(p), "Status": p.get("status")} for p in pays]),
                      width="stretch", hide_index=True)
     else:
         st.caption("No payments yet.")
@@ -594,7 +613,7 @@ if admin_section == admin_sections[7]:
         st.info("No college plan orders yet.")
     for order in visible_college_orders:
         title = (f"{order.get('status', '').upper()} · {order.get('institution_name')} · "
-                 f"{order.get('tier')} · ₹{int(order.get('amount_paise') or 0) // 100:,}")
+                 f"{order.get('tier')} · {format_payment(order)}")
         with st.expander(title):
             st.write(f"**Billing contact:** {order.get('buyer_name')} · {order.get('buyer_email')} · {order.get('phone') or '-'}")
             st.write(f"**College admin:** {order.get('dean_name') or '-'} · {order.get('dean_email')}")

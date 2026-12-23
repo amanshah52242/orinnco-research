@@ -229,13 +229,33 @@ def get_subscription(force=False):
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 
 
+def has_college_access():
+    """True only while the signed-in account belongs to an active college workspace."""
+    if not st.session_state.get("sb_user"):
+        return False
+    try:
+        from core.college import college_active, my_membership
+        membership = my_membership()
+        return bool(membership and college_active(membership.get("college")))
+    except Exception:
+        return False
+
+
 def has_paid_plan(row=None):
-    """True when the user has an active Pro / college plan of their own (paid or given by the owner)."""
+    """True when an individual paid plan or a currently valid college entitlement is active."""
     row = get_subscription() if row is None else row
     if not row or row.get("status") != "active" or row.get("plan") not in PRO_PLANS:
         return False
     end = _parse_time(row.get("current_period_end"))
-    return end is None or end > _now()
+    if end is not None and end <= _now():
+        return False
+    if row.get("plan") == "college":
+        current_user = st.session_state.get("sb_user") or {}
+        # Admin analytics passes other users' rows; only consult the live session
+        # membership when this is the signed-in user's own subscription.
+        if row.get("user_id") and row.get("user_id") == current_user.get("id"):
+            return has_college_access()
+    return True
 
 
 def launch_excluded(row=None):
@@ -245,9 +265,9 @@ def launch_excluded(row=None):
 
 
 def is_pro():
-    """Unlimited lab machines, every 3D lab and certificates (Student, College or Researcher plan, or free launch)."""
+    """Unlimited lab machines, every 3D lab and certificates for paid users or active college members."""
     row = get_subscription()
-    if has_paid_plan(row):
+    if has_paid_plan(row) or has_college_access():
         return True
     return _free_now(row)
 
@@ -262,7 +282,16 @@ def is_researcher():
 
 def plan_end():
     row = get_subscription()
-    return _parse_time(row.get("current_period_end")) if has_paid_plan(row) else None
+    if has_paid_plan(row):
+        return _parse_time(row.get("current_period_end"))
+    if has_college_access():
+        try:
+            from core.college import my_membership
+            membership = my_membership()
+            return _parse_time((membership or {}).get("college", {}).get("valid_until"))
+        except Exception:
+            return None
+    return None
 
 
 def days_left():
@@ -277,6 +306,8 @@ def plan_name():
     row = get_subscription()
     if has_paid_plan(row):
         return {"college": "College", "researcher": "Researcher"}.get(row.get("plan"), "Student")
+    if has_college_access():
+        return "College"
     if _free_now(row):
         return "Free launch"
     return "Free"
@@ -292,6 +323,8 @@ def plan_label():
             until = f" until {end.astimezone(IST):%d %b %Y}" if end else ""
         gift = " · gift from ORINNCO" if row.get("source") == "admin_gift" else ""
         return PLAN_NAMES.get(row.get("plan"), "Student plan") + until + gift
+    if has_college_access():
+        return "College plan" + (f" until {plan_end().astimezone(IST):%d %b %Y}" if plan_end() else "")
     if _free_now(row):
         return "Free launch: everything unlocked"
     return "Free"
@@ -345,11 +378,11 @@ def _is_admin_user():
 
 
 def lab_credits_left():
-    """None = unlimited for admins and active paid plans; otherwise monthly free credits left.
+    """None = unlimited for admins, active paid plans and active college members.
 
-    Free-launch access does not bypass the monthly credit allowance.
+    Free-launch access alone does not bypass the monthly credit allowance.
     """
-    if _is_admin_user() or has_paid_plan():
+    if _is_admin_user() or has_paid_plan() or has_college_access():
         return None
     used = _credits_used()
     if used is None:
@@ -543,29 +576,16 @@ def confirm_college_payment_link(link_id):
 
 
 def activate_college_order(order_id, by="ORINNCO Admin"):
-    """Admin-only caller provisions the college after verified payment."""
+    """Atomically provision a verified college order; safe to retry after a timeout."""
     db = service_client()
-    rows = db.table("college_plan_orders").select("*").eq("id", order_id).limit(1).execute().data or []
-    if not rows:
-        raise RuntimeError("College order not found.")
-    order = rows[0]
-    if order.get("status") == "activated" and order.get("college_id"):
-        return order["college_id"]
-    if order.get("status") != "paid":
-        raise RuntimeError("Only a verified paid order can be activated.")
-    from core.college import create_college
-    now = _now()
-    college = create_college(
-        order["institution_name"], order["tier"], order["seat_limit"],
-        now + dt.timedelta(days=365), order["dean_email"], order.get("dean_name") or "",
-        order.get("second_admin_email") or "", order.get("second_admin_name") or "",
-        order.get("second_admin_role") or "hod", order.get("city") or "",
-        f"Purchased {order['seat_limit']} seats via Razorpay · {order['reference_id']}", by=by,
-    )
-    db.table("college_plan_orders").update({
-        "status": "activated", "college_id": college["id"]
-    }).eq("id", order_id).eq("status", "paid").execute()
-    return college["id"]
+    result = db.rpc("orinnco_activate_college_order", {"p_order_id": str(order_id)}).execute().data
+    if isinstance(result, list):
+        result = result[0] if result else None
+    if isinstance(result, dict):
+        result = result.get("orinnco_activate_college_order") or result.get("result")
+    if not result:
+        raise RuntimeError("College activation did not return a college ID.")
+    return str(result)
 
 
 def signature_ok(params):
@@ -597,16 +617,23 @@ def confirm_payment_link(link_id):
     if int(link.get("amount_paid", 0)) < expected_amount:
         return "partially_paid"
     payment_id = ((link.get("payments") or [{}])[-1] or {}).get("payment_id")
-    # Mark as paid only if it is still "created". This makes sure one payment adds days only once.
-    updated = (db.table("payments").update({"status": "paid", "razorpay_payment_id": payment_id,
-                                            "paid_at": _now().isoformat()})
-               .eq("payment_link_id", link_id).eq("status", "created").execute().data)
-    if not updated:
-        return "already"
+    # The SQL function locks the payment row and updates the subscription + payment
+    # status in one transaction. A retry cannot double-extend a plan or strand a paid row.
     info = plan_info(pay["plan_id"]) or {"days": 365, "plan": "pro"}
-    _extend_plan(db, pay["user_id"], info["days"], info.get("plan", "pro"))
-    st.session_state.pop("plan_cache", None)
-    return "paid"
+    activation = db.rpc("orinnco_activate_payment", {
+        "p_payment_link_id": link_id,
+        "p_days": int(info["days"]),
+        "p_bought_plan": info.get("plan", "pro"),
+        "p_razorpay_payment_id": payment_id,
+    }).execute().data
+    if isinstance(activation, list):
+        activation = activation[0] if activation else None
+    if isinstance(activation, dict):
+        activation = activation.get("orinnco_activate_payment") or activation.get("result")
+    if activation in ("paid", "already"):
+        st.session_state.pop("plan_cache", None)
+        return activation
+    return str(activation or "activation_failed")
 
 
 def _extend_plan(db, user_id, days, bought="pro"):

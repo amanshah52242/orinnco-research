@@ -204,9 +204,9 @@ def render_science_loader(message="Exploring scientific knowledge..."):
             "></div>
 
             <style>
-            @keyframes orinnco-spin {
-                to { transform:rotate(360deg); }
-            }
+            @keyframes orinnco-spin {{
+                to {{ transform:rotate(360deg); }}
+            }}
             </style>
 
             <div style="margin-top:16px;font-size:13px">

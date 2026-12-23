@@ -245,6 +245,11 @@ with tab_mine:
                     )
                     st.write(f"{str(r.get('paid_at') or r['created_at'])[:10]} · {plan_title} · {display_amount} · {r['status']}")
                     if r.get("status") == "paid":
+                        if st.button("✉️ Email premium invoice", key=f"email_invoice_{r.get('id')}", width="stretch"):
+                            if billing.email_my_paid_invoice(r.get("id")):
+                                st.success("Premium invoice email sent from orinnco@zohomail.in.")
+                            else:
+                                st.warning("Invoice email could not be sent. Check the Zoho SMTP app password in Streamlit secrets.")
                         try:
                             invoice_bytes = payment_invoice_pdf(r, customer_name, billing.app_url())
                             invoice_id = str(r.get("id") or r.get("reference_id") or "payment")[-10:].replace("-", "").upper()

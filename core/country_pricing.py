@@ -86,17 +86,40 @@ def _fx_rates():
         raise RuntimeError("FX rate service unavailable")
     return data.get("rates", {})
 
+def _public_ip(value):
+    try:
+        parsed = ipaddress.ip_address(str(value or "").strip())
+        return str(parsed) if parsed.is_global else ""
+    except ValueError:
+        return ""
+
+
+def extract_public_ip(headers):
+    """Prefer proxy-overwritten client-IP headers; use the rightmost XFF hop as fallback."""
+    for key in ("CF-Connecting-IP", "X-Real-IP"):
+        candidate = _public_ip(headers.get(key, ""))
+        if candidate:
+            return candidate
+    forwarded = str(headers.get("X-Forwarded-For", "") or "").split(",")
+    for value in reversed(forwarded):
+        candidate = _public_ip(value)
+        if candidate:
+            return candidate
+    return ""
+
+
 def _client_ip():
     try:
         headers = st.context.headers
+        client_ip = _public_ip(headers.get("CF-Connecting-IP", ""))
         country_hint = str(headers.get("CF-IPCountry", "")).upper().strip()
-        if country_hint in COUNTRY_CURRENCY:
+        # Trust Cloudflare's country header only when its matching client-IP header
+        # is present; otherwise use IP geolocation instead of a client-supplied hint.
+        if client_ip and country_hint in COUNTRY_CURRENCY:
             st.session_state["pricing_country_hint"] = country_hint
-        raw = headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        if not raw:
-            raw = headers.get("X-Real-IP", "").strip()
-        ip = ipaddress.ip_address(raw)
-        return str(ip) if ip.is_global else ""
+        else:
+            st.session_state.pop("pricing_country_hint", None)
+        return client_ip or extract_public_ip(headers)
     except Exception:
         return ""
 

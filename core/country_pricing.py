@@ -115,7 +115,8 @@ def _country_for_ip(ip):
 
 def pricing_context():
     """Resolve country/currency on the server; safe INR fallback if lookup or FX fails."""
-    country = st.session_state.get("pricing_country_hint") or _country_for_ip(_client_ip())
+    ip = _client_ip()
+    country = st.session_state.get("pricing_country_hint") or _country_for_ip(ip)
     currency = COUNTRY_CURRENCY.get(country, "INR")
     if currency not in SUPPORTED_CURRENCIES:
         currency = "INR"

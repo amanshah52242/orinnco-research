@@ -250,7 +250,12 @@ def has_paid_plan(row=None):
     if end is not None and end <= _now():
         return False
     if row.get("plan") == "college":
-        return has_college_access()
+        current_user = st.session_state.get("sb_user") or {}
+        # Admin analytics passes other users' rows; only consult the live session
+        # membership when this is the signed-in user's own subscription.
+        if row.get("user_id") and row.get("user_id") == current_user.get("id"):
+            return has_college_access()
+    return True
     return True
 
 

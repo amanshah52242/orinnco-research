@@ -101,6 +101,34 @@ def change_own_email(new_email, current_password):
     return new
 
 
+
+
+def change_own_password(current_password, new_password, confirm_password):
+    """Securely change the signed-in admin's own Supabase Auth password."""
+    from core.auth import sign_in, get_authenticated_supabase_client
+
+    email = ((st.session_state.get("sb_user") or {}).get("email") or "").strip().lower()
+    if not email:
+        raise ValueError("Your admin login session could not be found. Please sign in again.")
+    if not current_password:
+        raise ValueError("Enter your current password.")
+    if len(new_password or "") < 8:
+        raise ValueError("Your new password must be at least 8 characters.")
+    if new_password != confirm_password:
+        raise ValueError("The new passwords do not match.")
+    if new_password == current_password:
+        raise ValueError("Choose a password different from your current password.")
+    try:
+        sign_in(email, current_password)
+    except Exception:
+        raise ValueError("Your current password is not correct.")
+    try:
+        get_authenticated_supabase_client().auth.update_user({"password": new_password})
+    except Exception as exc:
+        raise RuntimeError(f"Supabase refused the password change ({str(exc)[:240]})")
+    return True
+
+
 def _now():
     return dt.datetime.now(dt.timezone.utc)
 

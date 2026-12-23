@@ -28,6 +28,11 @@ def aggregate_revenue(rows):
     return dict(totals)
 
 
+def format_payment(row):
+    currency, amount = payment_amount_major(row)
+    return format_price(amount, currency)
+
+
 def format_revenue(rows):
     totals = aggregate_revenue(rows)
     if not totals:

@@ -170,24 +170,12 @@ def render_page():
 
 # ------------------------------------------------------------------ visitors
 def _visitor_info():
-    try:
-        from core.billing import COLLEGE_PLANS
-    except Exception:
-        COLLEGE_PLANS = []
     st.markdown(
-        "Colleges can give ORINNCO Premium to their students. Each college gets **two admins**, a **Dean** and an "
-        "**HOD or Lab instructor**, who can:\n"
-        "- see every student's activity: machines practised, tests run, results saved;\n"
-        "- give **homework** and **classwork** on any machine, with a due date;\n"
-        "- see each submission with the real test result, and give a grade and feedback.")
-    if COLLEGE_PLANS:
-        cols = st.columns(len(COLLEGE_PLANS))
-        for col, plan in zip(cols, COLLEGE_PLANS):
-            with col.container(border=True):
-                st.markdown(f"**{plan[0]}**  \n{plan[1]}")
-                if len(plan) > 2:
-                    st.caption(plan[2])
-
+        "Colleges can choose exactly how many student seats they need. College Premium is priced at "
+        "**₹99 per student per year**, with no fixed packages. Each activated college workspace includes "
+        "**two admins** (Dean and HOD / Lab instructor), student management, homework and classwork, "
+        "submission review, grades, feedback and student activity tracking."
+    )
 
 def _render_dashboard_preview():
     """Read-only illustrative college dashboard. No real college/student data or actions."""
@@ -243,7 +231,7 @@ def _render_dashboard_preview():
         st.markdown("**Two college administrator roles**")
         st.markdown("- **Dean / Primary Admin:** manages the college workspace, students and academic tasks.\n- **HOD / Lab Instructor:** supports student management, practical assignments and submission review.")
         st.info("Admin accounts are provisioned by ORINNCO during college activation.")
-    st.caption("This preview is illustrative. The live dashboard may show features according to your selected college package.")
+    st.caption("This preview is illustrative. Your live workspace is configured for the exact seat count you purchase.")
 
 
 def _college_preview_section():
@@ -256,26 +244,14 @@ def _college_preview_section():
 
 
 def _college_plans_hub():
-    """College plan discovery in the same College Portal hub."""
+    """Custom seat pricing and activation details inside the College Hub."""
+    st.markdown("#### College Premium · Custom seats")
+    st.markdown("**₹99 per student per year.** Choose only the number of seats your institution needs — there are no fixed packages or minimum package sizes.")
+    st.info("Example: 50 students = ₹4,950/year · 120 students = ₹11,880/year. Your exact total is calculated before Razorpay checkout.")
     try:
-        from core.billing import COLLEGE_PLANS
+        st.page_link(PRICING_PAGE, label="💎 Choose seats & continue to secure checkout", icon="💎")
     except Exception:
-        COLLEGE_PLANS = []
-    st.markdown("#### College plans & activation")
-    st.write("Compare packages here, then continue to the secure application and checkout.")
-    cols = st.columns(min(4, max(1, len(COLLEGE_PLANS))))
-    for col, plan in zip(cols, COLLEGE_PLANS):
-        with col:
-            with st.container(border=True):
-                st.markdown(f"**{plan[0]}**")
-                st.markdown(f"### {plan[1]}")
-                if len(plan) > 2:
-                    st.caption(plan[2])
-    st.info("After submitting institution and administrator details, Razorpay payment is verified by ORINNCO. The live workspace unlocks after activation.")
-    try:
-        st.page_link(PRICING_PAGE, label="💎 Continue to college application & secure checkout", icon="💎")
-    except Exception:
-        st.markdown("[💎 Continue to college application & secure checkout](/pricing)")
+        st.markdown("[💎 Choose seats & continue to secure checkout](/pricing)")
 
 
 def _locked_admin_view(college):

@@ -145,10 +145,14 @@ def _grant_college_plan(user_id, college):
     try:
         row = _subscription(user_id)
         end = parse_time(college["valid_until"])
-        if row and row.get("status") == "active" and row.get("plan") == "pro" and row.get("source") != "college":
+        if row and row.get("status") == "active" and row.get("source") != "college":
             own_end = parse_time(row.get("current_period_end"))
-            if own_end is None or (end and own_end >= end):
-                return  # their own Pro lasts longer: leave it
+            if row.get("plan") == "researcher":
+                # Keep the higher individual entitlement. The college membership itself
+                # continues to provide lab/college access while the researcher plan is active.
+                return
+            if row.get("plan") == "pro" and (own_end is None or (end and own_end >= end)):
+                return  # their own Pro lasts at least as long as the college entitlement
         _upsert_subscription(user_id, plan="college", status="active", current_period_end=college["valid_until"],
                              source="college", note=f"Premium through {college['name']}"[:300], launch_excluded=False)
     except Exception as exc:

@@ -256,7 +256,6 @@ def has_paid_plan(row=None):
         if row.get("user_id") and row.get("user_id") == current_user.get("id"):
             return has_college_access()
     return True
-    return True
 
 
 def launch_excluded(row=None):

@@ -49,3 +49,16 @@ def format_revenue(rows):
             value = f"{amount:,.2f}"
         parts.append(f"{symbol}{value}" if currency in SYMBOLS else f"{currency} {value}")
     return " + ".join(parts)
+
+
+def format_revenue_totals(rows):
+    """Format rows returned by orinnco_revenue_totals() without losing currency precision."""
+    normalized = [
+        {"currency": row.get("currency") or "INR", "amount_minor": row.get("total_minor") or 0, "status": "paid"}
+        for row in (rows or [])
+    ]
+    return format_revenue(normalized)
+
+
+def revenue_transaction_count(rows):
+    return sum(int(row.get("transaction_count") or 0) for row in (rows or []))

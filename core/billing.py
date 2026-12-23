@@ -488,10 +488,13 @@ def create_college_checkout(data):
         raise ValueError("Enter a different valid HOD / lab instructor email.")
     reference = "ornc_" + uuid.uuid4().hex[:20]
     description = f"ORINNCO {name} College Plan - {institution[:80]}"
+    customer = {"name": buyer[:100], "email": buyer_email}
+    if (data.get("phone")):
+        customer["contact"] = str(data.get("phone"))[:20]
     link = _razorpay("POST", "/payment_links", json={
         "amount": amount * 100, "currency": "INR", "accept_partial": False,
         "description": description, "reference_id": reference,
-        "customer": {"name": buyer[:100], "email": buyer_email, "contact": (data.get("phone") or "")[:20]},
+        "customer": customer,
         "notify": {"sms": False, "email": False}, "reminder_enable": False,
         "notes": {"reference_id": reference, "product": "college_plan", "plan": name},
         "callback_url": app_url() + "/pricing", "callback_method": "get",

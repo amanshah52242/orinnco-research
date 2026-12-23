@@ -177,6 +177,26 @@ def render_login_cat(password_mode=False):
     )
 
 
+def _complete_pending_college_join():
+    """Link a newly registered student to their college after account confirmation/sign-in."""
+    pending = st.session_state.get("pending_college_join")
+    if not pending or not st.session_state.get("sb_user"):
+        return
+    try:
+        from core import college as C
+        college = C.join_with_code(pending.get("code", ""), pending.get("roll_no", ""))
+        st.session_state["auth_flash"] = (
+            "success", f"🎓 Your account is linked to {college['name']}. Open My college to see your assignments."
+        )
+        st.session_state.pop("pending_college_join", None)
+    except Exception as exc:
+        st.session_state["auth_flash"] = (
+            "warning", f"Your ORINNCO account is ready, but college joining could not be completed: {exc} "
+                       "Open College portal after signing in and try Join your college."
+        )
+        st.session_state.pop("pending_college_join", None)
+
+
 def render_auth_forms(prefix="auth"):
     """Sign in / Create account / Forgot password tabs. Returns nothing; reruns the app after a login."""
     st.markdown(AUTH_CSS, unsafe_allow_html=True)
@@ -204,7 +224,9 @@ def render_auth_forms(prefix="auth"):
                 try:
                     with st.spinner("Signing you in..."):
                         sign_in(email, password)
-                    st.session_state["auth_flash"] = ("success", "👋 Welcome back!")
+                    _complete_pending_college_join()
+                    if not st.session_state.get("auth_flash"):
+                        st.session_state["auth_flash"] = ("success", "👋 Welcome back!")
                     st.rerun()
                 except Exception as exc:
                     message = friendly_error(exc)
@@ -227,6 +249,12 @@ def render_auth_forms(prefix="auth"):
                                      help="At least 8 characters, with letters and numbers.", autocomplete="new-password")
             confirm = st.text_input("Confirm password", type="password", key=f"{prefix}_signup_confirm",
                                     autocomplete="new-password")
+            st.markdown("**Joining through your college?**")
+            college_code = st.text_input("College joining code (optional)", key=f"{prefix}_signup_college_code",
+                                         placeholder="Enter the 8-character code shared by your college", max_chars=12)
+            roll_no = st.text_input("College roll number (optional)", key=f"{prefix}_signup_roll_no",
+                                    placeholder="e.g. 21BMLT045", max_chars=40)
+            st.caption("Already have an ORINNCO account? Sign in first, then open College portal → Join your college.")
             agree = st.checkbox("I agree to the Terms & Conditions and Privacy Policy", key=f"{prefix}_signup_agree")
             submitted = st.form_submit_button("Create free account", type="primary", width="stretch")
         if submitted:
@@ -241,18 +269,27 @@ def render_auth_forms(prefix="auth"):
                 problem = "This email address does not look right. Please check it."
             else:
                 problem = password_problem(password, confirm)
+            if not problem and bool(college_code.strip()) != bool(roll_no.strip()):
+                problem = "To join a college, enter both the college code and your roll number."
             if not problem and not agree:
                 problem = "Please tick the box to agree to the Terms and Privacy Policy."
             if problem:
                 st.warning(problem)
             else:
                 try:
+                    if college_code.strip() and roll_no.strip():
+                        st.session_state["pending_college_join"] = {
+                            "code": college_code.strip(), "roll_no": roll_no.strip()
+                        }
                     with st.spinner("Creating your account..."):
                         user, session = sign_up(email, password, full_name, institution)
                     if session is not None:
-                        st.session_state["auth_flash"] = ("success", "🎉 Your account is ready. Welcome to ORINNCO!")
+                        _complete_pending_college_join()
+                        if not st.session_state.get("auth_flash"):
+                            st.session_state["auth_flash"] = ("success", "🎉 Your account is ready. Welcome to ORINNCO!")
                         st.rerun()
                     elif user is not None and getattr(user, "identities", None) == []:
+                        st.session_state.pop("pending_college_join", None)
                         st.warning("An account with this email already exists. Please sign in, or use Forgot password.")
                     else:
                         st.success(f"📧 Almost done! We sent a confirmation link to **{clean_email(email)}**. "

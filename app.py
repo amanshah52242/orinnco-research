@@ -4,7 +4,7 @@ import streamlit as st
 
 from core.ai_popup import render_ai_button
 from core.auth import clear_legacy_login_cookie, restore_session
-from core.auth_ui import handle_auth_links, render_password_recovery, show_auth_flash
+from core.auth_ui import handle_auth_links, render_password_recovery, show_auth_flash, _complete_pending_college_join
 from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
 from core.footer import render_footer
@@ -24,6 +24,7 @@ st.set_page_config(
 handle_auth_links()
 if st.session_state.get("sb_access_token") and not st.session_state.get("sb_user"):
     restore_session()
+_complete_pending_college_join()
 clear_legacy_login_cookie()
 
 home = st.Page("home.py", title="Dashboard", icon=":material/home:", default=True)

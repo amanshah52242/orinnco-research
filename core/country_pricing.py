@@ -1,0 +1,167 @@
+"""Country-aware display and server-side pricing for ORINNCO.
+
+Prices are based on the INR list price, converted using a cached reference FX rate,
+then uplifted to protect against FX movement and international payment costs.
+India prices remain exactly as configured in PLANS.
+"""
+import ipaddress
+import math
+import requests
+import streamlit as st
+
+# ISO-3166 country code -> ISO-4217 currency. Unmapped/unsupported locations safely use INR.
+COUNTRY_CURRENCY = {
+    "IN": "INR", "LK": "LKR", "BD": "BDT", "PK": "PKR", "NP": "NPR",
+    "US": "USD", "CA": "CAD", "GB": "GBP", "IE": "EUR", "DE": "EUR",
+    "FR": "EUR", "IT": "EUR", "ES": "EUR", "PT": "EUR", "NL": "EUR",
+    "BE": "EUR", "AT": "EUR", "FI": "EUR", "GR": "EUR", "CY": "EUR",
+    "MT": "EUR", "LU": "EUR", "SK": "EUR", "SI": "EUR", "EE": "EUR",
+    "LV": "EUR", "LT": "EUR", "AU": "AUD", "NZ": "NZD", "SG": "SGD",
+    "AE": "AED", "SA": "SAR", "QA": "QAR", "KW": "KWD", "BH": "BHD",
+    "OM": "OMR", "JP": "JPY", "KR": "KRW", "CN": "CNY", "HK": "HKD",
+    "MO": "MOP", "TW": "TWD", "MY": "MYR", "TH": "THB", "ID": "IDR",
+    "PH": "PHP", "VN": "VND", "KH": "KHR", "MM": "MMK", "TR": "TRY",
+    "CH": "CHF", "NO": "NOK", "SE": "SEK", "DK": "DKK", "IS": "ISK",
+    "PL": "PLN", "CZ": "CZK", "HU": "HUF", "RO": "RON", "BG": "BGN",
+    "HR": "EUR", "RS": "RSD", "UA": "UAH", "GE": "GEL", "AM": "AMD",
+    "AZ": "AZN", "IL": "ILS", "ZA": "ZAR", "NG": "NGN", "KE": "KES",
+    "GH": "GHS", "EG": "EGP", "MA": "MAD", "TN": "TND", "MU": "MUR",
+    "BR": "BRL", "MX": "MXN", "AR": "ARS", "CL": "CLP", "CO": "COP",
+    "PE": "PEN", "CR": "CRC", "UY": "UYU", "JM": "JMD", "TT": "TTD",
+    "DO": "DOP", "PA": "USD", "EC": "USD", "SV": "USD",
+}
+
+# Razorpay Payment Links-supported currencies. Keep this allowlist conservative;
+# if a country's native currency is not enabled for Payment Links, fall back to INR.
+SUPPORTED_CURRENCIES = set("""
+AED ALL AMD AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD
+BTN BWP BZD CAD CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP
+ETB EUR FJD GBP GEL GHS GIP GMD GNF GTQ HKD HNL HRK HUF IDR ILS INR
+ISK JMD JOD JPY KES KGS KHR KMF KRW KWD KYD KZT LAK LBP LKR LRD
+LSL MAD MDL MGA MKD MMK MNT MOP MUR MVR MWK MXN MYR MZN NAD NGN
+NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB
+RWF SAR SBD SCR SEK SGD SLL SOS SRD STN SVC SZL THB TJS TND TOP
+TRY TTD TWD TZS UAH UGX USD UYU UZS VND VUV WST XAF XCD XOF XPF
+YER ZAR ZMW
+""".split())
+
+SYMBOLS = {
+    "INR": "₹", "LKR": "Rs", "BDT": "৳", "PKR": "Rs", "NPR": "रु",
+    "USD": "$", "CAD": "C$", "GBP": "£", "EUR": "€", "AUD": "A$",
+    "NZD": "NZ$", "SGD": "S$", "AED": "د.إ", "SAR": "ر.س",
+    "QAR": "ر.ق", "KWD": "KD", "BHD": "BD", "OMR": "ر.ع.",
+    "JPY": "¥", "KRW": "₩", "CNY": "¥", "HKD": "HK$", "TWD": "NT$",
+    "MYR": "RM", "THB": "฿", "IDR": "Rp", "PHP": "₱", "VND": "₫",
+    "TRY": "₺", "CHF": "CHF", "NOK": "kr", "SEK": "kr", "DKK": "kr",
+    "PLN": "zł", "CZK": "Kč", "HUF": "Ft", "ZAR": "R", "NGN": "₦",
+    "KES": "KSh", "GHS": "GH₵", "EGP": "E£", "BRL": "R$", "MXN": "Mex$",
+    "ARS": "AR$", "CLP": "CL$", "COP": "COL$", "PEN": "S/",
+}
+ZERO_DECIMAL = {"BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"}
+THREE_DECIMAL = {"BHD", "JOD", "KWD", "OMR", "TND"}
+
+# Country-specific student price overrides are deliberately set as local market prices,
+# not raw FX conversions. Researcher is proportionally priced; College uses student rate/seat.
+LOCAL_STUDENT_PRICES = {
+    "LK": 399, "BD": 349, "US": 299, "GB": 249, "CA": 399, "AU": 449,
+    "NZ": 449, "SG": 399, "AE": 999, "SA": 999, "PK": 799, "NP": 399,
+    "MY": 999, "PH": 149, "ID": 29900, "TH": 99, "JP": 399, "KR": 3990,
+    "ZA": 499, "NG": 1999, "KE": 399, "GH": 399, "BR": 1499, "MX": 499,
+    "CH": 299, "NO": 299, "SE": 299, "DK": 299, "TR": 99, "EG": 99,
+}
+LOCAL_RESEARCHER_PRICES = {
+    "LK": 599, "BD": 599, "US": 499, "GB": 399, "CA": 599, "AU": 699,
+    "NZ": 699, "SG": 599, "AE": 1499, "SA": 1499, "PK": 1199, "NP": 599,
+    "MY": 1499, "PH": 249, "ID": 49900, "TH": 149, "JP": 599, "KR": 5990,
+    "ZA": 799, "NG": 2999, "KE": 599, "GH": 599, "BR": 2499, "MX": 799,
+    "CH": 499, "NO": 499, "SE": 499, "DK": 499, "TR": 149, "EG": 149,
+}
+
+@st.cache_data(ttl=21600, show_spinner=False)
+def _fx_rates():
+    response = requests.get("https://open.er-api.com/v6/latest/INR", timeout=3.5)
+    response.raise_for_status()
+    data = response.json()
+    if data.get("result") != "success":
+        raise RuntimeError("FX rate service unavailable")
+    return data.get("rates", {})
+
+def _client_ip():
+    try:
+        headers = st.context.headers
+        raw = headers.get("X-Forwarded-For", "").split(",")[0].strip()
+        if not raw:
+            raw = headers.get("X-Real-IP", "").strip()
+        ip = ipaddress.ip_address(raw)
+        return str(ip) if ip.is_global else ""
+    except Exception:
+        return ""
+
+@st.cache_data(ttl=21600, show_spinner=False)
+def _country_for_ip(ip):
+    if not ip:
+        return "IN"
+    try:
+        response = requests.get(f"https://ipapi.co/{ip}/json/", timeout=3.5)
+        response.raise_for_status()
+        data = response.json()
+        code = str(data.get("country_code", "")).upper()
+        return code if code in COUNTRY_CURRENCY else "IN"
+    except Exception:
+        return "IN"
+
+def pricing_context():
+    """Resolve country/currency on the server; safe INR fallback if lookup or FX fails."""
+    country = _country_for_ip(_client_ip())
+    currency = COUNTRY_CURRENCY.get(country, "INR")
+    if currency not in SUPPORTED_CURRENCIES:
+        currency = "INR"
+        country = "IN"
+    rate = 1.0
+    if currency != "INR":
+        try:
+            rate = float(_fx_rates()[currency])
+            if not math.isfinite(rate) or rate <= 0:
+                raise ValueError("Invalid FX rate")
+        except Exception:
+            country, currency, rate = "IN", "INR", 1.0
+    return {"country": country, "currency": currency, "rate": rate}
+
+def _rounded_local_price(base_inr, country, currency, rate):
+    if country == "IN" or currency == "INR":
+        return int(base_inr)
+    # Fixed local market prices for the countries where ORINNCO has selected a launch price.
+    if base_inr == 99 and country in LOCAL_STUDENT_PRICES:
+        return LOCAL_STUDENT_PRICES[country]
+    if base_inr == 149 and country in LOCAL_RESEARCHER_PRICES:
+        return LOCAL_RESEARCHER_PRICES[country]
+    # 18% buffer helps cover FX movement, international gateway costs and rounding.
+    raw = float(base_inr) * rate * 1.18
+    if currency in ZERO_DECIMAL:
+        step = 1 if raw < 100 else (10 if raw < 1000 else 100)
+        return max(step, int(math.ceil(raw / step) * step))
+    if currency in THREE_DECIMAL:
+        return round(raw, 3)
+    step = 1 if raw < 100 else (5 if raw < 500 else 10)
+    return max(1, int(math.ceil(raw / step) * step))
+
+def plan_price(base_inr, context=None):
+    context = context or pricing_context()
+    return _rounded_local_price(base_inr, context["country"], context["currency"], context["rate"])
+
+def minor_units(amount, currency):
+    exponent = 0 if currency in ZERO_DECIMAL else 3 if currency in THREE_DECIMAL else 2
+    return int(round(float(amount) * (10 ** exponent)))
+
+def format_price(amount, currency):
+    symbol = SYMBOLS.get(currency, currency + " ")
+    if currency in ZERO_DECIMAL:
+        value = f"{int(round(float(amount))):,}"
+    elif currency in THREE_DECIMAL:
+        value = f"{float(amount):,.3f}"
+    else:
+        value = f"{float(amount):,.2f}".rstrip("0").rstrip(".")
+    return f"{symbol}{value} {currency}" if currency not in SYMBOLS else f"{symbol}{value}"
+
+def currency_exponent(currency):
+    return 0 if currency in ZERO_DECIMAL else 3 if currency in THREE_DECIMAL else 2

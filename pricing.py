@@ -48,6 +48,9 @@ def handle_razorpay_return():
         st.warning("Only part of the amount was received. Please contact ORINNCO support.")
     else:
         st.warning(f"Razorpay says this payment is **{result}**. If money was taken, wait a minute and refresh this page.")
+    if college_order:
+        for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount", "college_checkout_plan"):
+            st.session_state.pop(key, None)
     st.query_params.clear()
 
 
@@ -105,7 +108,7 @@ with tab_plans:
             submitted = st.form_submit_button(
                 "Send Pilot request" if selected == "Pilot" else "Continue to secure payment",
                 type="primary", width="stretch",
-                disabled=(selected != "Pilot" and not billing.payment_option_added())
+                disabled=(selected != "Pilot" and (not billing.payment_option_added() or bool(st.session_state.get("college_checkout_url"))))
             )
         if selected != "Pilot" and not billing.payment_option_added():
             st.warning("College checkout is temporarily unavailable because the payment gateway is not fully configured.")
@@ -190,6 +193,8 @@ with tab_plans:
                 st.markdown(f"- {college_detail}")
                 if st.button("Choose " + college_name, key=f"choose_college_{college_name}", type="primary", width="stretch"):
                     st.session_state["selected_college_plan"] = college_name
+                    for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount", "college_checkout_plan"):
+                        st.session_state.pop(key, None)
                     st.rerun()
 
     if free_now:

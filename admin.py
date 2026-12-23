@@ -108,6 +108,23 @@ with st.expander("🔑 Change my login email"):
             st.error(f"Could not send the link: {str(exc)[:400]}")
 
 
+with st.expander("🔒 Change my admin password"):
+    st.caption("Update the password used to sign in to ORINNCO. This changes your Supabase login password; it does not change your Zoho Mail password.")
+    with st.form("admin_change_password"):
+        current_admin_pw = st.text_input("Current password", type="password", autocomplete="current-password")
+        new_admin_pw = st.text_input("New password", type="password", autocomplete="new-password")
+        confirm_admin_pw = st.text_input("Confirm new password", type="password", autocomplete="new-password")
+        save_admin_pw = st.form_submit_button("Update admin password", type="primary")
+    if save_admin_pw:
+        try:
+            at.change_own_password(current_admin_pw, new_admin_pw, confirm_admin_pw)
+            st.success("Admin login password updated successfully. Use the new password next time you sign in.")
+        except ValueError as exc:
+            st.warning(str(exc))
+        except Exception as exc:
+            st.error(f"Could not change the password: {str(exc)[:350]}")
+
+
 @st.cache_data(ttl=60, show_spinner="Loading users...")
 def load_users():
     return at.list_users()

@@ -3,7 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from core.ai_popup import render_ai_button
-from core.auth import restore_from_cookie, restore_session, write_login_cookie
+from core.auth import clear_legacy_login_cookie, restore_session
 from core.auth_ui import handle_auth_links, render_password_recovery, show_auth_flash
 from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
@@ -19,14 +19,12 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# Finish email links (confirm account / reset password) and restore a saved login.
+# Finish email links (confirm account / reset password).
+# Login tokens are intentionally session-only: a fresh browser session must sign in again.
 handle_auth_links()
 if st.session_state.get("sb_access_token") and not st.session_state.get("sb_user"):
     restore_session()
-# A browser refresh starts a new session: sign back in from the saved login cookie, so the user
-# stays on the same page instead of going back to the login page.
-restore_from_cookie()
-write_login_cookie()
+clear_legacy_login_cookie()
 
 home = st.Page("home.py", title="Dashboard", icon=":material/home:", default=True)
 
@@ -132,4 +130,3 @@ if logged_in and feature_ai_assistant:
 # core/footer.py moves it to the bottom of the screen.
 render_footer(legal_page)
 pg.run()
-write_login_cookie()  # new tokens from this run (a token refresh or a sign in) go into the cookie

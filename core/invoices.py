@@ -75,7 +75,7 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
 
     # Branded top panel with a vector globe/DNA-inspired mark.
     pdf.set_fill_color(*PANEL)
-    pdf.rect(12, 12, 186, 67, 5, "F")
+    pdf.rect(12, 12, 186, 67, "F")
     pdf.set_draw_color(*BLUE)
     pdf.set_line_width(0.8)
     pdf.ellipse(19, 22, 17, 17)
@@ -121,7 +121,7 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
 
     # Customer card.
     pdf.set_fill_color(*PANEL)
-    pdf.rect(16, 114, 178, 34, 3, "F")
+    pdf.rect(16, 114, 178, 34, "F")
     pdf.set_text_color(*CYAN)
     pdf.set_font("Helvetica", "B", 8)
     pdf.set_xy(22, 120)
@@ -137,7 +137,7 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
 
     # Item table.
     pdf.set_fill_color(25, 43, 82)
-    pdf.rect(16, 160, 178, 12, 2, "F")
+    pdf.rect(16, 160, 178, 12, "F")
     pdf.set_text_color(*CYAN)
     pdf.set_font("Helvetica", "B", 8)
     pdf.set_xy(22, 163)
@@ -162,7 +162,7 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
 
     # Total block.
     pdf.set_fill_color(*PANEL)
-    pdf.rect(105, 215, 89, 32, 3, "F")
+    pdf.rect(105, 215, 89, 32, "F")
     pdf.set_text_color(*MUTED)
     pdf.set_font("Helvetica", "", 8)
     pdf.set_xy(112, 221)

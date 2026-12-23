@@ -120,7 +120,7 @@ def portal_label():
             return "🏫 Colleges · Admin"
         mem = C.my_membership()
         if C.is_admin_member(mem):
-            return "🏫 College dashboard"
+            return "🏫 College dashboard" if C.college_active(mem["college"]) else "🔒 College dashboard · Preview"
         if C.is_student_member(mem):
             n = C.pending_count()
             return f"🏫 My college · {n} task{'s' if n != 1 else ''} to do" if n else "🏫 My college"
@@ -158,7 +158,10 @@ def render_page():
     if owner:
         _owner_view()
     elif C.is_admin_member(mem):
-        _dashboard(mem["college"], actor=mem["member"], owner=False)
+        if C.college_active(mem["college"]):
+            _dashboard(mem["college"], actor=mem["member"], owner=False)
+        else:
+            _locked_admin_view(mem["college"])
     elif C.is_student_member(mem):
         _student_view(mem)
     else:
@@ -186,8 +189,89 @@ def _visitor_info():
                     st.caption(plan[2])
 
 
+def _render_dashboard_preview():
+    """Read-only illustrative college dashboard. No real college/student data or actions."""
+    st.markdown("### 🏫 College Dashboard · Preview")
+    st.caption("Illustrative demo only — sample records, not live student data. All controls are disabled.")
+    st.warning("Preview mode · Purchase and activation are required to manage your real college.")
+    t_overview, t_students, t_tasks, t_submissions, t_activity, t_admins = st.tabs(
+        ["📊 Overview", "👩‍🎓 Students", "📝 Homework & classwork", "📥 Submissions", "📈 Activity", "👥 Admins"]
+    )
+    with t_overview:
+        a, b, c, d = st.columns(4)
+        a.metric("Student seats", "1 / 100")
+        b.metric("Assignments", "3")
+        c.metric("Submissions", "2")
+        d.metric("Active students", "1")
+        st.markdown("**College workspace at a glance**")
+        st.progress(0.01, text="1 of 100 student seats used · demo")
+        st.info("The real Overview shows your plan, seat usage, student activity, pending submissions and college validity.")
+    with t_students:
+        st.markdown("**Manage student access**")
+        st.dataframe(pd.DataFrame([
+            {"Student": "Aarav Sharma", "Email": "aarav@example.edu", "Roll no.": "BIO2026001", "Class": "B.Sc. Biochemistry", "Status": "Joined"},
+            {"Student": "Priya Verma", "Email": "priya@example.edu", "Roll no.": "BIO2026002", "Class": "B.Sc. Biochemistry", "Status": "Invitation pending"},
+            {"Student": "Rahul Singh", "Email": "rahul@example.edu", "Roll no.": "BIO2026003", "Class": "B.Sc. Biotechnology", "Status": "Joined"},
+        ]), hide_index=True, width="stretch")
+        st.markdown("**How students are added**")
+        st.markdown("1. Open **Students → Add students**.\n2. Enter each student's name, email and roll number, or paste a list in bulk.\n3. Send the invitation. Students who already have ORINNCO accounts are linked immediately; others are linked when they sign up with the same email.\n4. Share the college join code so students can join themselves, subject to available seats.")
+        st.button("＋ Add student (Preview)", disabled=True, key="cp_preview_add_student")
+    with t_tasks:
+        st.markdown("**Create and assign learning tasks**")
+        st.dataframe(pd.DataFrame([
+            {"Type": "Homework", "Title": "Microscope parts & functions", "Class": "B.Sc. Biochemistry", "Due": "26 Dec 2026", "Status": "Open"},
+            {"Type": "Classwork", "Title": "pH meter practical", "Class": "All students", "Due": "28 Dec 2026", "Status": "Open"},
+            {"Type": "Homework", "Title": "Centrifugation principles", "Class": "B.Sc. Biotechnology", "Due": "30 Dec 2026", "Status": "Open"},
+        ]), hide_index=True, width="stretch")
+        st.markdown("**Process**")
+        st.markdown("1. Choose **Homework** or **Classwork**.\n2. Add a title, instructions and target class.\n3. Select a virtual lab machine when it is a practical task.\n4. Set a due date and publish. Students see the task in their College area.")
+        st.button("＋ Create assignment (Preview)", disabled=True, key="cp_preview_create_task")
+    with t_submissions:
+        st.dataframe(pd.DataFrame([
+            {"Student": "Aarav Sharma", "Assignment": "pH meter practical", "Submitted": "23 Dec 2026", "Grade": "Pending review"},
+            {"Student": "Priya Verma", "Assignment": "Microscope parts & functions", "Submitted": "23 Dec 2026", "Grade": "A"},
+        ]), hide_index=True, width="stretch")
+        st.markdown("Teachers open a submission to inspect the student's answer or actual virtual-lab result, then add a grade and feedback.")
+        st.button("Review submission (Preview)", disabled=True, key="cp_preview_review")
+    with t_activity:
+        st.dataframe(pd.DataFrame([
+            {"Student": "Aarav Sharma", "Last active": "Today", "Tests run (7 days)": 5, "Machines practised": 3},
+            {"Student": "Priya Verma", "Last active": "Yesterday", "Tests run (7 days)": 2, "Machines practised": 2},
+        ]), hide_index=True, width="stretch")
+        st.caption("The live dashboard tracks real student activity, practicals, tests and submissions.")
+    with t_admins:
+        st.markdown("**Two college administrator roles**")
+        st.markdown("- **Dean / Primary Admin:** manages the college workspace, students and academic tasks.\n- **HOD / Lab Instructor:** supports student management, practical assignments and submission review.")
+        st.info("Admin accounts are provisioned by ORINNCO during college activation.")
+    st.caption("This preview is illustrative. The live dashboard may show features according to your selected college package.")
+
+
+def _college_preview_section():
+    st.markdown("#### See how the College Dashboard works")
+    st.write("Explore the sample workspace before purchasing. Previewing is free and does not create or change any real records.")
+    if st.button("👀 Preview College Dashboard", type="primary", key="cp_open_dashboard_preview"):
+        st.session_state["cp_show_dashboard_preview"] = True
+    if st.session_state.get("cp_show_dashboard_preview"):
+        _render_dashboard_preview()
+
+
+def _locked_admin_view(college):
+    st.subheader("🔒 College Dashboard is locked")
+    st.info("Your college workspace is not active right now. The live dashboard, student management and academic tools unlock only after the college Premium plan is purchased and activated by ORINNCO.")
+    st.markdown(f"**College:** {college.get('name', 'Your institution')}  ·  **Status:** Inactive / awaiting activation")
+    _college_preview_section()
+    st.divider()
+    st.markdown("#### Activate your college")
+    st.write("Choose a college package, complete the institution details and pay securely. ORINNCO verifies the payment and activates the workspace before admins and students can use it.")
+    try:
+        st.page_link(PRICING_PAGE, label="💎 View college plans & purchase", icon="💎")
+    except Exception:
+        st.markdown("[💎 View college plans & purchase](/pricing)")
+
+
 def _visitor_view():
     _visitor_info()
+    _college_preview_section()
     st.divider()
     left, right = st.columns(2)
     with left:

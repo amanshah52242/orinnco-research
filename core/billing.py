@@ -374,11 +374,11 @@ def _is_admin_user():
 
 
 def lab_credits_left():
-    """None = unlimited for admins and active paid plans; otherwise monthly free credits left.
+    """None = unlimited for admins, active paid plans and active college members.
 
-    Free-launch access does not bypass the monthly credit allowance.
+    Free-launch access alone does not bypass the monthly credit allowance.
     """
-    if _is_admin_user() or has_paid_plan():
+    if _is_admin_user() or has_paid_plan() or has_college_access():
         return None
     used = _credits_used()
     if used is None:

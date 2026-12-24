@@ -644,6 +644,7 @@ def confirm_college_payment_link(link_id, activate=True, _again=False):
     }).eq("id", order["id"]).eq("status", "pending").execute().data or [])
     if not changed:  # another tab or the admin verified it at the same moment
         return "paid" if _again else confirm_college_payment_link(link_id, activate, _again=True)
+    _send_college_receipt_email(dict(order, paid_at=changed[0].get("paid_at") or _now().isoformat()), _paid_payment_id(link))
     if not activate:
         return "paid"
     result, problem = _activate_paid_order(order)
@@ -780,6 +781,56 @@ def send_test_email():
         return False, f"{type(exc).__name__}: {str(exc)[:300]}"
 
 
+def _customer_details(db, payment):
+    """(name, institution) of the buyer for the receipt, from their sign-up details; blanks if unknown."""
+    name, inst = "", ""
+    uid = payment.get("user_id")
+    if not uid:
+        return name, inst
+    try:
+        res = db.auth.admin.get_user_by_id(uid)
+        user = getattr(res, "user", None) or res
+        meta = getattr(user, "user_metadata", None) or {}
+        name, inst = meta.get("full_name") or "", meta.get("institution") or ""
+    except Exception:
+        pass
+    if not name:
+        try:
+            rows = db.table("profiles").select("full_name").eq("id", uid).limit(1).execute().data or []
+            name = (rows[0].get("full_name") or "") if rows else ""
+        except Exception:
+            pass
+    return name, inst
+
+
+def _send_college_receipt_email(order, payment_id=""):
+    """Email the PDF receipt to the college's billing contact once its payment is verified."""
+    recipient = (order.get("buyer_email") or "").strip()
+    if not (recipient and mail_ready()):
+        return False
+    try:
+        from core.invoices import college_receipt_pdf, receipt_number, paid_on_text, receipt_email_html
+        row = dict(order, status="paid", paid_at=order.get("paid_at") or _now().isoformat())
+        pdf = college_receipt_pdf(row, payment_id)
+        number = receipt_number(row)
+        amount = _money_text(row)
+        mail = support_email()
+        subject = f"Your ORINNCO College Premium receipt ({number})"
+        text = ("Payment received. Thank you!\n\nCollege: " + str(order.get("institution_name")) + "\nPlan: College Premium - 1 Year ("
+                + str(order.get("seat_limit")) + " student seats)\nAmount: " + amount + "\nReceipt no.: " + number
+                + "\nPaid on: " + paid_on_text(row) + "\n\nYour payment receipt is attached as a PDF.\n"
+                "Questions or refunds: " + mail + "\n\nORINNCO Research - https://orinnco.com")
+        html = receipt_email_html(amount, [("College", str(order.get("institution_name") or "-")),
+                                           ("Plan", f"College Premium - 1 Year ({order.get('seat_limit')} seats)"),
+                                           ("Receipt no.", number), ("Paid on", paid_on_text(row)), ("Payment ID", payment_id or "-")],
+                                  "Your college order is verified. Here are your payment details.", mail)
+        _deliver(recipient, subject, text, html, (f"ORINNCO_Receipt_{number}.pdf", pdf))
+        return True
+    except Exception:
+        log.exception("ORINNCO college receipt email failed for %s", order.get("reference_id"))
+        return False
+
+
 def _send_branded_invoice_email(db, payment, force=False):
     """Send a verified invoice from ORINNCO's Zoho mailbox. force=True sends it again (user asked)."""
     if payment.get("invoice_email_sent_at") and not force:
@@ -788,20 +839,22 @@ def _send_branded_invoice_email(db, payment, force=False):
     if not (recipient and mail_ready()):
         return False
     try:
-        from html import escape
-        from core.invoices import payment_invoice_pdf
-        pdf = payment_invoice_pdf(payment, "", app_url())
+        from core.invoices import payment_invoice_pdf, receipt_number, paid_on_text, receipt_email_html
+        name, inst = _customer_details(db, payment)
+        pdf = payment_invoice_pdf(payment, name, app_url(), institution=inst)
         plan = plan_info(payment.get("plan_id")) or {"name": payment.get("plan_id", "ORINNCO plan")}
         amount = _money_text(payment)
         plan_name = plan.get("name", payment.get("plan_id"))
         mail = support_email()
-        subject = "Your ORINNCO payment invoice"
-        text = ("Thank you for choosing ORINNCO Research. Your payment of " + amount + " for " + plan_name
-                + " is verified. Your premium PDF invoice is attached.\n\nQuestions or refunds: " + mail)
-        html = ("<html><body style='background:#080d1f;color:#f5f8ff;font-family:Arial;padding:32px'><div style='max-width:600px;margin:auto;background:#111a36;border:1px solid #2d89ff;border-radius:18px;padding:30px'><h1 style='color:#6fdcff'>ORINNCO RESEARCH</h1><h2>Payment verified.</h2><h1 style='color:#6fdcff'>"
-                + escape(amount) + "</h1><p>" + escape(plan_name) + "</p><p>Your premium PDF invoice is attached.</p><p>Questions or refunds: "
-                + escape(mail) + "</p><p>Research Beyond Boundaries</p></div></body></html>")
-        attachment = ("ORINNCO_Payment_Invoice.pdf", pdf)
+        number = receipt_number(payment)
+        subject = f"Your ORINNCO payment receipt ({number})"
+        text = ("Payment received. Thank you!\n\nAmount: " + amount + "\nPlan: " + plan_name + "\nReceipt no.: " + number
+                + "\nPaid on: " + paid_on_text(payment) + "\n\nYour payment receipt is attached as a PDF.\n"
+                "Questions or refunds: " + mail + "\n\nORINNCO Research - https://orinnco.com")
+        html = receipt_email_html(amount, [("Plan", plan_name), ("Receipt no.", number), ("Paid on", paid_on_text(payment)),
+                                           ("Payment ID", payment.get("razorpay_payment_id") or "-")],
+                                  "Your ORINNCO plan is active. Here are your payment details.", mail)
+        attachment = (f"ORINNCO_Receipt_{number}.pdf", pdf)
         if force:
             _deliver(recipient, subject, text, html, attachment)
             db.table("payments").update({"invoice_email_sent_at": _now().isoformat()}).eq("id", payment["id"]).execute()

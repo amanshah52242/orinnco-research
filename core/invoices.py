@@ -140,26 +140,65 @@ def _text(pdf, x, y, text, size=9.5, bold=False, color=INK, w=90, align="L", h=5
     pdf.cell(w, h, text, align=align)
 
 
+def _receipt_no(raw):
+    raw_id = _plain(raw, 80).replace("-", "").upper()
+    return "ORN-" + (raw_id[-10:] if len(raw_id) >= 10 else raw_id.rjust(10, "0"))
+
+
 def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-research.streamlit.app", institution=""):
-    """Return a one-page A4 payment receipt PDF for a verified, paid payment row."""
+    """Return a one-page A4 payment receipt PDF for a verified, paid payment row (student / researcher plans)."""
     if str(payment.get("status", "")).lower() not in {"paid", "captured", "success"}:
         raise ValueError("A receipt is available only for a verified successful payment.")
-
     plan_id = _plain(payment.get("plan_id") or "subscription", 50)
     plan_name, days = PLAN_NAMES.get(plan_id, (plan_id.replace("_", " ").title(), 0))
-    currency = _plain(payment.get("currency") or "INR", 3).upper()
-    amount_minor = payment.get("amount_minor") or payment.get("amount_paise") or 0
-    amount = _money(amount_minor, currency)
-    paid = _parse(payment.get("paid_at") or payment.get("created_at")) or dt.datetime.now(dt.timezone.utc)
-    paid_ist = paid.astimezone(IST)
+    amount_minor = int(payment.get("amount_minor") or payment.get("amount_paise") or 0)
     email = _plain(payment.get("email") or "", 100)
     name = _plain(customer_name, 80) or (email.split("@")[0] if email else "ORINNCO customer")
-    inst = _plain(institution, 90)
-    ref = _plain(payment.get("reference_id") or payment.get("id") or "-", 60)
-    raw_id = _plain(payment.get("id") or ref, 80).replace("-", "").upper()
-    receipt_no = "ORN-" + (raw_id[-10:] if len(raw_id) >= 10 else raw_id.rjust(10, "0"))
-    payment_id = _plain(payment.get("razorpay_payment_id") or "-", 60)
-    country = _plain(payment.get("country") or "", 40)
+    notes = []
+    if days:
+        notes.append(f"This plan gives premium access for {days} days and does not renew automatically. "
+                     "You are never charged again unless you buy a new plan.")
+    return _receipt(
+        receipt_no=_receipt_no(payment.get("id") or payment.get("reference_id") or "ORINNCO"),
+        paid=payment.get("paid_at") or payment.get("created_at"),
+        billed_name=name, billed_lines=[email, _plain(institution, 90)],
+        item=(plan_name, "ORINNCO Research digital subscription", f"{days} days" if days else "-", 1, amount_minor),
+        currency=payment.get("currency"), total_minor=amount_minor,
+        payment_id=payment.get("razorpay_payment_id"), ref=payment.get("reference_id") or payment.get("id"),
+        country=payment.get("country"), notes=notes)
+
+
+def college_receipt_pdf(order, payment_id=""):
+    """Return the receipt PDF for a verified college order (College Premium, priced per student seat)."""
+    if str(order.get("status", "")).lower() not in {"paid", "activated"}:
+        raise ValueError("A receipt is available only for a verified successful payment.")
+    seats = max(int(order.get("seat_limit") or 1), 1)
+    total = int(order.get("amount_minor") or order.get("amount_paise") or 0)
+    inst = _plain(order.get("institution_name"), 90) or "College"
+    contact = _plain(order.get("buyer_name"), 80)
+    lines = [(contact + " (billing contact)") if contact else "", _plain(order.get("buyer_email"), 100),
+             _plain(order.get("city"), 60)]
+    notes = [f"This college plan gives premium access to up to {seats} students for 365 days and does not renew "
+             "automatically. Your college admins add and manage students in the College portal."]
+    return _receipt(
+        receipt_no=_receipt_no(order.get("id") or order.get("reference_id") or "ORINNCO"),
+        paid=order.get("paid_at") or order.get("created_at"),
+        billed_name=inst, billed_lines=lines,
+        item=("College Premium - 1 Year", f"Student seats for {inst}"[:60], "365 days", seats, total),
+        currency=order.get("currency"), total_minor=total,
+        payment_id=payment_id, ref=order.get("reference_id") or order.get("id"), country="", notes=notes)
+
+
+def _receipt(receipt_no, paid, billed_name, billed_lines, item, currency, total_minor, payment_id, ref, country, notes):
+    currency = _plain(currency or "INR", 3).upper()
+    desc, detail, validity, qty, line_total = item
+    amount = _money(total_minor, currency)
+    unit = _money(line_total // qty, currency) if qty and line_total % qty == 0 else "-"
+    paid_ist = (_parse(paid) or dt.datetime.now(dt.timezone.utc)).astimezone(IST)
+    billed_lines = [x for x in billed_lines if x]
+    ref = _plain(ref or "-", 60)
+    payment_id = _plain(payment_id or "-", 60)
+    country = _plain(country or "", 40)
     country = {"IN": "India"}.get(country.upper(), country)
 
     pdf = FPDF(unit="mm", format="A4")
@@ -190,10 +229,9 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
     _text(pdf, 16, y + 16, SELLER["email"], 9, color=MUTED)
     _text(pdf, 16, y + 21, SELLER["web"], 9, color=MUTED)
     _label(pdf, 110, y, "Billed to")
-    _text(pdf, 110, y + 5, name, 11, True, w=84)
-    _text(pdf, 110, y + 11, email, 9, color=MUTED, w=84)
-    if inst:
-        _text(pdf, 110, y + 16, inst, 9, color=MUTED, w=84)
+    _text(pdf, 110, y + 5, billed_name, 11, True, w=84)
+    for i, line in enumerate(billed_lines[:3]):
+        _text(pdf, 110, y + 11 + i * 5, line, 9, color=MUTED, w=84)
 
     # ---- key details ----
     y = 86
@@ -221,19 +259,18 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
         pdf.cell(w - (2 if al != "C" else 0), 4, t.upper(), align=al)
     ry = y + 12
     _text(pdf, 18, ry, "1", 9.5)
-    _text(pdf, 28, ry, plan_name, 9.5, True, w=80)
-    _text(pdf, 28, ry + 5, "ORINNCO Research digital subscription", 8, color=MUTED, w=80)
-    _text(pdf, 110, ry, f"{days} days" if days else "-", 9.5, w=20)
-    _text(pdf, 130, ry, "1", 9.5, w=12, align="C")
-    _text(pdf, 142, ry, amount, 9.5, w=26, align="R")
-    _text(pdf, 168, ry, amount, 9.5, True, w=26, align="R")
+    _text(pdf, 28, ry, desc, 9.5, True, w=80)
+    _text(pdf, 28, ry + 5, detail, 8, color=MUTED, w=80)
+    _text(pdf, 110, ry, validity, 9.5, w=20)
+    _text(pdf, 130, ry, str(qty), 9.5, w=12, align="C")
+    _text(pdf, 142, ry, unit, 9.5, w=26, align="R")
+    _text(pdf, 168, ry, _money(line_total, currency), 9.5, True, w=26, align="R")
     pdf.set_draw_color(*LINE)
     pdf.line(16, ry + 12, 194, ry + 12)
 
     # ---- totals ----
     y = ry + 16
-    rows = [("Subtotal", amount), ("Taxes", "Included in price")]
-    for i, (k, v) in enumerate(rows):
+    for i, (k, v) in enumerate([("Subtotal", amount), ("Taxes", "Included in price")]):
         _text(pdf, 120, y + i * 6, k, 9, color=MUTED, w=40)
         _text(pdf, 154, y + i * 6, v, 9, w=40, align="R")
     ty = y + 14
@@ -245,13 +282,12 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
     pdf.set_text_color(*INK)
     pdf.set_font("Helvetica", "B", 9.5)
     pdf.set_xy(16, y + 5)
-    pdf.multi_cell(92, 5, amount_in_words(amount_minor, currency))
-    _text(pdf, 16, y + 17, "All prices include applicable taxes.", 8, color=MUTED, w=92)
+    pdf.multi_cell(92, 5, amount_in_words(total_minor, currency))
+    _text(pdf, 16, pdf.get_y() + 2, "All prices include applicable taxes.", 8, color=MUTED, w=92)
 
     # ---- payment details ----
     y = ty + 22
     pdf.set_draw_color(*LINE)
-    pdf.set_fill_color(*WHITE)
     pdf.rect(16, y, 178, 38, "D")
     _label(pdf, 21, y + 4, "Payment details")
     details = [("Payment method", "Online payment via Razorpay"), ("Razorpay payment ID", payment_id),
@@ -263,13 +299,10 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
     # ---- notes + QR ----
     y = y + 46
     _label(pdf, 16, y, "Good to know")
-    notes = []
-    if days:
-        notes.append(f"This plan gives premium access for {days} days and does not renew automatically. "
-                     "You are never charged again unless you buy a new plan.")
-    notes.append("Refunds: see the refund rules on the Plans page, then email " + SELLER["email"]
-                 + " from your login email with this receipt number.")
-    notes.append("This is a computer-generated receipt for a verified online payment and does not need a signature.")
+    notes = list(notes) + [
+        "Refunds: see the refund rules on the Plans page, then email " + SELLER["email"]
+        + " from your login email with this receipt number.",
+        "This is a computer-generated receipt for a verified online payment and does not need a signature."]
     pdf.set_text_color(*INK)
     pdf.set_font("Helvetica", "", 8.5)
     ny = y + 6
@@ -297,3 +330,43 @@ def payment_invoice_pdf(payment, customer_name="", app_url="https://orinnco-rese
           7.5, color=MUTED, w=178, align="C", h=4)
 
     return bytes(pdf.output())
+
+
+def receipt_number(row):
+    return _receipt_no(row.get("id") or row.get("reference_id") or "ORINNCO")
+
+
+def paid_on_text(row):
+    d = _parse(row.get("paid_at") or row.get("created_at")) or dt.datetime.now(dt.timezone.utc)
+    return d.astimezone(IST).strftime("%d %b %Y, %I:%M %p IST")
+
+
+def receipt_email_html(amount, rows, intro, support):
+    """Light, readable receipt email with the ORINNCO globe (hosted on orinnco.com)."""
+    from html import escape
+    trs = "".join(
+        f"<tr><td style='padding:8px 0;color:#626c82;font-size:14px'>{escape(k)}</td>"
+        f"<td style='padding:8px 0;color:#161c2d;font-size:14px;font-weight:bold;text-align:right'>{escape(v)}</td></tr>"
+        for k, v in rows)
+    return (
+        "<html><body style='margin:0;background:#f1f4fa;font-family:Arial,Helvetica,sans-serif'>"
+        "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background:#f1f4fa;padding:24px 0'><tr><td align='center'>"
+        "<table role='presentation' width='600' cellpadding='0' cellspacing='0' style='max-width:600px;width:100%;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #dce2ee'>"
+        "<tr><td style='background:#0b1022;padding:22px 28px'>"
+        "<table role='presentation' cellpadding='0' cellspacing='0'><tr>"
+        "<td><img src='https://orinnco.com/img/orinnco-globe.png' width='46' height='46' alt='ORINNCO' style='display:block'></td>"
+        "<td style='padding-left:14px'><div style='color:#ffffff;font-size:24px;font-weight:bold;letter-spacing:1px'>ORINNCO</div>"
+        "<div style='color:#6fcdff;font-size:11px;font-weight:bold;letter-spacing:2px'>RESEARCH BEYOND BOUNDARIES</div></td>"
+        "</tr></table></td></tr>"
+        "<tr><td style='padding:28px'>"
+        "<div style='display:inline-block;background:#16a366;color:#ffffff;font-size:12px;font-weight:bold;padding:5px 12px;border-radius:20px'>PAID</div>"
+        "<h2 style='color:#161c2d;margin:14px 0 6px'>Payment received. Thank you!</h2>"
+        f"<p style='color:#626c82;font-size:14px;margin:0 0 18px'>{escape(intro)}</p>"
+        f"<div style='font-size:30px;font-weight:bold;color:#1f80e6;margin-bottom:14px'>{escape(amount)}</div>"
+        f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='border-top:1px solid #dce2ee;border-bottom:1px solid #dce2ee'>{trs}</table>"
+        "<p style='color:#161c2d;font-size:14px;margin:18px 0 6px'>Your payment receipt is attached as a PDF.</p>"
+        f"<p style='color:#626c82;font-size:13px;margin:0'>Questions or refunds: <a href='mailto:{escape(support)}' style='color:#1f80e6'>{escape(support)}</a></p>"
+        "</td></tr>"
+        "<tr><td style='background:#f6f8fc;padding:14px 28px;color:#8a93a8;font-size:12px;text-align:center'>"
+        "ORINNCO Research &middot; Gorakhpur, Uttar Pradesh, India &middot; <a href='https://orinnco.com' style='color:#8a93a8'>orinnco.com</a>"
+        "</td></tr></table></td></tr></table></body></html>")

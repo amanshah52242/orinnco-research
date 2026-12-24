@@ -282,19 +282,19 @@ with tab_mine:
                     )
                     st.write(f"{str(r.get('paid_at') or r['created_at'])[:10]} · {plan_title} · {display_amount} · {r['status']}")
                     if r.get("status") == "paid":
-                        if st.button("✉️ Email premium invoice", key=f"email_invoice_{r.get('id')}", width="stretch"):
+                        if st.button("✉️ Email my receipt", key=f"email_invoice_{r.get('id')}", width="stretch"):
                             if billing.email_my_paid_invoice(r.get("id")):
-                                st.success("Premium invoice email sent from orinnco@zohomail.in.")
+                                st.success("Receipt email sent from orinnco@zohomail.in.")
                             else:
-                                st.warning("The invoice email could not be sent right now. Please download the invoice "
+                                st.warning("The receipt email could not be sent right now. Please download the receipt "
                                            f"below, or email {billing.support_email()}.")
                         try:
                             invoice_bytes = payment_invoice_pdf(r, customer_name, billing.app_url())
                             invoice_id = str(r.get("id") or r.get("reference_id") or "payment")[-10:].replace("-", "").upper()
                             st.download_button(
-                                "⬇️ Download premium ORINNCO invoice",
+                                "⬇️ Download payment receipt (PDF)",
                                 data=invoice_bytes,
-                                file_name=f"ORINNCO_Invoice_{invoice_id}.pdf",
+                                file_name=f"ORINNCO_Receipt_{invoice_id}.pdf",
                                 mime="application/pdf",
                                 key=f"invoice_{r.get('id') or invoice_id}",
                                 width="stretch",

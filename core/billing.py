@@ -72,7 +72,7 @@ FREE_3D_TOOLS = {"microscope_3d"}
 PRO_PLANS = {"pro", "college", "researcher"}   # unlimited labs, 3D labs, certificates
 RESEARCHER_PLANS = {"researcher"}               # plus every research and bioinformatics tool
 PLAN_NAMES = {"pro": "Student plan", "college": "College plan", "researcher": "Researcher / PhD plan"}
-PLAN_CACHE_SECONDS = 120
+PLAN_CACHE_SECONDS = 300
 
 
 def _secret(name, default=""):
@@ -102,11 +102,11 @@ def _truthy(value):
     return None
 
 
-SETTINGS_CACHE_SECONDS = 60
+SETTINGS_CACHE_SECONDS = 300
 
 
 def app_setting(key, default=None):
-    """A value from the app_settings table (set from the Admin panel). Cached for a minute."""
+    """A value from the app_settings table (set from the Admin panel). Cached for 5 minutes."""
     cache = st.session_state.get("app_settings_cache")
     if not cache or time.time() > cache["until"]:
         values = {}
@@ -223,7 +223,7 @@ def _parse_time(value):
 
 
 def get_subscription(force=False):
-    """The signed-in user's subscription row (or None). Cached for 2 minutes."""
+    """The signed-in user's subscription row (or None). Cached for 5 minutes."""
     user = st.session_state.get("sb_user")
     if not user:
         return None

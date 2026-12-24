@@ -34,7 +34,7 @@ ACTIVITY_LABELS = {
     "viva": "Practised a viva", "exam": "Took a practical exam", "lab_record": "Downloaded a lab record",
 }
 MEMBER_CACHE = "college_member_cache"
-CACHE_SECONDS = 120
+CACHE_SECONDS = 300
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, easy to read aloud
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -184,7 +184,7 @@ def _forget_plan(user_id):
 
 # ------------------------------------------------------------------ the signed-in user's college
 def my_membership(force=False):
-    """{'member': row, 'college': row} for the signed-in user, or None. Cached for 2 minutes.
+    """{'member': row, 'college': row} for the signed-in user, or None. Cached for 5 minutes.
 
     An email that a college admin invited before the person had an account is linked here, the
     first time that person is signed in, and they get Premium through the college."""

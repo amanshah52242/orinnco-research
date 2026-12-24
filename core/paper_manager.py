@@ -13,7 +13,7 @@ from services.classifier import classify_research
 log = logging.getLogger("orinnco.papers")
 TABLE = "research_papers"
 CACHE_KEY = "_saved_papers_cache"
-CACHE_SECONDS = 120
+CACHE_SECONDS = 300
 
 
 def _forget_cache():

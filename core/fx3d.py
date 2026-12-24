@@ -258,10 +258,50 @@ DOCK_HTML = r"""
 """
 
 
+# Loading globe: while the app is working after a click, the ORINNCO globe flies to the middle of the screen and
+# spins. Added once to the page itself (outside Streamlit's elements), so it never dims or reloads with them.
+LOADER_JS = r"""
+<script>
+(function () {
+  const d = window.parent.document;
+  if (d.getElementById("orn-loader")) return;
+  const css = d.createElement("style");
+  css.id = "orn-loader-css";
+  css.textContent = `
+  #orn-loader { position: fixed; inset: 0; z-index: 1000005; display: flex; align-items: center; justify-content: center;
+                pointer-events: none; visibility: hidden; opacity: 0; }
+  body:has(.stApp[data-test-script-state="running"]) #orn-loader,
+  body:has([data-testid="stStatusWidget"]) #orn-loader { visibility: visible; animation: orn-fade .18s ease-out .22s forwards; }
+  body:has(.stApp[data-test-script-state="running"]) #orn-loader .orn-fly,
+  body:has([data-testid="stStatusWidget"]) #orn-loader .orn-fly { animation: orn-fly .45s cubic-bezier(.2,.8,.2,1) .22s both; }
+  #orn-loader .orn-fly { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #orn-loader .orn-disc { width: 112px; height: 112px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+                          background: radial-gradient(circle, rgba(15,23,52,.92) 0%, rgba(8,13,32,.78) 70%);
+                          border: 1px solid rgba(56,189,248,.45); box-shadow: 0 0 28px rgba(56,189,248,.35), 0 0 60px rgba(244,114,182,.18); }
+  #orn-loader .orn-globe { font-size: 66px; line-height: 1; display: inline-block; animation: orn-spin 1.1s linear infinite;
+                           filter: drop-shadow(0 0 14px rgba(56,189,248,.75)); }
+  #orn-loader .orn-text { font: 700 12px/1 system-ui, sans-serif; letter-spacing: 4px; color: #bfe6ff;
+                          text-shadow: 0 0 10px rgba(56,189,248,.6); }
+  @keyframes orn-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes orn-fly { from { transform: translate(-44vw, -44vh) scale(.25); } to { transform: translate(0, 0) scale(1); } }
+  @keyframes orn-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { #orn-loader .orn-globe, #orn-loader .orn-fly { animation-duration: 3s; } }
+  `;
+  d.head.appendChild(css);
+  const el = d.createElement("div");
+  el.id = "orn-loader";
+  el.setAttribute("aria-hidden", "true");
+  el.innerHTML = '<div class="orn-fly"><div class="orn-disc"><span class="orn-globe">\u{1F310}</span></div><div class="orn-text">LOADING</div></div>';
+  d.body.appendChild(el);
+})();
+</script>
+"""
+
+
 def render_dock():
     """macOS Dock-style magnification for the top bar, Menu drawer and footer buttons."""
     with st.container(key="orinnco_dock"):
-        components.html(DOCK_HTML, height=0)
+        components.html(DOCK_HTML + LOADER_JS, height=0)
 
 
 BG_HTML = r"""

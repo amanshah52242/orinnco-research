@@ -279,9 +279,19 @@ def _skill_course(mid):
     return f"skill_{mid}"[:60]
 
 
-def my_skill_certificates(uid):
+def all_my_certificates(uid, force=False):
+    """The user's certificates, cached for a minute in the session (the popup reruns often)."""
+    cached = st.session_state.get("exprep_certs")
+    if cached and not force and cached[0] == uid and time.time() - cached[1] < 60:
+        return cached[2]
     from core.certificates import my_certificates
-    return [c for c in my_certificates(uid) if str(c.get("course_id", "")).startswith("skill_")]
+    rows = my_certificates(uid)
+    st.session_state["exprep_certs"] = (uid, time.time(), rows)
+    return rows
+
+
+def my_skill_certificates(uid):
+    return [c for c in all_my_certificates(uid) if str(c.get("course_id", "")).startswith("skill_")]
 
 
 def issue_skill_certificate(user, full_name, m, score):
@@ -290,6 +300,7 @@ def issue_skill_certificate(user, full_name, m, score):
     row = {"id": cert_id, "user_id": user["id"], "full_name": full_name.strip()[:80], "course_id": _skill_course(m["id"]),
            "course_title": f"Lab Skill: {m['name']} - hands-on practical exam", "score": int(score)}
     service_client().table("certificates").insert(row).execute()
+    st.session_state.pop("exprep_certs", None)
     return cert_id
 
 
@@ -601,8 +612,7 @@ def _certs_tab():
     st.markdown("#### 🏅 My certificates")
     user = st.session_state.get("sb_user") or {}
     try:
-        from core.certificates import my_certificates
-        certs = my_certificates(user["id"]) if user.get("id") else []
+        certs = all_my_certificates(user["id"]) if user.get("id") else []
     except Exception:
         certs = []
     if not certs:
@@ -737,8 +747,7 @@ def _course_view(cid):
         st.info("📜 Certificates are coming soon.")
         return
     try:
-        from core.certificates import my_certificates
-        mine = [x for x in my_certificates(user["id"]) if x.get("course_id") == cid]
+        mine = [x for x in all_my_certificates(user["id"]) if x.get("course_id") == cid]
     except Exception:
         mine = []
     if mine:
@@ -774,6 +783,7 @@ def _course_view(cid):
             else:
                 try:
                     cert_id = CO.issue(user, full, c, score)
+                    st.session_state.pop("exprep_certs", None)
                     try:
                         from core.college import log_activity
                         log_activity("certificate", c["machines"][0] if c["kind"] == "machine" else None, c["title"][:120])
@@ -835,34 +845,46 @@ def _body():
             return
     st.caption("Get ready for your practical exam on any of the lab machines: operate it in 3D, run a test, download your "
                "practical record, practise the viva, take a timed exam, and earn certificates from 200+ certificate courses.")
-    t1, t4, t2, t3 = st.tabs(["🧪 Choose a machine", "📜 Certificate courses", "📊 My weak areas", "🏅 My certificates"])
-    with t4:
-        _courses_tab()
-    with t1:
-        opts = sorted(MACHINES, key=lambda x: x["name"])
-        def on_pick():
-            i = st.session_state.get("exprep_pick")
-            if i is not None:
-                st.session_state[SEL] = opts[i]["id"]
-                st.session_state["exprep_pick"] = None
-        st.selectbox("Machine", range(len(opts)), index=None, placeholder="🔎 Search a machine: centrifuge, PCR, HPLC ...",
-                     format_func=lambda i: f"{opts[i]['cat_icon']} {opts[i]['name']}", key="exprep_pick",
-                     label_visibility="collapsed", on_change=on_pick)
-        st.markdown("**Popular for practical exams**")
-        popular = [x for x in ("compound-microscope", "laboratory-centrifuge", "autoclave", "micropipette",
-                               "pcr-machine-thermal-cycler", "gel-electrophoresis-unit", "uv-visible-spectrophotometer", "ph-meter",
-                               "colorimeter", "hot-air-oven", "laminar-air-flow-cabinet", "incubator") if x in BY_ID]
-        if len(popular) < 8:
-            popular += [x["id"] for x in MACHINES if x.get("sim") and x["id"] not in popular]
-        cols = st.container(key="exprep_popular").columns(4)
-        for i, pid in enumerate(popular[:12]):
-            p = BY_ID[pid]
-            cols[i % 4].button(f"{p['cat_icon']} {p['name']}", key=f"exprep_pop_{pid}", on_click=_pick, args=(pid,),
-                               use_container_width=True)
-    with t2:
-        _weak_tab()
-    with t3:
-        _certs_tab()
+    names = ["🧪 Choose a machine", "📜 Certificate courses", "📊 My weak areas", "🏅 My certificates"]
+    try:  # SPEED: only the open tab is built
+        tabs = st.tabs(names, key="exprep_home_tabs", on_change="rerun")
+    except TypeError:
+        tabs = st.tabs(names)
+    t1, t4, t2, t3 = tabs
+
+    def is_open(t):
+        return getattr(t, "open", None) is not False
+    if is_open(t4):
+        with t4:
+            _courses_tab()
+    if is_open(t1):
+        with t1:
+            opts = sorted(MACHINES, key=lambda x: x["name"])
+            def on_pick():
+                i = st.session_state.get("exprep_pick")
+                if i is not None:
+                    st.session_state[SEL] = opts[i]["id"]
+                    st.session_state["exprep_pick"] = None
+            st.selectbox("Machine", range(len(opts)), index=None, placeholder="🔎 Search a machine: centrifuge, PCR, HPLC ...",
+                         format_func=lambda i: f"{opts[i]['cat_icon']} {opts[i]['name']}", key="exprep_pick",
+                         label_visibility="collapsed", on_change=on_pick)
+            st.markdown("**Popular for practical exams**")
+            popular = [x for x in ("compound-microscope", "laboratory-centrifuge", "autoclave", "micropipette",
+                                   "pcr-machine-thermal-cycler", "gel-electrophoresis-unit", "uv-visible-spectrophotometer", "ph-meter",
+                                   "colorimeter", "hot-air-oven", "laminar-air-flow-cabinet", "incubator") if x in BY_ID]
+            if len(popular) < 8:
+                popular += [x["id"] for x in MACHINES if x.get("sim") and x["id"] not in popular]
+            cols = st.container(key="exprep_popular").columns(4)
+            for i, pid in enumerate(popular[:12]):
+                p = BY_ID[pid]
+                cols[i % 4].button(f"{p['cat_icon']} {p['name']}", key=f"exprep_pop_{pid}", on_click=_pick, args=(pid,),
+                                   use_container_width=True)
+    if is_open(t2):
+        with t2:
+            _weak_tab()
+    if is_open(t3):
+        with t3:
+            _certs_tab()
 
 
 def _dismiss():

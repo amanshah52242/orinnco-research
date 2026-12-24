@@ -104,6 +104,9 @@ def _chips(m):
 
 
 # ---------------- list / search ----------------
+PER_CATEGORY = 8
+
+
 def _catalog(prefix):
     pre = st.session_state.pop("lab_tools_query", None)
     if pre:
@@ -123,15 +126,21 @@ def _catalog(prefix):
         groups = [("Search results", "🔎", found)]
     else:
         groups = [(c, i, [m for m in found if m["category"] == c or c in m["also"]]) for c, i in CATEGORIES]
+    shown = st.session_state.setdefault(f"{prefix}_allcats", set())
     for cname, icon, items in groups:
         if not items:
             continue
         st.markdown(f"**{icon} {cname}** · {len(items)}")
+        # SPEED: 8 machines per category at first (a few hundred buttons made the popup slow); the rest on request
+        full = bool(q) or cat_name or cname in shown or len(items) <= PER_CATEGORY + 2
         with st.container(key=f"labgrid_{prefix}_{cname[:12].replace(' ', '_')}"):
             cols = st.columns(4)
-            for k, m in enumerate(items):
-                cols[k % 4].button(f"{m['cat_icon']} {m['name']}", key=f"{prefix}_open_{cname[:6]}_{m['id']}", help=f"Most used in: {', '.join(m['domains'][:3])}",
+            for k, m in enumerate(items if full else items[:PER_CATEGORY]):
+                cols[k % 4].button(f"{m['cat_icon']} {m['name']}", key=f"{prefix}_open_{cname[:6]}_{m['id']}",
                                    on_click=_open, args=(m["id"],), use_container_width=True)
+        if not full:
+            st.button(f"Show all {len(items)} in {cname} ▾", key=f"{prefix}_more_{cname[:12]}",
+                      on_click=lambda c=cname: shown.add(c), type="tertiary")
 
 
 # ---------------- one machine ----------------

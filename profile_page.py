@@ -259,11 +259,14 @@ elif section == "Subscription":
             cols[1].write(f"₹{p['amount_paise'] // 100}")
             cols[2].write({"paid": "✅ Paid", "created": "⏳ Not paid", "refunded": "↩️ Refunded"}.get(p["status"], p["status"]))
             if p["status"] == "paid":
-                receipt = (f"ORINNCO Research - Payment receipt\n\nName: {name}\nEmail: {email}\nPlan: {plan}\n"
-                           f"Amount: Rs {p['amount_paise'] // 100} (inclusive of all taxes)\n"
-                           f"Paid on: {_date(p.get('paid_at') or p.get('created_at'))}\n\n"
-                           f"Questions or refunds: {billing.support_email()}\n")
-                cols[3].download_button("Receipt", receipt, file_name=f"orinnco-receipt-{i + 1}.txt", key=f"rcpt_{i}")
+                try:
+                    from core.invoices import payment_invoice_pdf
+                    pdf = payment_invoice_pdf(p, name, billing.app_url(), institution=user.get("institution") or "")
+                    rid = str(p.get("id") or i).replace("-", "").upper()[-10:]
+                    cols[3].download_button("⬇️ Receipt (PDF)", pdf, file_name=f"ORINNCO_Receipt_{rid}.pdf",
+                                            mime="application/pdf", key=f"rcpt_{i}")
+                except Exception:
+                    cols[3].caption(f"Receipt: email {billing.support_email()}")
             else:
                 cols[3].caption(_date(p.get("created_at")))
 

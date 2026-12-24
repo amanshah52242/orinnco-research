@@ -16,7 +16,7 @@ from collections import Counter
 import pandas as pd
 import streamlit as st
 
-from core import billing, college as C, country_pricing
+from core import billing, college as C, college_engage as E, country_pricing
 from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, SECOND_ADMIN_ROLES, TIERS, CollegeError
 
 LAB_PAGE = "lab_tools.py"
@@ -47,6 +47,63 @@ CSS = """
 .cp-badge.cw { background: #052e16; border-color: #22c55e; color: #bbf7d0; }
 .cp-badge.late { background: #450a0a; border-color: #ef4444; color: #fecaca; }
 .cp-code { font-family: monospace; font-size: 1.25rem; letter-spacing: 3px; color: #fde68a; }
+
+/* ---------- Engaging dashboard (students and teachers) ---------- */
+.ce-hero { display: flex; gap: 22px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    border-radius: 20px; padding: 22px 26px; margin: 4px 0 14px; position: relative; overflow: hidden;
+    background: radial-gradient(circle at 85% 20%, rgba(167,139,250,.35), transparent 45%),
+                linear-gradient(120deg, #0b1e3f, #1e1b4b 60%, #3b0764);
+    border: 1px solid rgba(125,211,252,.35); box-shadow: 0 10px 40px rgba(76,29,149,.35); }
+.ce-hero > div:first-child { flex: 1 1 320px; min-width: 0; }
+.ce-kicker { color: #7dd3fc; font-size: 11px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+.ce-hello { color: #fff; font-size: 30px; font-weight: 900; margin: 4px 0 2px; }
+.ce-sub { color: #e9d5ff; font-size: 15px; font-weight: 700; }
+.ce-xp { width: min(420px, 70vw); height: 12px; border-radius: 999px; background: rgba(255,255,255,.12); margin: 12px 0 6px; overflow: hidden; }
+.ce-xp > div { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6);
+    box-shadow: 0 0 14px rgba(167,139,250,.8); }
+.ce-xp-text { color: #cbd5f5; font-size: 12.5px; }
+.ce-ring { --p: 0; width: 118px; height: 118px; border-radius: 50%; display: grid; place-items: center; text-align: center;
+    background: conic-gradient(#22d3ee calc(var(--p) * 1%), rgba(255,255,255,.12) 0); flex: 0 0 auto; }
+.ce-ring > div { width: 92px; height: 92px; border-radius: 50%; background: #120f2e; display: grid; place-content: center; }
+.ce-ring b { color: #fff; font-size: 24px; line-height: 1; } .ce-ring small { color: #a5b4fc; font-size: 10.5px; letter-spacing: 1px; }
+.ce-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 14px; }
+.ce-tiles.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ce-tiles.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) { .ce-tiles.five, .ce-tiles.six { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ce-tile { border-radius: 16px; padding: 14px 16px; border: 1px solid rgba(148,163,184,.25);
+    background: linear-gradient(145deg, rgba(15,23,42,.92), rgba(30,27,75,.85)); }
+.ce-tile .ic { font-size: 22px; } .ce-tile .v { color: #fff; font-size: 26px; font-weight: 900; line-height: 1.15; }
+.ce-tile .l { color: #94a3b8; font-size: 11.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.ce-tile.fire { border-color: rgba(251,146,60,.55); background: linear-gradient(145deg, rgba(67,20,7,.9), rgba(30,27,75,.85)); }
+.ce-tile.gold { border-color: rgba(250,204,21,.55); background: linear-gradient(145deg, rgba(66,32,6,.9), rgba(30,27,75,.85)); }
+.ce-tile.cyan { border-color: rgba(34,211,238,.5); } .ce-tile.pink { border-color: rgba(244,114,182,.5); }
+.ce-card { border-radius: 16px; padding: 16px 18px; margin-bottom: 10px; border: 1px solid rgba(125,211,252,.3);
+    background: linear-gradient(135deg, rgba(14,116,144,.22), rgba(109,40,217,.18)); }
+.ce-card h4 { margin: 0 0 4px; color: #fff; } .ce-card .m { color: #cbd5f5; font-size: 13.5px; }
+.ce-card.done { border-color: rgba(34,197,94,.55); background: linear-gradient(135deg, rgba(5,46,22,.7), rgba(30,27,75,.6)); }
+.ce-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; margin-right: 6px;
+    background: rgba(250,204,21,.16); color: #fde68a; border: 1px solid rgba(250,204,21,.45); }
+.ce-pill.red { background: rgba(239,68,68,.16); color: #fecaca; border-color: rgba(239,68,68,.5); }
+.ce-pill.green { background: rgba(34,197,94,.16); color: #bbf7d0; border-color: rgba(34,197,94,.5); }
+.ce-row { display: flex; align-items: center; gap: 12px; padding: 9px 14px; border-radius: 12px; margin-bottom: 6px;
+    background: rgba(255,255,255,.04); border: 1px solid rgba(148,163,184,.18); }
+.ce-row .rk { width: 34px; text-align: center; font-size: 18px; font-weight: 900; color: #a5b4fc; }
+.ce-row .nm { flex: 1; color: #e2e8ff; font-weight: 700; } .ce-row .pt { color: #fde68a; font-weight: 900; }
+.ce-row.me { border-color: #22d3ee; background: rgba(34,211,238,.10); box-shadow: 0 0 0 1px rgba(34,211,238,.35); }
+.ce-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ce-badge { border-radius: 16px; padding: 14px 10px; text-align: center; border: 1px solid rgba(250,204,21,.5);
+    background: linear-gradient(160deg, rgba(120,53,15,.55), rgba(76,29,149,.45)); }
+.ce-badge .i { font-size: 34px; } .ce-badge b { display: block; color: #fff; margin-top: 4px; }
+.ce-badge small { color: #cbd5f5; font-size: 11.5px; }
+.ce-badge.locked { filter: grayscale(1); opacity: .45; border-color: rgba(148,163,184,.3); background: rgba(255,255,255,.03); }
+.ce-heat { display: flex; gap: 5px; margin: 6px 0 4px; }
+.ce-col { display: flex; flex-direction: column; gap: 5px; }
+.ce-cell { width: 18px; height: 18px; border-radius: 5px; background: rgba(255,255,255,.07); }
+.ce-cell.l1 { background: #164e63; } .ce-cell.l2 { background: #0e7490; } .ce-cell.l3 { background: #22d3ee; }
+.ce-cell.l4 { background: #a78bfa; box-shadow: 0 0 8px rgba(167,139,250,.8); }
+.ce-bar { height: 9px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; margin: 4px 0 2px; }
+.ce-bar > div { height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); border-radius: 999px; }
+.ce-muted { color: #94a3b8; font-size: 12.5px; }
 </style>
 """
 
@@ -416,6 +473,58 @@ def _all_activity():
     } for a in rows]), hide_index=True, width="stretch", height=480)
 
 
+# ------------------------------------------------------------------ engagement (points, board, badges)
+def _esc(value):
+    import html
+    return html.escape(str(value if value is not None else ""))
+
+
+def _engagement(college, members=None, activity=None, subs=None, tasks=None):
+    """Everything the leaderboard and challenge need for one college (one round of reads)."""
+    members = members if members is not None else C.list_members(college["id"])
+    students = [m for m in members if m["role"] == "student"]
+    activity = activity if activity is not None else C.college_activity(college["id"], days=30)
+    subs = subs if subs is not None else C.list_submissions(college["id"])
+    tasks = tasks if tasks is not None else C.list_assignments(college["id"])
+    tasks_by_id = {t["id"]: t for t in tasks}
+    machine_ids = [m["id"] for m in _machines()]
+    week = C._now() - dt.timedelta(days=7)
+    board_week = E.leaderboard(students, activity, subs, tasks_by_id, college["id"], machine_ids, week)
+    board_month = E.leaderboard(students, activity, subs, tasks_by_id, college["id"], machine_ids, None)
+    return {"members": members, "students": students, "activity": activity, "subs": subs, "tasks": tasks,
+            "tasks_by_id": tasks_by_id, "machine_ids": machine_ids, "week": week,
+            "board_week": board_week, "board_month": board_month,
+            "challenge": E.challenge_machine(E.today(), college["id"], machine_ids)}
+
+
+def _board_html(rows, me=None, limit=10, show=None):
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    out, shown = [], set()
+    for r in rows[:limit]:
+        shown.add(r["user_id"])
+        name = show(r) if show else r["name"]
+        out.append(f'<div class="ce-row{" me" if r["user_id"] == me else ""}"><div class="rk">{medals.get(r["rank"], r["rank"]) if r["points"] else "–"}</div>'
+                   f'<div class="nm">{_esc(name)}{" · you" if r["user_id"] == me else ""}</div><div class="pt">{r["points"]} pts</div></div>')
+    mine = next((r for r in rows if r["user_id"] == me), None)
+    if mine and me not in shown:
+        out.append('<div class="ce-muted" style="text-align:center">⋯</div>')
+        out.append(f'<div class="ce-row me"><div class="rk">{mine["rank"]}</div><div class="nm">{_esc(mine["name"])} · you</div>'
+                   f'<div class="pt">{mine["points"]} pts</div></div>')
+    return "".join(out) or '<div class="ce-muted">No points yet this week. Run a machine test to get on the board!</div>'
+
+
+def _countdown(a):
+    due = C.parse_time(a.get("due_at"))
+    if not due:
+        return '<span class="ce-pill green">No deadline</span>'
+    left = due - C._now()
+    if left.total_seconds() < 0:
+        return '<span class="ce-pill red">Overdue</span>'
+    hours = int(left.total_seconds() // 3600)
+    text = f"{hours} h left" if hours < 48 else f"{left.days} days left"
+    return f'<span class="ce-pill{" red" if hours < 24 else ""}">⏳ {text}</span>'
+
+
 # ------------------------------------------------------------------ college dashboard (admins and owner)
 def _dashboard(college, actor, owner):
     by = (actor or {}).get("email") or _me().get("email", "")
@@ -426,12 +535,19 @@ def _dashboard(college, actor, owner):
     subs = C.list_submissions(college["id"])
     tasks = C.list_assignments(college["id"])
     stats = C.member_stats(members, activity, subs)
+    eng = _engagement(college, members, activity, subs, tasks)
 
     who = f"{ROLE_LABELS[actor['role']]} · {_name(actor)}" if actor else "ORINNCO owner view"
+    seats = len(students)
+    pct = min(100, round(100 * seats / max(1, college["seat_limit"])))
     st.markdown(
-        f'<div class="cp-card"><h3>{college["name"]}</h3>'
-        f'<span class="cp-muted">{who} · {TIERS.get(college["tier"], ("",))[0]} · '
-        f'{len(students)} / {college["seat_limit"]} student seats · valid until {C.ist(college["valid_until"], "%d %b %Y")}</span></div>',
+        f'<div class="ce-hero"><div><div class="ce-kicker">College dashboard · {_esc(who)}</div>'
+        f'<div class="ce-hello">{_esc(college["name"])}</div>'
+        f'<div class="ce-sub">{seats} / {college["seat_limit"]} student seats · valid until {C.ist(college["valid_until"], "%d %b %Y")}</div>'
+        f'<div class="ce-xp"><div style="width:{pct}%"></div></div>'
+        f'<div class="ce-xp-text">Today\'s class challenge: <b>{_esc(_machine_name(eng["challenge"]))}</b> '
+        f'(+{E.CHALLENGE_BONUS} bonus points for every student who practises it today)</div></div>'
+        f'<div class="ce-ring" style="--p:{pct}"><div><b>{pct}%</b><small>SEATS USED</small></div></div></div>',
         unsafe_allow_html=True)
     if not C.college_active(college):
         st.error("This college's plan is paused or has ended, so its students do not have Premium now. "
@@ -446,10 +562,13 @@ def _dashboard(college, actor, owner):
     else:
         st.caption("Student join code and enrollment methods unlock after the college plan is activated.")
 
-    names = ["📊 Overview", "👩‍🎓 Students", "📝 Homework & classwork", "📥 Submissions", "📈 Activity", "👥 Admins"]
+    names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork", "📥 Submissions",
+             "📈 Activity", "👥 Admins"]
     t = dict(zip(names, st.tabs(names, key=f"cp_tabs_{college['id']}")))
     with t["📊 Overview"]:
-        _overview(college, students, activity, subs, tasks, stats)
+        _overview(college, students, activity, subs, tasks, stats, eng)
+    with t["🏆 Leaderboard"]:
+        _admin_leaderboard(college, eng)
     with t["👩‍🎓 Students"]:
         _students_tab(college, students, stats, by)
     with t["📝 Homework & classwork"]:
@@ -466,30 +585,101 @@ def _dashboard(college, actor, owner):
                    + ("Change them in Owner controls above." if owner else "To change an admin, write to orinnco@zohomail.in."))
 
 
-def _overview(college, students, activity, subs, tasks, stats):
+def _overview(college, students, activity, subs, tasks, stats, eng):
     week = C._now() - dt.timedelta(days=7)
     recent = [a for a in activity if (C.parse_time(a["created_at"]) or week) >= week]
     student_ids = {m["user_id"] for m in students if m.get("user_id")}
     active = {a["user_id"] for a in recent if a["user_id"] in student_ids}
-    c = st.columns(5)
-    c[0].metric("Students joined", f"{len(student_ids)} / {len(students)}")
-    c[1].metric("Active in last 7 days", len(active))
-    c[2].metric("Tests run (7 days)", sum(1 for a in recent if a["kind"] == "test_run" and a["user_id"] in student_ids))
-    c[3].metric("Open tasks", sum(1 for x in tasks if x["status"] == "open"))
-    c[4].metric("Waiting for review", sum(1 for s in subs if not s.get("reviewed_at")))
-    days = [(dt.date.today() - dt.timedelta(days=i)) for i in range(13, -1, -1)]
-    per_day = Counter(C.parse_time(a["created_at"]).astimezone(C.IST).date() for a in activity
-                      if a["kind"] == "test_run" and a["user_id"] in student_ids and C.parse_time(a["created_at"]))
-    st.markdown("**Tests run by students, last 14 days**")
-    st.bar_chart(pd.DataFrame({"Tests run": [per_day.get(d, 0) for d in days]}, index=[d.strftime("%d %b") for d in days]),
-                 height=220)
+    open_tasks = [x for x in tasks if x["status"] == "open"]
+    done = Counter(s["assignment_id"] for s in subs)
+
+    def expected(a):
+        return [m for m in students if m.get("user_id") and
+                (not a.get("class_name") or (m.get("class_name") or "").lower() == a["class_name"].lower())]
+
+    exp_total = sum(len(expected(a)) for a in open_tasks)
+    done_total = sum(min(done.get(a["id"], 0), len(expected(a))) for a in open_tasks)
+    completion = round(100 * done_total / exp_total) if exp_total else 0
+    tiles = [
+        ("👩‍🎓", f"{len(student_ids)}/{len(students)}", "Students joined", "cyan"),
+        ("⚡", len(active), "Active this week", "fire"),
+        ("🧪", sum(1 for a in recent if a["kind"] == "test_run" and a["user_id"] in student_ids), "Tests this week", ""),
+        ("📝", len(open_tasks), "Open tasks", "pink"),
+        ("✅", f"{completion}%", "Task completion", "gold"),
+        ("📥", sum(1 for s in subs if not s.get("reviewed_at")), "Waiting for review", ""),
+    ]
+    st.markdown('<div class="ce-tiles six">' + "".join(
+        f'<div class="ce-tile {cls}"><div class="ic">{ic}</div><div class="v">{v}</div><div class="l">{lbl}</div></div>'
+        for ic, v, lbl, cls in tiles) + "</div>", unsafe_allow_html=True)
+
+    left, right = st.columns([3, 2])
+    with left:
+        days = [(dt.date.today() - dt.timedelta(days=i)) for i in range(13, -1, -1)]
+        per_day = Counter(C.parse_time(a["created_at"]).astimezone(C.IST).date() for a in activity
+                          if a["kind"] == "test_run" and a["user_id"] in student_ids and C.parse_time(a["created_at"]))
+        st.markdown("**🧪 Tests run by students, last 14 days**")
+        st.bar_chart(pd.DataFrame({"Tests run": [per_day.get(d, 0) for d in days]},
+                                  index=[d.strftime("%d %b") for d in days]), height=230, color="#22d3ee")
+    with right:
+        st.markdown("**🏆 Top students this week**")
+        st.markdown(_board_html(eng["board_week"], limit=5), unsafe_allow_html=True)
+
+    a1, a2 = st.columns(2)
+    with a1:
+        st.markdown("**📝 Task completion**")
+        if not open_tasks:
+            st.caption("No open tasks. Give homework or classwork in the Homework & classwork tab.")
+        for a in open_tasks[:6]:
+            n, total = min(done.get(a["id"], 0), len(expected(a))), len(expected(a))
+            pct = round(100 * n / total) if total else 0
+            st.markdown(f'<div class="ce-muted"><b style="color:#e2e8ff">{_esc(a["title"])}</b> · {n}/{total} submitted · '
+                        f'{_countdown(a)}</div><div class="ce-bar"><div style="width:{pct}%"></div></div>',
+                        unsafe_allow_html=True)
+    with a2:
+        st.markdown("**⚠️ Needs attention**")
+        quiet = [m for m in students if m.get("user_id") and m["user_id"] not in active]
+        overdue = Counter()
+        for a in open_tasks:
+            due = C.parse_time(a.get("due_at"))
+            if due and due < C._now():
+                got = {s["user_id"] for s in subs if s["assignment_id"] == a["id"]}
+                for m in expected(a):
+                    if m["user_id"] not in got:
+                        overdue[m["user_id"]] += 1
+        rows = []
+        for m in sorted(quiet, key=_roll_key)[:8]:
+            last = (stats.get(m["user_id"]) or {}).get("last")
+            rows.append(f'<div class="ce-row"><div class="nm">{_esc(_who(m))}</div>'
+                        f'<span class="ce-pill red">{"Last active " + C.ist(last, "%d %b") if last else "Not active yet"}</span></div>')
+        for uid, n in overdue.most_common(5):
+            m = next((x for x in students if x.get("user_id") == uid), None)
+            if m and m not in quiet:
+                rows.append(f'<div class="ce-row"><div class="nm">{_esc(_who(m))}</div>'
+                            f'<span class="ce-pill red">{n} overdue task{"s" if n > 1 else ""}</span></div>')
+        st.markdown("".join(rows) or '<div class="ce-muted">Everyone is active and on time. 🎉</div>', unsafe_allow_html=True)
+        not_joined = sum(1 for m in students if not m.get("user_id"))
+        if not_joined:
+            st.caption(f"{not_joined} invited student{'s have' if not_joined > 1 else ' has'} not signed up yet.")
+
     top = Counter(a["machine_id"] for a in recent if a.get("machine_id") and a["user_id"] in student_ids)
     if top:
-        st.markdown("**Most practised machines this week**")
+        st.markdown("**🔬 Most practised machines this week**")
         st.dataframe(pd.DataFrame([{"Machine": _machine_name(mid), "Actions": n} for mid, n in top.most_common(8)]),
                      hide_index=True, width="stretch")
     if not student_ids:
         st.info("No student has joined yet. Add their emails in the Students tab, or share the college code.")
+
+
+def _admin_leaderboard(college, eng):
+    by_uid = {m["user_id"]: m for m in eng["students"] if m.get("user_id")}
+    period = st.radio("Period", ["This week", "Last 30 days"], horizontal=True, key=f"cp_board_{college['id']}")
+    rows = eng["board_week"] if period == "This week" else eng["board_month"]
+    st.caption(f"Points: test run {E.POINTS['test_run']} (up to {E.DAILY_TEST_CAP} a day) · hands-on practical "
+               f"{E.POINTS['practical_open']} · saved result {E.POINTS['result_saved']} · submission {E.POINTS['submission']} "
+               f"(+{E.ON_TIME_BONUS} on time) · daily challenge +{E.CHALLENGE_BONUS} · certificate {E.POINTS['certificate']}. "
+               "Students see only first names and last initials of classmates.")
+    st.markdown(_board_html(rows, limit=50, show=lambda r: _who(by_uid[r["user_id"]]) if r["user_id"] in by_uid else r["name"]),
+                unsafe_allow_html=True)
 
 
 def _students_tab(college, students, stats, by):
@@ -733,23 +923,129 @@ def _open_machine(mid):
 
 def _student_view(mem):
     college, member = mem["college"], mem["member"]
-    st.markdown(
-        f'<div class="cp-card"><h3>{college["name"]}</h3><span class="cp-muted">'
-        f'You have ORINNCO Premium through your college until {C.ist(college["valid_until"], "%d %b %Y")}'
-        + (f' · Roll no: {member["roll_no"]}' if member.get("roll_no") else "")
-        + (f' · Class: {member["class_name"]}' if member.get("class_name") else "") + '</span></div>',
-        unsafe_allow_html=True)
+    uid = member["user_id"]
     if not C.college_active(college):
         st.warning("Your college's ORINNCO plan is not active right now. Please tell your teacher.")
-    _college, tasks = C.my_tasks("open")
-    todo = [(a, s) for a, s in tasks if not s]
-    st.markdown(f"### 📝 Your tasks ({len(todo)} to do)")
+    eng = _engagement(college)
+    tasks_by_id, machine_ids = eng["tasks_by_id"], eng["machine_ids"]
+    mine_all = C.college_activity(college["id"], days=365, limit=5000, user_id=uid)
+    my_subs = [x for x in eng["subs"] if x.get("user_id") == uid]
+    total = E.points(mine_all, my_subs, tasks_by_id, college["id"], machine_ids)
+    week_pts = E.points(mine_all, my_subs, tasks_by_id, college["id"], machine_ids, since=eng["week"])
+    days = E.active_days(mine_all)
+    streak, best = E.streak(days), E.best_streak(days)
+    n, lname, licon, floor, nxt = E.level(total)
+    rank = next((r["rank"] for r in eng["board_week"] if r["user_id"] == uid), None)
+    try:
+        from core.certificates import my_certificates
+        certs = len(my_certificates(uid))
+    except Exception:
+        certs = 0
+    earned = E.badges(mine_all, my_subs, tasks_by_id, rank if week_pts else None, total, certs, best)
+    week_tests = sum(1 for a in mine_all if a["kind"] == "test_run" and (C.parse_time(a["created_at"]) or eng["week"]) >= eng["week"])
+    goal_pct = min(100, round(100 * week_tests / E.WEEKLY_GOAL))
+    xp_pct = 100 if nxt is None else round(100 * (total - floor) / (nxt - floor))
+    first = (member.get("full_name") or (_me().get("user_metadata") or {}).get("full_name") or "").split()
+    hello = first[0].title() if first else "Scientist"
+    _college, open_tasks = C.my_tasks("open")
+    todo = [(a, s) for a, s in open_tasks if not s]
+
+    st.markdown(
+        f'<div class="ce-hero"><div><div class="ce-kicker">{_esc(college["name"])}'
+        + (f' · Roll {_esc(member["roll_no"])}' if member.get("roll_no") else "")
+        + (f' · {_esc(member["class_name"])}' if member.get("class_name") else "")
+        + f'</div><div class="ce-hello">Hi {_esc(hello)} 👋</div>'
+        f'<div class="ce-sub">Level {n} · {licon} {lname}</div>'
+        f'<div class="ce-xp"><div style="width:{xp_pct}%"></div></div>'
+        f'<div class="ce-xp-text">{total} points'
+        + (f' · {nxt - total} more to reach {E.LEVELS[n][2]} {E.LEVELS[n][1]}' if nxt else " · top level reached!")
+        + f'</div></div><div class="ce-ring" style="--p:{goal_pct}"><div><b>{min(week_tests, E.WEEKLY_GOAL)}/{E.WEEKLY_GOAL}</b>'
+        f'<small>{"GOAL DONE ✓" if week_tests >= E.WEEKLY_GOAL else "WEEKLY GOAL"}</small></div></div></div>', unsafe_allow_html=True)
+    tiles = [("🔥", f"{streak} day{'s' if streak != 1 else ''}", "Streak", "fire"),
+             ("⭐", week_pts, "Points this week", "gold"),
+             ("🏆", f"#{rank}" if rank and week_pts else "–", f"Rank of {len(eng['board_week'])}", "cyan"),
+             ("📝", f"{len(open_tasks) - len(todo)}/{len(open_tasks)}", "Tasks done", "pink"),
+             ("🎖️", f"{sum(1 for b in earned if b[3])}/{len(earned)}", "Badges", "")]
+    st.markdown('<div class="ce-tiles five">' + "".join(
+        f'<div class="ce-tile {cls}"><div class="ic">{ic}</div><div class="v">{v}</div><div class="l">{lbl}</div></div>'
+        for ic, v, lbl, cls in tiles) + "</div>", unsafe_allow_html=True)
+
+    c1, c2 = st.columns(2)
+    with c1:
+        ch = eng["challenge"]
+        done_today = any(a.get("machine_id") == ch and a["kind"] in ("test_run", "practical_open")
+                         and E.ist_day(a["created_at"]) == E.today() for a in mine_all)
+        from core.labdata import BY_ID
+        info = BY_ID.get(ch, {})
+        st.markdown(f'<div class="ce-card{" done" if done_today else ""}"><div class="ce-kicker">🎯 Today\'s challenge</div>'
+                    f'<h4>{info.get("cat_icon", "🔬")} {_esc(info.get("name", ch))}</h4>'
+                    f'<div class="m">{_esc(info.get("category", ""))} · Practise it today for '
+                    f'<span class="ce-pill">+{E.CHALLENGE_BONUS} bonus</span></div>'
+                    + ('<div class="m" style="margin-top:6px">✅ Done! Come back tomorrow for a new machine.</div>' if done_today else "")
+                    + '</div>', unsafe_allow_html=True)
+        if ch and not done_today and st.button("🚀 Start today's challenge", key="ce_challenge", type="primary", width="stretch"):
+            _open_machine(ch)
+    with c2:
+        nxt_task = sorted(todo, key=lambda x: x[0].get("due_at") or "9999")[:1]
+        if nxt_task:
+            a = nxt_task[0][0]
+            st.markdown(f'<div class="ce-card"><div class="ce-kicker">⏰ Next deadline</div><h4>{_esc(a["title"])}</h4>'
+                        f'<div class="m">{_countdown(a)} {_esc(_due_text(a))}</div></div>', unsafe_allow_html=True)
+            if a.get("machine_id") and st.button(f"📤 Do it now · {a.get('machine_name') or _machine_name(a['machine_id'])}",
+                                                 key="ce_next_task", width="stretch"):
+                _open_machine(a["machine_id"])
+        else:
+            st.markdown('<div class="ce-card done"><div class="ce-kicker">⏰ Deadlines</div><h4>All caught up! 🎉</h4>'
+                        '<div class="m">No pending homework or classwork. Try the challenge or explore a new machine.</div></div>',
+                        unsafe_allow_html=True)
+
+    t_tasks, t_board, t_badges, t_progress = st.tabs(
+        [f"📝 My tasks ({len(todo)})", "🏆 Leaderboard", "🎖️ Badges", "📈 My progress"], key="ce_student_tabs")
+    with t_tasks:
+        _student_tasks(open_tasks)
+    with t_board:
+        period = st.radio("Period", ["This week", "Last 30 days"], horizontal=True, key="ce_board_period")
+        rows = eng["board_week"] if period == "This week" else eng["board_month"]
+        st.markdown(_board_html(rows, me=uid, limit=10), unsafe_allow_html=True)
+        st.caption(f"Earn points: run a test (+{E.POINTS['test_run']}), open a hands-on practical (+{E.POINTS['practical_open']}), "
+                   f"save a result (+{E.POINTS['result_saved']}), submit a task (+{E.POINTS['submission']}, "
+                   f"+{E.ON_TIME_BONUS} if on time), today's challenge (+{E.CHALLENGE_BONUS}), certificate (+{E.POINTS['certificate']}).")
+    with t_badges:
+        st.markdown('<div class="ce-badges">' + "".join(
+            f'<div class="ce-badge{"" if got else " locked"}"><div class="i">{ic}</div><b>{_esc(name)}</b>'
+            f'<small>{"Earned ✓" if got else _esc(how)}</small></div>' for ic, name, how, got in earned) + "</div>",
+            unsafe_allow_html=True)
+    with t_progress:
+        per_day = Counter(E.ist_day(a["created_at"]) for a in mine_all)
+        st.markdown("**🗓️ Your last 6 weeks** (one square a day, brighter = more practice)")
+        st.markdown(E.heatmap_html(per_day), unsafe_allow_html=True)
+        st.caption(f"Best streak: {best} day{'s' if best != 1 else ''} · Active days in the last 30 days: "
+                   f"{sum(1 for d in days if d >= E.today() - dt.timedelta(days=29))}")
+        week_rows = [a for a in mine_all if (C.parse_time(a["created_at"]) or eng["week"]) >= eng["week"]]
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Tests this week", week_tests)
+        m2.metric("Machines practised", len({x["machine_id"] for x in week_rows if x.get("machine_id")}))
+        m3.metric("Results saved", sum(1 for x in week_rows if x["kind"] == "result_saved"))
+        tried = {a.get("machine_id") for a in mine_all if a.get("machine_id")}
+        popular = Counter(a["machine_id"] for a in eng["activity"] if a.get("machine_id") and a["machine_id"] not in tried)
+        ideas = [mid for mid, _n in popular.most_common(3)]
+        if ideas:
+            st.markdown("**💡 Your classmates are practising these, try them next**")
+            for i, mid in enumerate(ideas):
+                if st.button(f"🔬 {_machine_name(mid)}", key=f"ce_try_{i}", width="stretch"):
+                    _open_machine(mid)
+    st.caption("Your college's admins can see your activity and submissions on ORINNCO. "
+               "Classmates see only your first name, last initial and points.")
+
+
+def _student_tasks(tasks):
     if not tasks:
         st.info("No homework or classwork right now. Your teacher's tasks appear here.")
     for a, s in sorted(tasks, key=lambda x: (x[1] is not None, x[0].get("due_at") or "9999")):
         with st.container(border=True):
             late = _is_late(a, s)
-            st.markdown(_kind_badge(a["kind"]) + f"<b>{a['title']}</b>" +
+            st.markdown(_kind_badge(a["kind"]) + f"<b>{_esc(a['title'])}</b> " +
+                        ('<span class="ce-pill green">Submitted</span>' if s else _countdown(a)) +
                         (' <span class="cp-badge late">Late</span>' if late and not s else ""), unsafe_allow_html=True)
             st.caption(" · ".join(filter(None, [f"Machine: {a['machine_name']}" if a.get("machine_name") else "Written answer",
                                                 _due_text(a)])))
@@ -760,8 +1056,9 @@ def _student_view(mem):
                 if s.get("reviewed_at"):
                     st.info(f"Grade: **{s.get('grade') or '-'}** · Feedback: {s.get('feedback') or '-'}")
             if a.get("machine_id"):
-                st.info("To submit this assignment, open the assigned machine, run its practical/test, then use **📤 Submit to my college** shown directly below the result.")
-                if st.button(f"📤 Start & submit assignment · {a['machine_name'] or _machine_name(a['machine_id'])}", key=f"cp_go_{a['id']}", type="primary"):
+                st.caption("Open the machine, run its practical/test, then press **📤 Submit to my college** under the result.")
+                if st.button(f"📤 Start & submit · {a['machine_name'] or _machine_name(a['machine_id'])}", key=f"cp_go_{a['id']}",
+                             type="primary"):
                     _open_machine(a["machine_id"])
                 if s:
                     st.caption("Submitting again replaces your earlier submission.")
@@ -781,13 +1078,6 @@ def _student_view(mem):
             for a, s in closed:
                 st.markdown(f"- {KIND_LABELS[a['kind']]}: **{a['title']}** · "
                             + (f"submitted, grade {s.get('grade') or '-'}" if s else "not submitted"))
-    week = C.college_activity(college["id"], days=7, user_id=member["user_id"])
-    st.markdown("### 📈 Your week")
-    c = st.columns(3)
-    c[0].metric("Tests run", sum(1 for x in week if x["kind"] == "test_run"))
-    c[1].metric("Machines practised", len({x["machine_id"] for x in week if x.get("machine_id")}))
-    c[2].metric("Results saved", sum(1 for x in week if x["kind"] == "result_saved"))
-    st.caption("Your college's admins can see your activity and submissions on ORINNCO.")
 
 
 # ------------------------------------------------------------------ under a machine result

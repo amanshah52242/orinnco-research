@@ -118,6 +118,12 @@ with st.container(key="orinnco_subbar"):
             if render_lab_tools_button and feature_lab_tools:
                 # after a refresh the open machine comes back (?machine=...); on the full Laboratory Tools page it opens there
                 render_lab_tools_button(auto_open=pg.url_path != lab_page.url_path)
+            # Practical Exam Prep: viva, timed exam, auto lab record, skill certificate, weak areas
+            try:
+                from core.exam_prep import render_button as render_exam_prep_button
+                render_exam_prep_button()
+            except Exception:
+                pass
             # College portal: college admins see their students' activity and give homework / classwork
             if feature_college_portal:
                 from core.college_ui import render_portal_button

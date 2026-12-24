@@ -31,6 +31,7 @@ ACTIVITY_LABELS = {
     "machine_open": "Opened a machine", "practical_open": "Opened the hands-on practical", "test_run": "Ran a test",
     "result_saved": "Saved a result", "submission": "Submitted work", "certificate": "Earned a certificate",
     "joined_college": "Joined the college", "college_deleted": "Deleted a college",
+    "viva": "Practised a viva", "exam": "Took a practical exam", "lab_record": "Downloaded a lab record",
 }
 MEMBER_CACHE = "college_member_cache"
 CACHE_SECONDS = 120

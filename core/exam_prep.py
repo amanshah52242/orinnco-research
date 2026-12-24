@@ -1,0 +1,693 @@
+"""🎓 Practical Exam Prep: one popup where a student picks any lab machine and gets
+operate in 3D · run a test · auto lab record (PDF) · viva practice · timed exam mode ·
+a lab-skill certificate with a QR code · and a report of their weak areas.
+"""
+import hashlib
+import json
+import random
+import re
+import secrets
+import time
+
+import streamlit as st
+
+from core.labdata import BY_ID, MACHINES
+
+SEL = "exprep_sel"
+PASS = 80                # exam score (%) needed for the lab-skill certificate
+EXAM_SECONDS = 6 * 60
+CSS = """
+<style>
+.st-key-orinnco_examprep { align-items: center !important; margin: 0 0 4px; width: 250px !important; }
+.st-key-orinnco_examprep > div { width: 250px !important; }
+.st-key-orinnco_examprep button {
+    box-sizing: border-box !important; width: 250px !important; min-width: 250px !important; max-width: 250px !important;
+    height: 36px !important; min-height: 36px !important; max-height: 36px !important;
+    border-radius: 999px !important; padding: 4px 12px !important; font-size: 0.875rem !important; white-space: nowrap !important;
+    background: linear-gradient(90deg, #db2777, #f59e0b) !important; color: #fff !important; font-weight: 700 !important;
+    border: 1px solid rgba(253,186,116,0.7) !important; box-shadow: 0 4px 18px rgba(244,114,182,0.35);
+}
+.ex-card { background: rgba(15,23,42,0.65); border: 1px solid rgba(56,189,248,0.25); border-radius: 14px; padding: 14px 16px; margin: 4px 0 10px; }
+.ex-big { font-size: 2.1rem; font-weight: 800; line-height: 1.1; }
+.ex-muted { color: #9fb0d0; font-size: 0.85rem; }
+[class*="st-key-exprep_popular"] button { min-height: 44px !important; justify-content: flex-start !important; text-align: left !important; }
+[class*="st-key-exprep_popular"] button p { white-space: normal !important; line-height: 1.15 !important; font-size: 0.85rem !important; }
+.ex-tag { display:inline-block; margin:2px 6px 2px 0; padding:2px 10px; border-radius:999px; background:#3b1d2e; border:1px solid #f472b6; color:#fbcfe8; font-size:0.8rem; }
+</style>
+"""
+TAG_LABEL = {"principle": "Working principle", "when": "When to use it", "why": "Why it matters", "uses": "What it is used for",
+             "who": "Who uses it", "sample": "Samples it handles", "settings": "Machine settings", "next_step": "Order of steps",
+             "ppe": "Safety gear", "precaution": "Precautions", "procedure": "Order of steps", "time": "Speed in the exam"}
+
+
+# ---------------------------------------------------------------- data helpers
+def _variant(m):
+    """The machine's first test variant, its setup and practical sheet."""
+    from core import labtools_sim as sim
+    from core import labtools_sim2, labtools_sim3  # noqa: F401  (register test kinds)
+    from core.labtools_tests import tests_for
+    from core.labtools_practical import practical
+    label, vm = tests_for(m)[0]
+    setup = sim.setup(vm)
+    sample = setup["samples"][0] if setup["samples"] else ""
+    return label, vm, setup, practical(vm, setup, sample)
+
+
+STOP = set("this that with from your when what which into onto than then them they their there these those about after before "
+           "being have will would could should only also more most very used uses using make made each every other such over under "
+           "instrument machine sample samples".split())
+
+
+def _words(text):
+    return {w for w in re.findall(r"[a-z]{4,}", str(text).lower()) if w not in STOP}
+
+
+_NAME_RE = {}
+
+
+def _names_in(text, names):
+    low = str(text).lower()
+    for n in names:
+        n = n.lower()
+        if len(n) >= 5 and n in low:
+            rx = _NAME_RE.get(n) or _NAME_RE.setdefault(n, re.compile(r"\b" + re.escape(n) + r"\b"))
+            if rx.search(low):
+                return True
+    return False
+
+
+def _scrub(text, names):
+    out = str(text)
+    for n in names:
+        if n:
+            out = re.sub(r"\b" + re.escape(n) + r"\b", "____", out, flags=re.I)
+    return out
+
+
+# ---------------------------------------------------------------- viva
+def viva_questions(m, seed=0, n=8):
+    """Multiple-choice viva questions built from the machine's own data. Each: dict(q, options, answer, tag, why)."""
+    rng = random.Random(f"{m['id']}:{seed}")
+    others = [x for x in MACHINES if x["id"] != m["id"]]
+    far = [x for x in others if x["kind"] != m["kind"] and x["category"] != m["category"]] or others
+    names = [x["name"] for x in MACHINES]
+    label, vm, setup, pr = _variant(m)
+    own_words = _words(" ".join([m["principle"], m["when"], m["why"], " ".join(m["uses"]), " ".join(pr["precautions"]),
+                           " ".join(setup["samples"]), " ".join(d["text"] for d in pr["during"]), m["name"]]))
+    qs = []
+
+    def add(q, right, pool, tag, why=""):
+        right = _scrub(right, [m["name"]])
+        if right.strip("_ .") == "":
+            return
+        seen = {right.lower()}
+        wrong = []
+        for w in rng.sample(pool, len(pool)):
+            if _names_in(w, names):
+                continue  # it names another instrument: skip it rather than give the answer away
+            ws = _words(w)
+            shared = len(ws & own_words)
+            if ws and (shared >= 2 or shared / len(ws) >= 0.5):
+                continue  # too close to this machine: it might also be a right answer
+            if w and w.lower() not in seen and len(w) < 260:
+                seen.add(w.lower())
+                wrong.append(w)
+            if len(wrong) == 3:
+                break
+        if len(wrong) < 3:
+            return
+        opts = wrong + [right]
+        rng.shuffle(opts)
+        qs.append(dict(q=q, options=opts, answer=opts.index(right), tag=tag, why=why or right))
+
+    name = m["name"]
+    add(f"What is the working principle of the {name}?", m["principle"], [x["principle"] for x in far], "principle")
+    add(f"When do you use the {name}?", m["when"], [x["when"] for x in far], "when")
+    add(f"Why is the {name} important in the lab?", m["why"], [x["why"] for x in far], "why")
+    own_uses = {u.lower() for u in m["uses"]}
+    if m["uses"]:
+        add(f"Which of these is a use of the {name}?", rng.choice([u for u in m["uses"] if not _names_in(u, [name])] or m["uses"]),
+            [u for x in far for u in x["uses"] if u.lower() not in own_uses], "uses")
+    if setup["samples"] and m["kind"] not in ("glass", "weigh", "mix", "heat", "cold", "filter", "dryer", "desiccate", "vacuum"):
+        mine = {s.lower() for s in setup["samples"]}
+        pool = []
+        for x in rng.sample(far, min(25, len(far))):
+            try:
+                pool += [s for s in _variant(x)[2]["samples"] if s.lower() not in mine]
+            except Exception:
+                pass
+        add(f"Which sample or task can you run on the {name}?", rng.choice(setup["samples"]), pool, "sample")
+    labels = {p["label"].lower() for p in setup["params"]}
+    if setup["params"]:
+        pool = []
+        for x in rng.sample(far, min(25, len(far))):
+            try:
+                pool += [p["label"] for p in _variant(x)[2]["params"] if p["label"].lower() not in labels]
+            except Exception:
+                pass
+        add(f"Which of these do you set on the {name} before a run?", rng.choice(setup["params"])["label"], pool, "settings")
+    steps = [d["text"] for d in pr["during"]]
+    if len(steps) >= 4:
+        k = rng.randrange(0, len(steps) - 1)
+        add(f"On the {name}, what do you do right after: \"{steps[k]}\"?", steps[k + 1],
+            [s for i, s in enumerate(steps) if i not in (k, k + 1)], "next_step",
+            f"The order is: " + " -> ".join(steps))
+    special = [p for p in pr["ppe"] if p in ("Heat-resistant gloves", "Cryo gloves and face shield", "UV face shield", "Lead apron")]
+    if special:
+        add(f"Which extra safety gear do you need for the {name}?", special[0],
+            [p for p in ("Heat-resistant gloves", "Cryo gloves and face shield", "UV face shield", "Lead apron", "Ear defenders",
+                         "Welding mask") if p not in special], "ppe")
+    generic = ("glove", "coat", "goggle", "label", "clean", "hand", "waste", "spill", "eat", "drink", "hair", "crack",
+               "glass", "calibrat", "standard", "check", "record", "log", "unattended", "manual", "train")
+    pool = []
+    for x in rng.sample(far, min(30, len(far))):
+        try:
+            pool += [p for p in _variant(x)[3]["precautions"] if not any(g in p.lower() for g in generic)]
+        except Exception:
+            pass
+    own = [p for p in pr["precautions"] if not any(g in p.lower() for g in generic) and not _names_in(p, [m["name"]])] \
+        or [p for p in pr["precautions"] if not _names_in(p, [m["name"]])]
+    if own:
+        add(f"Which precaution is correct for the {name}?", rng.choice(own), pool, "precaution")
+    rng.shuffle(qs)
+    return qs[:n]
+
+
+def grade_viva(questions, picks):
+    right = sum(1 for q, p in zip(questions, picks) if p == q["answer"])
+    weak = sorted({q["tag"] for q, p in zip(questions, picks) if p != q["answer"]})
+    return round(100 * right / max(len(questions), 1)), weak
+
+
+# ---------------------------------------------------------------- exam
+def lcs(a, b):
+    """Length of the longest common subsequence: how much of the order is right."""
+    dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i, x in enumerate(a):
+        for j, y in enumerate(b):
+            dp[i + 1][j + 1] = dp[i][j] + 1 if x == y else max(dp[i][j + 1], dp[i + 1][j])
+    return dp[-1][-1]
+
+
+def grade_exam(right_steps, picked_steps, need_ppe, picked_ppe, verdict_level, seconds):
+    """Score out of 100: safety gear 20, step order 35, settings 35, time 10. Returns (score, parts, weak tags)."""
+    need, got = set(need_ppe), set(picked_ppe)
+    ppe = max(0.0, (len(need & got) - len(got - need)) / max(len(need), 1))
+    order = lcs(list(right_steps), list(picked_steps)) / max(len(right_steps), 1)
+    sets = {"good": 1.0, "warn": 0.5}.get(verdict_level, 0.0)
+    on_time = 1.0 if seconds <= EXAM_SECONDS else 0.0
+    parts = {"Safety gear": round(20 * ppe), "Order of steps": round(35 * order), "Machine settings": round(35 * sets),
+             "Time": round(10 * on_time)}
+    weak = [t for t, ok in (("ppe", ppe >= 0.99), ("procedure", order >= 0.99), ("settings", sets >= 1), ("time", on_time))
+            if not ok]
+    return sum(parts.values()), parts, weak
+
+
+# ---------------------------------------------------------------- attempts (stored in user_activity, also kept in the session)
+def _uid():
+    return (st.session_state.get("sb_user") or {}).get("id")
+
+
+def save_attempt(kind, mid, score, weak):
+    detail = json.dumps({"s": int(score), "w": list(weak)[:8]}, separators=(",", ":"))[:300]
+    st.session_state.setdefault("exprep_attempts", []).append(
+        {"kind": kind, "machine_id": mid, "detail": detail, "created_at": time.strftime("%Y-%m-%dT%H:%M:%S")})
+    try:
+        from core.college import log_activity
+        log_activity(kind, mid, detail)
+    except Exception:
+        pass
+    st.session_state.pop("exprep_cache", None)
+
+
+def my_attempts(days=120):
+    cache = st.session_state.get("exprep_cache")
+    if cache and time.time() - cache[0] < 60:
+        return cache[1]
+    rows = None
+    uid = _uid()
+    if uid:
+        try:
+            import datetime as dt
+            from core.college import _db, ready
+            if ready():
+                since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)).isoformat()
+                rows = (_db().table("user_activity").select("kind,machine_id,detail,created_at").eq("user_id", uid)
+                        .in_("kind", ["viva", "exam"]).gte("created_at", since).order("created_at", desc=True)
+                        .limit(500).execute().data) or []
+        except Exception:
+            rows = None
+    if rows is None:
+        rows = list(reversed(st.session_state.get("exprep_attempts", [])))
+    out = []
+    for r in rows:
+        try:
+            d = json.loads(r.get("detail") or "{}")
+            out.append({"kind": r["kind"], "mid": r.get("machine_id"), "score": int(d.get("s", 0)), "weak": d.get("w", []),
+                        "at": str(r.get("created_at", ""))[:16].replace("T", " ")})
+        except (ValueError, TypeError):
+            continue
+    st.session_state["exprep_cache"] = (time.time(), out)
+    return out
+
+
+def best_exam(mid):
+    return max([a["score"] for a in my_attempts() if a["kind"] == "exam" and a["mid"] == mid] or [0])
+
+
+def weak_report(attempts):
+    """Aggregate attempts: per machine latest/best scores and the skill areas missed most often."""
+    machines, tags = {}, {}
+    for a in attempts:  # newest first
+        m = machines.setdefault(a["mid"], {"viva": None, "exam": None, "best_exam": 0, "tries": 0})
+        m["tries"] += 1
+        if m[a["kind"]] is None:
+            m[a["kind"]] = a["score"]
+        if a["kind"] == "exam":
+            m["best_exam"] = max(m["best_exam"], a["score"])
+        for t in a["weak"]:
+            tags[t] = tags.get(t, 0) + 1
+    def latest(v):
+        vals = [x for x in (v["viva"], v["exam"]) if x is not None]
+        return min(vals) if vals else 100
+    todo = sorted(((mid, v) for mid, v in machines.items() if latest(v) < PASS), key=lambda kv: latest(kv[1]))
+    return machines, sorted(tags.items(), key=lambda kv: -kv[1]), todo
+
+
+# ---------------------------------------------------------------- certificate
+def _skill_course(mid):
+    return f"skill_{mid}"[:60]
+
+
+def my_skill_certificates(uid):
+    from core.certificates import my_certificates
+    return [c for c in my_certificates(uid) if str(c.get("course_id", "")).startswith("skill_")]
+
+
+def issue_skill_certificate(user, full_name, m, score):
+    from core.billing import service_client
+    cert_id = "ORN-" + secrets.token_hex(4).upper()
+    row = {"id": cert_id, "user_id": user["id"], "full_name": full_name.strip()[:80], "course_id": _skill_course(m["id"]),
+           "course_title": f"Lab Skill: {m['name']} - hands-on practical exam", "score": int(score)}
+    service_client().table("certificates").insert(row).execute()
+    return cert_id
+
+
+# ---------------------------------------------------------------- UI pieces
+def _credits_left():
+    try:
+        from core.billing import lab_credits_left
+        return lab_credits_left()
+    except Exception:
+        return None
+
+
+def _operate_tab(m, prefix):
+    seen = st.session_state.get("college_logged", {})
+    already = time.time() - seen.get(f"practical_open:{m['id']}", 0) < 1800
+    left = None if already else _credits_left()
+    if left == 0:
+        from core.billing import render_out_of_credits
+        render_out_of_credits("this hands-on practical")
+        return
+    try:
+        from core.college import log_activity
+        log_activity("practical_open", m["id"], m["name"], once_per_session=True)
+    except Exception:
+        pass
+    if left is not None:
+        from core.billing import note_credit_used
+        note_credit_used()
+    st.caption("Practise freely here: press the machine's own controls, the tutor checks every step and stops unsafe actions.")
+    if m.get("sim"):
+        from core.lab3d import render_machine
+        render_machine(m["sim"])
+    else:
+        from core import labtools_hands
+        labtools_hands.render(m, prefix)
+
+
+def _record_tab(m):
+    from core.labtools_ui import _settings_lines
+    from core.labtools_practical import practical
+    from core.lab_record import lab_record_pdf
+    from core import labtools_sim as sim
+    from core.labtools_tests import tests_for
+    user = st.session_state.get("sb_user") or {}
+    run = st.session_state.get(f"labres_{m['id']}")
+    tests = tests_for(m)
+    ti = run.get("ti", 0) if run else 0
+    label, vm = tests[min(ti, len(tests) - 1)]
+    setup = sim.setup(vm)
+    pr = practical(vm, setup, run["sample"] if run else None)
+    st.markdown("#### 📄 Your practical record, written for you")
+    st.caption("Aim, principle, requirements, safety gear, procedure, precautions, your observations, result, conclusion and "
+               "the mistakes to fix next time, ready to print for your practical file.")
+    if run:
+        st.success(f"Using your last test: **{run['test']}** · sample **{run['sample']}** · {run['res']['headline']} ({run['time']})")
+    else:
+        st.info("Run a test in the **🧪 Run a test** tab first and your readings, result and conclusion are filled in "
+                "automatically. You can also download a blank record now and write the readings by hand.")
+    c1, c2, c3 = st.columns(3)
+    name = c1.text_input("Name on the record", value=user.get("full_name") or "", key=f"exrec_name_{m['id']}", max_chars=60)
+    inst = c2.text_input("College / institute", value=user.get("institution") or "", key=f"exrec_inst_{m['id']}", max_chars=80)
+    roll = c3.text_input("Roll no. (optional)", key=f"exrec_roll_{m['id']}", max_chars=30)
+    settings = _settings_lines(setup["params"], run["values"]) if run else None
+    pdf = lab_record_pdf(vm, pr, run, settings, name, inst, label if len(tests) > 1 else "", roll)
+    if st.download_button("⬇️ Download practical record (PDF)", pdf, file_name=f"ORINNCO_Record_{m['id']}.pdf",
+                          mime="application/pdf", type="primary", key=f"exrec_dl_{m['id']}"):
+        try:
+            from core.college import log_activity
+            log_activity("lab_record", m["id"], m["name"])
+        except Exception:
+            pass
+
+
+def _viva_tab(m):
+    k = f"exviva_{m['id']}"
+    seed = st.session_state.setdefault(f"{k}_seed", int(hashlib.md5(str(_uid()).encode()).hexdigest()[:6], 16))
+    qs = viva_questions(m, seed)
+    st.markdown(f"#### 🎤 Viva practice: {m['name']}")
+    st.caption("The questions examiners usually ask in a practical viva. Pick an answer for each, then check your score.")
+    done = st.session_state.get(f"{k}_done")
+    with st.form(f"{k}_form_{seed}"):
+        picks = []
+        for i, q in enumerate(qs):
+            picks.append(st.radio(f"**Q{i + 1}.** {q['q']}", range(len(q["options"])), index=None,
+                                  format_func=lambda j, q=q: q["options"][j], key=f"{k}_{seed}_{i}"))
+        go = st.form_submit_button("✅ Check my answers", type="primary")
+    if go:
+        if any(p is None for p in picks):
+            st.warning("Answer every question first.")
+        else:
+            score, weak = grade_viva(qs, picks)
+            save_attempt("viva", m["id"], score, weak)
+            st.session_state[f"{k}_done"] = (seed, score, picks)
+            done = st.session_state[f"{k}_done"]
+    if done and done[0] == seed:
+        _, score, picks = done
+        (st.success if score >= PASS else st.warning)(f"Your viva score: **{score}%**" +
+                                                      (" · Excellent, you are ready! 🎉" if score >= PASS else " · Read the answers below and try again."))
+        for i, (q, p) in enumerate(zip(qs, picks)):
+            ok = p == q["answer"]
+            st.markdown(f"{'✅' if ok else '❌'} **Q{i + 1}.** {q['q']}  \n**Answer:** {q['options'][q['answer']]}"
+                        + ("" if ok else f"  \n<span class='ex-muted'>You chose: {q['options'][p]}</span>"), unsafe_allow_html=True)
+        if st.button("🔁 New set of questions", key=f"{k}_new"):
+            st.session_state[f"{k}_seed"] = seed + 1
+            st.session_state.pop(f"{k}_done", None)
+            st.rerun(scope="fragment")
+
+
+def _timer(start):
+    end_ms = int((start + EXAM_SECONDS) * 1000)
+    show = st.iframe if hasattr(st, "iframe") else __import__("streamlit.components.v1", fromlist=["html"]).html
+    show(f"""<div id="t" style="font:700 18px Arial;color:#fde68a;background:#1e1b4b;border:1px solid #f59e0b;
+        border-radius:10px;padding:8px 14px;display:inline-block"></div>
+        <script>const end={end_ms};function f(){{const s=Math.round((end-Date.now())/1000);const e=document.getElementById('t');
+        if(s>0){{e.textContent='⏱️ Time left: '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}}
+        else{{e.textContent='⏱️ Time is up. Submit now.';e.style.color='#fca5a5';}}}}f();setInterval(f,1000);</script>""", height=52)
+
+
+def _exam_tab(m, prefix):
+    from core import labtools_sim as sim
+    from core.labtools_practical import practical
+    from core.labtools_ui import _widget
+    label, vm, setup, _ = _variant(m)
+    k = f"exexam_{m['id']}"
+    st.markdown(f"#### ⏱️ Exam mode: {m['name']}")
+    st.caption(f"Like the real practical exam: no tutor, no hints, {EXAM_SECONDS // 60} minutes. Choose the safety gear, put the "
+               f"steps in order and set the machine for the given sample. Score {PASS}% or more to unlock your certificate.")
+    ex = st.session_state.get(k)
+    if not ex:
+        b = best_exam(m["id"])
+        if b:
+            st.caption(f"Your best score on this machine so far: **{b}%**")
+        if st.button("▶ Start the exam", type="primary", key=f"{k}_start"):
+            rng = random.Random()
+            pr0 = practical(vm, setup, None)
+            steps = []
+            for d in pr0["during"]:
+                t = d["text"]
+                while t in steps:
+                    t += " (again)"
+                steps.append(t)
+            sample = rng.choice(setup["samples"]) if setup["samples"] else ""
+            pr = practical(vm, setup, sample)
+            decoys = [p for p in ("Lab coat (buttoned)", "Nitrile gloves", "Safety goggles", "Heat-resistant gloves",
+                                  "Cryo gloves and face shield", "UV face shield", "Lead apron", "Ear defenders", "Welding mask",
+                                  "Sandals", "Loose scarf") if p not in pr["ppe"]]
+            ppe_opts = pr["ppe"] + rng.sample(decoys, min(3, len(decoys)))
+            rng.shuffle(ppe_opts)
+            shuffled = steps[:]
+            while len(shuffled) > 2 and shuffled == steps:
+                rng.shuffle(shuffled)
+            st.session_state[k] = {"start": time.time(), "sample": sample, "steps": steps, "shuffled": shuffled,
+                                   "ppe": pr["ppe"], "ppe_opts": ppe_opts, "id": secrets.token_hex(3)}
+            st.rerun(scope="fragment")
+        return
+    if ex.get("result"):
+        r = ex["result"]
+        (st.success if r["score"] >= PASS else st.warning)(
+            f"Exam score: **{r['score']}%** · time {r['secs'] // 60}:{r['secs'] % 60:02d}"
+            + (" · Passed! Get your certificate in the 🏅 Certificate tab. 🎉" if r["score"] >= PASS else " · Practise and try again."))
+        cols = st.columns(4)
+        for c, (a, b) in zip(cols, r["parts"].items()):
+            c.metric(a, f"{b}")
+        for line in r["feedback"]:
+            st.markdown(line)
+        if st.button("🔁 Take the exam again", key=f"{k}_again"):
+            st.session_state.pop(k, None)
+            st.rerun(scope="fragment")
+        return
+    _timer(ex["start"])
+    st.markdown(f"**Your sample:** {ex['sample'] or 'as needed'}")
+    with st.form(f"{k}_form_{ex['id']}"):
+        st.markdown("**1 · Safety gear** - pick everything you must wear for this machine")
+        ppe = st.multiselect("Safety gear", ex["ppe_opts"], key=f"{k}_ppe_{ex['id']}", label_visibility="collapsed")
+        st.markdown("**2 · Order of steps** - click the steps in the order you do them")
+        order = st.multiselect("Steps in order", ex["shuffled"], key=f"{k}_ord_{ex['id']}", label_visibility="collapsed",
+                               placeholder="Click the first step, then the next ...")
+        st.markdown("**3 · Machine settings** - set the machine for your sample (no hints)")
+        values = {}
+        for p in setup["params"]:
+            p2 = dict(p, help="")
+            values[p["key"]] = _widget(p2, f"{k}_{ex['id']}", "")
+        go = st.form_submit_button("📝 Submit my exam", type="primary")
+    if go:
+        secs = int(time.time() - ex["start"])
+        res = sim.run_test(vm, ex["sample"], values, 1)
+        score, parts, weak = grade_exam(ex["steps"], order, ex["ppe"], ppe, res["verdict"][0], secs)
+        fb = []
+        missed, extra = sorted(set(ex["ppe"]) - set(ppe)), sorted(set(ppe) - set(ex["ppe"]))
+        if missed:
+            fb.append("🦺 **Safety gear you missed:** " + ", ".join(missed))
+        if extra:
+            fb.append("🦺 **Not needed here:** " + ", ".join(extra))
+        if order != ex["steps"]:
+            fb.append("🔢 **Correct order of steps:**  \n" + "  \n".join(f"{i}. {s}" for i, s in enumerate(ex["steps"], 1)))
+        fb.append(f"⚙️ **Settings result:** {res['headline']} - {res['verdict'][1]}")
+        if res["verdict"][0] != "good":
+            try:
+                from core.labtools_hands import hands_data
+                tgt = hands_data(m["id"], 0)["targets"].get(ex["sample"]) or {}
+                units = {p["key"]: (p.get("unit") or "") for p in setup["params"]}
+                labels = {p["key"]: p["label"] for p in setup["params"]}
+                if tgt:
+                    fb.append("✅ **Correct settings for this sample:** " + " · ".join(
+                        f"{labels.get(k_, k_)}: {v} {units.get(k_, '')}".strip() for k_, v in tgt.items()))
+            except Exception:
+                pass
+        fb += [f"⚠️ {n}" for n in res.get("notes", [])]
+        if secs > EXAM_SECONDS:
+            fb.append(f"⏱️ You took longer than {EXAM_SECONDS // 60} minutes.")
+        save_attempt("exam", m["id"], score, weak)
+        ex["result"] = {"score": score, "parts": parts, "feedback": fb, "secs": secs}
+        st.rerun(scope="fragment")
+
+
+def _certificate_tab(m):
+    from core import billing
+    st.markdown(f"#### 🏅 Lab skill certificate: {m['name']}")
+    st.caption(f"Pass the ⏱️ exam with {PASS}% or more and get a certificate with a QR code that anyone can scan to verify it. "
+               "Add it to your CV or LinkedIn.")
+    user = st.session_state.get("sb_user") or {}
+    if not user.get("id"):
+        st.info("Sign in to earn certificates.")
+        return
+    if not billing.certificates_ready():
+        st.info("Certificates are not available right now. Please try again later.")
+        return
+    try:
+        mine = [c for c in my_skill_certificates(user["id"]) if c.get("course_id") == _skill_course(m["id"])]
+    except Exception:
+        mine = []
+    from core.certificates import certificate_pdf
+    if mine:
+        c = mine[0]
+        st.success(f"You have this certificate: **{c['id']}** · score {c['score']}% · {str(c['issued_at'])[:10]}")
+        st.download_button("⬇️ Download certificate (PDF)", certificate_pdf(c), file_name=f"ORINNCO_{c['id']}.pdf",
+                           mime="application/pdf", key=f"excert_dl_{m['id']}")
+        return
+    best = best_exam(m["id"])
+    if best < PASS:
+        st.warning(f"Your best exam score here is **{best}%**. Score {PASS}% or more in the ⏱️ Exam mode tab to unlock it.")
+        return
+    st.success(f"You passed the exam with **{best}%**. 🎉")
+    with st.form(f"excert_form_{m['id']}"):
+        full = st.text_input("Your full name in English letters, as it should appear on the certificate",
+                             value=user.get("full_name") or "", max_chars=80)
+        go = st.form_submit_button("🏅 Get my certificate", type="primary")
+    if go:
+        if len(full.strip()) < 3:
+            st.warning("Please enter your full name.")
+            return
+        try:
+            cid = issue_skill_certificate(user, full, m, best)
+            try:
+                from core.college import log_activity
+                log_activity("certificate", m["id"], f"Lab Skill: {m['name']}")
+            except Exception:
+                pass
+            st.success(f"Certificate **{cid}** is ready.")
+            st.rerun(scope="fragment")
+        except Exception:
+            st.error("The certificate could not be saved. Please try again.")
+
+
+def _weak_tab():
+    st.markdown("#### 📊 My weak areas")
+    att = my_attempts()
+    if not att:
+        st.info("Take a 🎤 viva or ⏱️ exam on any machine and your report appears here: which machines need practice "
+                "and which skills you miss most often.")
+        return
+    machines, tags, todo = weak_report(att)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Machines practised", len(machines))
+    c2.metric("Viva + exam attempts", len(att))
+    c3.metric("Certificates unlocked", sum(1 for v in machines.values() if v["best_exam"] >= PASS))
+    if tags:
+        st.markdown("**Skills you miss most often**")
+        st.markdown("".join(f"<span class='ex-tag'>{TAG_LABEL.get(t, t)} · {n}×</span>" for t, n in tags[:8]),
+                    unsafe_allow_html=True)
+    if todo:
+        st.markdown("**Practise these next**")
+        for mid, v in todo[:6]:
+            m = BY_ID.get(mid)
+            if not m:
+                continue
+            bits = [f"viva {v['viva']}%" if v["viva"] is not None else "", f"exam {v['exam']}%" if v["exam"] is not None else ""]
+            cc = st.columns([4, 1])
+            cc[0].markdown(f"{m['cat_icon']} **{m['name']}** · last " + " · ".join(b for b in bits if b))
+            cc[1].button("Practise", key=f"exweak_go_{mid}", on_click=_pick, args=(mid,), use_container_width=True)
+    else:
+        st.success("No weak machine right now. Great work! Try a new machine to keep growing.")
+    with st.expander("All my attempts"):
+        st.dataframe([{"When": a["at"], "Machine": BY_ID.get(a["mid"], {}).get("name", a["mid"]),
+                       "Type": "Viva" if a["kind"] == "viva" else "Exam", "Score %": a["score"],
+                       "Missed": ", ".join(TAG_LABEL.get(t, t) for t in a["weak"])} for a in att],
+                     hide_index=True, width="stretch")
+
+
+def _certs_tab():
+    st.markdown("#### 🏅 My lab skill certificates")
+    user = st.session_state.get("sb_user") or {}
+    try:
+        certs = my_skill_certificates(user["id"]) if user.get("id") else []
+    except Exception:
+        certs = []
+    if not certs:
+        st.info(f"No lab skill certificate yet. Pass a machine's ⏱️ exam with {PASS}% or more to earn one.")
+        return
+    from core.certificates import certificate_pdf
+    for c in certs:
+        cc = st.columns([4, 1])
+        cc[0].markdown(f"**{c['course_title']}** · {c['score']}% · {str(c['issued_at'])[:10]} · ID `{c['id']}`")
+        cc[1].download_button("⬇️ PDF", certificate_pdf(c), file_name=f"ORINNCO_{c['id']}.pdf", mime="application/pdf",
+                              key=f"excerts_{c['id']}", use_container_width=True)
+
+
+def _pick(mid):
+    st.session_state[SEL] = mid
+
+
+def _machine(m, prefix="exprep"):
+    from core.labtools_ui import _use_tab
+    top = st.columns([1, 5])
+    top[0].button("← Machines", key=f"{prefix}_back", on_click=_pick, args=(None,), use_container_width=True)
+    top[1].markdown(f"### {m['cat_icon']} {m['name']}")
+    names = ["🎮 Operate in 3D", "🧪 Run a test", "📄 Lab record", "🎤 Viva practice", "⏱️ Exam mode", "🏅 Certificate"]
+    tabs = dict(zip(names, st.tabs(names, key=f"{prefix}_tabs_{m['id']}", on_change="rerun")))
+
+    def is_open(n):
+        return tabs[n].open is not False
+    if is_open(names[0]):
+        with tabs[names[0]]:
+            _operate_tab(m, prefix)
+    if is_open(names[1]):
+        with tabs[names[1]]:
+            st.caption("Set up the test, run it and get your observation, result and conclusion. "
+                       "The 📄 Lab record tab then fills your practical record with these readings.")
+            _use_tab(m, prefix)
+    if is_open(names[2]):
+        with tabs[names[2]]:
+            _record_tab(m)
+    if is_open(names[3]):
+        with tabs[names[3]]:
+            _viva_tab(m)
+    if is_open(names[4]):
+        with tabs[names[4]]:
+            _exam_tab(m, prefix)
+    if is_open(names[5]):
+        with tabs[names[5]]:
+            _certificate_tab(m)
+
+
+def _body():
+    st.markdown(CSS, unsafe_allow_html=True)
+    mid = st.session_state.get(SEL)
+    if mid in BY_ID:
+        _machine(BY_ID[mid])
+        return
+    st.caption("Get ready for your practical exam on any of the lab machines: operate it in 3D, run a test, download your "
+               "practical record, practise the viva, take a timed exam and earn a certificate.")
+    t1, t2, t3 = st.tabs(["🧪 Choose a machine", "📊 My weak areas", "🏅 My certificates"])
+    with t1:
+        opts = sorted(MACHINES, key=lambda x: x["name"])
+        def on_pick():
+            i = st.session_state.get("exprep_pick")
+            if i is not None:
+                st.session_state[SEL] = opts[i]["id"]
+                st.session_state["exprep_pick"] = None
+        st.selectbox("Machine", range(len(opts)), index=None, placeholder="🔎 Search a machine: centrifuge, PCR, HPLC ...",
+                     format_func=lambda i: f"{opts[i]['cat_icon']} {opts[i]['name']}", key="exprep_pick",
+                     label_visibility="collapsed", on_change=on_pick)
+        st.markdown("**Popular for practical exams**")
+        popular = [x for x in ("compound-microscope", "laboratory-centrifuge", "autoclave", "micropipette",
+                               "pcr-machine-thermal-cycler", "gel-electrophoresis-unit", "uv-visible-spectrophotometer", "ph-meter",
+                               "colorimeter", "hot-air-oven", "laminar-air-flow-cabinet", "incubator") if x in BY_ID]
+        if len(popular) < 8:
+            popular += [x["id"] for x in MACHINES if x.get("sim") and x["id"] not in popular]
+        cols = st.container(key="exprep_popular").columns(4)
+        for i, pid in enumerate(popular[:12]):
+            p = BY_ID[pid]
+            cols[i % 4].button(f"{p['cat_icon']} {p['name']}", key=f"exprep_pop_{pid}", on_click=_pick, args=(pid,),
+                               use_container_width=True)
+    with t2:
+        _weak_tab()
+    with t3:
+        _certs_tab()
+
+
+try:
+    exam_dialog = st.dialog("🎓 Practical Exam Prep", width=1180, on_dismiss=lambda: _pick(None))(_body)
+except TypeError:
+    exam_dialog = st.dialog("🎓 Practical Exam Prep", width="large")(_body)
+
+
+def render_button():
+    """The '🎓 Practical Exam Prep' button under the header, next to Laboratory Tools."""
+    st.markdown(CSS, unsafe_allow_html=True)
+    with st.container(key="orinnco_examprep"):
+        if st.button("🎓 Practical Exam Prep", key="open_examprep"):
+            exam_dialog()

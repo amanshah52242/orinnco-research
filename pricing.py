@@ -3,6 +3,8 @@ so Razorpay can send students back here even if they are logged out in that tab.
 import logging
 import re
 
+import html
+
 import streamlit as st
 
 from core import billing, country_pricing
@@ -70,6 +72,17 @@ st.title("💎 ORINNCO Plans")
 pricing_region = country_pricing.pricing_context()
 st.caption(f"Learn lab skills with 3D virtual machines and a tutor. Prices shown for {pricing_region['country']} in {pricing_region['currency']}. Your checkout uses the same currency.")
 handle_razorpay_return()
+_verify_id = st.query_params.get("verify")
+if _verify_id:  # opened from the QR code on a certificate
+    try:
+        _cert = lookup_certificate(_verify_id)
+    except Exception:
+        _cert = None
+    if _cert:
+        st.success(f"✅ **Valid ORINNCO certificate {html.escape(_verify_id.upper())}:** {html.escape(_cert['full_name'])} · "
+                   f"{html.escape(_cert['course_title'])} · score {_cert['score']}% · issued {str(_cert['issued_at'])[:10]}")
+    else:
+        st.error(f"No ORINNCO certificate with the ID {html.escape(_verify_id[:16])} was found.")
 if billing.free_for_me():
     st.success("🎉 **Free during launch!** Every lab machine, every research tool, the tutor and the certificates are "
                "unlocked for everyone. No payment needed.")

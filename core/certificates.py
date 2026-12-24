@@ -133,7 +133,8 @@ def certificate_pdf(cert):
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 24)
     pdf.set_xy(0, 64)
-    pdf.cell(297, 12, "Certificate of Completion", align="C")
+    pdf.cell(297, 12, "Lab Skill Certificate" if str(cert.get("course_id", "")).startswith("skill_")
+             else "Certificate of Completion", align="C")
     pdf.set_font("Helvetica", "", 13)
     pdf.set_xy(0, 82)
     pdf.cell(297, 8, "This is to certify that", align="C")
@@ -143,17 +144,20 @@ def certificate_pdf(cert):
     pdf.set_xy(0, 94)
     pdf.cell(297, 14, _latin(cert["full_name"]), align="C")
 
+    skill = str(cert.get("course_id", "")).startswith("skill_")
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "", 13)
     pdf.set_xy(0, 114)
-    pdf.cell(297, 8, "has successfully completed the virtual lab course", align="C")
+    pdf.cell(297, 8, "has passed the timed hands-on practical exam (no hints) for" if skill
+             else "has successfully completed the virtual lab course", align="C")
     pdf.set_font("Helvetica", "B", 16)
     pdf.set_xy(20, 124)
     pdf.multi_cell(257, 9, _latin(cert["course_title"]), align="C")
     pdf.set_font("Helvetica", "", 12)
     pdf.set_xy(0, 146)
     extra = f"  -  about {hours} hours of guided practice" if hours else ""
-    pdf.cell(297, 7, f"Final assessment score: {cert['score']}%{extra}", align="C")
+    pdf.cell(297, 7, f"Exam score: {cert['score']}%  -  safety gear, order of steps, machine settings and time" if skill
+             else f"Final assessment score: {cert['score']}%{extra}", align="C")
 
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(169, 185, 221)
@@ -161,10 +165,25 @@ def certificate_pdf(cert):
     pdf.cell(120, 6, f"Issued on: {issued_on}")
     pdf.set_xy(24, 177)
     pdf.cell(120, 6, f"Certificate ID: {cert['id']}")
-    pdf.set_xy(153, 170)
-    pdf.cell(120, 6, "Verify at:", align="R")
-    pdf.set_xy(153, 177)
-    pdf.cell(120, 6, _latin(app_url() + "/pricing  (Verify certificate)"), align="R")
+    try:  # QR code: scan to open the verification on the ORINNCO Plans page
+        import io
+        import qrcode
+        qr = qrcode.QRCode(box_size=4, border=1)
+        qr.add_data(f"{app_url()}/pricing?verify={cert['id']}")
+        qr.make(fit=True)
+        buf = io.BytesIO()
+        qr.make_image(fill_color="#0B1022", back_color="#FFFFFF").save(buf, format="PNG")
+        buf.seek(0)
+        pdf.image(buf, x=247, y=160, w=26, h=26)
+        pdf.set_xy(193, 168)
+        pdf.cell(52, 6, "Scan to verify", align="R")
+        pdf.set_xy(153, 175)
+        pdf.cell(92, 6, _latin("or open " + app_url() + "/pricing"), align="R")
+    except Exception:
+        pdf.set_xy(153, 170)
+        pdf.cell(120, 6, "Verify at:", align="R")
+        pdf.set_xy(153, 177)
+        pdf.cell(120, 6, _latin(app_url() + "/pricing  (Verify certificate)"), align="R")
     pdf.set_font("Helvetica", "I", 8)
     pdf.set_xy(0, 188)
     pdf.cell(297, 5, "Simulation-based learning certificate. It is not a university degree or a professional licence.", align="C")

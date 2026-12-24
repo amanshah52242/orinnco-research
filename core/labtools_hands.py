@@ -411,6 +411,13 @@ def render(m, prefix, height=HEIGHT):
     st.caption("🎮 Do the practical yourself: choose the sample, press the machine's actions in the right order (or click its door and "
                "screen), set it as the protocol card says and read the result. The tutor checks every action. "
                "Turn on 🔊 Voice and 🎵 Sound to hear the tutor and the machine.")
+    url = None
+    if height == HEIGHT and hasattr(st, "iframe"):  # COST: the page comes from orinnco.com, not this server
+        from core.static_lab import hands_url
+        url = hands_url(m["id"], ti, lambda: config(m, ti))
+    if url:
+        st.iframe(url, height=height + 4)
+        return
     with st.spinner("Preparing the practical…"):
         html = page(config(m, ti), height)
     if hasattr(st, "iframe"):

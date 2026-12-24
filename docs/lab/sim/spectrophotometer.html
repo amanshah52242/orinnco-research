@@ -1,0 +1,401 @@
+<meta charset="utf-8"><meta name="robots" content="noindex">
+<style>
+  html,body{margin:0;background:#0b1022;font-family:system-ui,sans-serif;color:#e2e8ff;overflow:hidden}
+  #wrap{position:relative;width:100%;height:580px}
+  canvas{display:block}
+  #ui{position:absolute;left:12px;top:12px;width:236px;max-height:calc(100% - 24px);overflow:auto;background:rgba(15,23,42,.9);
+      border:1px solid #2b3550;border-radius:12px;padding:10px 12px;font-size:13px;box-sizing:border-box}
+  #ui h4{margin:0 0 6px;color:#7dd3fc;font-size:14px}
+  #ui label{display:block;margin-top:8px}
+  #ui input[type=range]{width:100%}
+  #ui button,#tutor button{margin:4px 4px 0 0;padding:5px 9px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;
+      color:#e2e8ff;cursor:pointer;font-size:12px}
+  #ui button:hover{background:#1d3461}
+  #ui button.on{background:#38bdf8;color:#04111f}
+  #ui .row{display:flex;flex-wrap:wrap}
+  #msg{margin-top:8px;padding:6px 8px;border-radius:8px;background:#13203d;min-height:18px;font-size:12px}
+  #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;font-size:11px;color:#94a3b8;white-space:nowrap}
+  #view{position:absolute;right:12px;top:12px;width:150px;height:150px;border-radius:50%;border:6px solid #111;background:#fff}
+  #tutor{position:absolute;right:12px;bottom:26px;width:290px;max-height:330px;overflow:auto;background:rgba(15,23,42,.92);
+      border:1px solid #2b3550;border-radius:12px;padding:9px 11px;font-size:12.5px;box-sizing:border-box}
+  #tutor .th{display:flex;justify-content:space-between;align-items:center;color:#fbbf24}
+  #tutor .th button{margin:0 0 0 4px;padding:2px 6px;font-size:11px}
+  #tstep{margin-top:6px;font-weight:600;color:#e0f2fe}
+  #tfb{margin-top:6px;padding:6px 8px;border-radius:8px;background:#13203d;transition:background .3s}
+  #tfb.good{background:#064e3b}#tfb.bad{background:#7f1d1d}#tfb.warn{background:#78350f}#tfb.hint{background:#1e3a5f}
+  /* MOBILE_LAYOUT: small screens get a compact control panel on top and the tutor at the bottom */
+  @media (max-width: 640px) {
+    #ui{left:6px;right:6px;top:6px;width:auto;max-height:36%;font-size:12px;padding:8px 10px}
+    #tutor{left:6px;right:6px;bottom:22px;width:auto;max-height:30%;font-size:12px}
+    #view{width:84px;height:84px;top:auto;bottom:calc(30% + 30px);right:8px;border-width:4px}
+    #hint{display:none}
+  }
+  #tbar,#rbar{height:6px;border-radius:4px;background:#1e293b;margin-top:7px;overflow:hidden}
+  #tbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#a78bfa);transition:width .4s}
+  #rwrap{display:none;margin-top:7px;font-size:11.5px;color:#a7f3d0}
+  #rbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#facc15)}
+  #tutor summary{margin-top:6px;cursor:pointer;color:#94a3b8;font-size:11.5px}
+  #tlist{margin:4px 0 0;padding-left:18px;color:#94a3b8;font-size:11.5px}
+  #tlist li.done{color:#4ade80;text-decoration:line-through}
+  #tlist li.cur{color:#fde68a;font-weight:600}
+  .shake{animation:shk .35s}
+  @keyframes shk{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+  #bench{position:absolute;inset:0;z-index:4;overflow:auto;background:rgba(6,10,26,.96);padding:14px 314px 14px 16px;box-sizing:border-box;font-size:13px}
+  #bench h3{margin:0 0 6px;color:#7dd3fc}
+  #bench .bsub{margin:10px 0 6px;color:#fbbf24;font-weight:600}
+  #bench .bexp{display:flex;flex-wrap:wrap;gap:8px}
+  #bench .card{flex:1 1 170px;border:1px solid #2b3550;border-radius:10px;padding:8px;cursor:pointer;background:#111a33}
+  #bench .card span{display:block;color:#94a3b8;font-size:12px;margin-top:3px}
+  #bench .card.sel,#bench .chip.sel{border-color:#22c55e;background:#0f3d2a}
+  #bench .bcat{margin-top:8px}
+  #bench .chip{margin:4px 6px 0 0;padding:5px 9px;border:1px solid #2b3550;border-radius:999px;cursor:pointer;background:#111a33;font-size:12.5px}
+  #bench .row{display:flex;flex-wrap:wrap}
+  #bench button{margin:4px 6px 0 0;padding:6px 11px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;color:#e2e8ff;cursor:pointer}
+  #benchbtn{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:3;padding:5px 11px;border-radius:8px;border:1px solid #fbbf24;background:#2a1f05;color:#fde68a;cursor:pointer;font-size:12px}
+  #tutor{z-index:5}
+  #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;color:#fca5a5}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+
+<div id="wrap"><div id="ui"><h4>🌈 3D Spectrophotometer</h4>
+ <div class="row"><button id="power">⏻ Power</button></div>
+ <label>Wavelength: <b id="wlv">400</b> nm <input type="range" id="wl" min="340" max="700" value="400"></label>
+ <div class="row"><button id="blank">Insert BLANK</button><button id="sample">Insert SAMPLE</button></div>
+ <label>Sample concentration: <b id="cv">40</b> µmol/L <input type="range" id="c" min="0" max="200" value="40"></label>
+ <div class="row"><button id="zero">Set zero</button><button id="read">Read</button></div>
+ <div id="msg"></div></div>
+ <div id="hint">Drag to rotate · Scroll to zoom</div><div id="err"></div></div>
+<script type="module">
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const wrap = document.getElementById('wrap');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+wrap.prepend(renderer.domElement);
+window.__lab3d_ok = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1022);
+const camera = new THREE.PerspectiveCamera(40, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(4, 6, 5); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.MeshStandardMaterial({color:0x111827}));
+floor.rotation.x = -Math.PI/2; scene.add(floor);
+const grid = new THREE.PolarGridHelper(6, 12, 6, 48, 0x1e3a5f, 0x1e3a5f); grid.position.y = 0.002; scene.add(grid);
+const mat = (c, m=0.3, r=0.5) => new THREE.MeshStandardMaterial({color:c, metalness:m, roughness:r});
+const glassMat = (c=0xe0f2fe, o=0.45) => new THREE.MeshStandardMaterial({color:c, transparent:true, opacity:o, roughness:0.1});
+const at = (m, x, y, z, rx=0, ry=0, rz=0) => { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; };
+const $ = id => document.getElementById(id);
+const msg = t => { const m = $('msg'); if (m) m.innerHTML = t; };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+let _lt = 0;
+const frameDt = t => { const d = _lt ? Math.min((t - _lt) / 1000, 0.1) : 1 / 60; _lt = t; return d; };
+window.addEventListener('resize', () => {
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+  camera.aspect = wrap.clientWidth / wrap.clientHeight; camera.updateProjectionMatrix();
+});
+
+// ---------- sound (Web Audio, starts after the first click) ----------
+const Sound = (() => {
+  let ctx = null, armed = false, on = true, motor = null, motorGain = null, noiseGain = null, noiseFilter = null, motor2 = null, motorLp = null;
+  addEventListener('pointerdown', () => { armed = true; ac(); ctx.resume(); }, {capture: true});
+  function ac() { return ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)()); }
+  function tone(f, d=0.12, type='sine', vol=0.07, when=0) {
+    if (!armed || !on) return; const c = ac(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime + when;
+    o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.03);
+  }
+  function sweep(f1, f2, d=0.3, vol=0.06) {
+    if (!armed || !on) return; const c = ac(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.03);
+  }
+  function ensureLoops() {
+    const c = ac(); if (motor) return;
+    motor = c.createOscillator(); motor.type = 'sawtooth'; motorGain = c.createGain(); motorGain.gain.value = 0;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+    motor.connect(lp).connect(motorGain).connect(c.destination); motor.start();
+    // a motor also whines at a higher harmonic that rises with speed, like a real rotor
+    motor2 = c.createOscillator(); motor2.type = 'sine'; const m2g = c.createGain(); m2g.gain.value = 0.35; motor2.connect(m2g).connect(lp); motor2.start(); motorLp = lp;
+    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    noiseFilter = c.createBiquadFilter(); noiseFilter.type = 'bandpass'; noiseFilter.frequency.value = 3000; noiseFilter.Q.value = 0.7;
+    noiseGain = c.createGain(); noiseGain.gain.value = 0; src.connect(noiseFilter).connect(noiseGain).connect(c.destination); src.start();
+  }
+  let lastM = -1, lastH = -1;
+  return {
+    get on() { return on; }, set on(v) { on = v; if (!v) { this.motor(0); this.hiss(0); } },
+    click: () => tone(1500, 0.035, 'square', 0.025),
+    ok: () => { tone(660, 0.12); tone(990, 0.2, 'sine', 0.07, 0.12); },
+    err: () => { tone(190, 0.22, 'sawtooth', 0.05); tone(150, 0.3, 'sawtooth', 0.05, 0.2); },
+    done: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.2, 'triangle', 0.07, i * 0.13)),
+    alarm: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 700 : 950, 0.15, 'square', 0.04, i * 0.17); },
+    up: () => sweep(300, 900, 0.35), down: () => sweep(900, 300, 0.3), pop: () => sweep(900, 120, 0.12, 0.08),
+    beep: (f=880) => tone(f, 0.12, 'sine', 0.06),
+    motor(level) {   // continuous hum, level 0..1
+      if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastM) < 0.01) return; lastM = level;
+      ensureLoops(); const t = ac().currentTime;
+      motor.frequency.setTargetAtTime(45 + level * 300, t, 0.15); motorGain.gain.setTargetAtTime(level > 0.005 ? 0.02 + level * 0.05 : 0, t, 0.15);
+      motor2.frequency.setTargetAtTime((45 + level * 300) * 6, t, 0.15); motorLp.frequency.setTargetAtTime(600 + level * 2600, t, 0.2);
+    },
+    hiss(level, freq=3000) {   // steam / fan / bubbling noise, level 0..1
+      if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastH) < 0.01) return; lastH = level;
+      ensureLoops(); const t = ac().currentTime; noiseFilter.frequency.setTargetAtTime(freq, t, 0.1);
+      noiseGain.gain.setTargetAtTime(level * 0.08, t, 0.15);
+    },
+  };
+})();
+
+// ---------- tutor: step-by-step guidance with text, voice and feedback ----------
+const Tutor = (() => {
+  const el = document.createElement('div'); el.id = 'tutor';
+  el.innerHTML = '<div class="th"><b>🧑‍🏫 Lab tutor</b><span><button id="tvoice">🔊 Voice</button><button id="tsound">🎵 Sound</button></span></div>'
+    + '<div id="tstep"></div><div id="tfb"></div><div id="tbar"><i></i></div>'
+    + '<div id="rwrap"><span id="rlabel"></span><div id="rbar"><i></i></div></div><details><summary>All steps</summary><ol id="tlist"></ol></details>';
+  wrap.appendChild(el);
+  setInterval(() => { if (steps.length) api.check(undefined, true); }, 600);
+  let steps = [], i = 0, voice = true, idle = null, lastSaid = '';
+  const vbtn = $('tvoice'), sbtn = $('tsound');
+  vbtn.onclick = () => { voice = !voice; vbtn.textContent = voice ? '🔊 Voice' : '🔇 Voice'; if (!voice && window.speechSynthesis) speechSynthesis.cancel(); else speak(lastSaid); };
+  sbtn.onclick = () => { Sound.on = !Sound.on; sbtn.textContent = Sound.on ? '🎵 Sound' : '🔕 Sound'; };
+  function speak(t) {
+    lastSaid = t; if (!voice || !window.speechSynthesis || !t) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{N}\s.,!?:;%°µ()\/+-]/gu, ' '));
+          u.lang = 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
+  }
+  function render() {
+    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${s.text}</li>`).join('');
+    $('tstep').textContent = i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.';
+    el.querySelector('#tbar i').style.width = (steps.length ? i / steps.length * 100 : 0) + '%';
+  }
+  function fb(t, kind) { const f = $('tfb'); f.textContent = t; f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
+  function resetIdle() {
+    clearTimeout(idle);
+    if (i < steps.length) idle = setTimeout(() => { const h = steps[i].hint || steps[i].text; fb('💡 Hint: ' + h, 'hint'); speak('Hint. ' + h); }, 25000);
+  }
+  const api = {
+    // steps: [{text, hint, ok: () => bool}]
+    set(list, intro) { steps = list; i = 0; render(); fb('👋 ' + intro, 'hint'); lastSaid = intro + ' Step 1. ' + steps[0].text; resetIdle(); },
+    // call after every action: moves forward through every step that is now complete
+    check(praise, auto) {
+      const start = i;
+      while (i < steps.length && steps[i].ok()) i++;
+      if (i === start) { if (!auto) resetIdle(); return false; }
+      render(); const nxt = steps[i];
+      const t = (praise || ['Correct!', 'Well done!', 'Good job!', 'Perfect!'][start % 4]) + (nxt ? ' Next: ' + nxt.text : ' You completed every step. Excellent work!');
+      fb('✅ ' + t, 'good'); speak(t); nxt ? Sound.ok() : Sound.done(); resetIdle(); return true;
+    },
+    wrong(t) { fb('❌ ' + t, 'bad'); speak(t); Sound.err(); resetIdle(); },
+    warn(t) { fb('⚠️ ' + t, 'warn'); speak(t); Sound.beep(520); resetIdle(); },
+    tip(t, quiet) { fb('💡 ' + t, 'hint'); if (!quiet) speak(t); resetIdle(); },
+    run(frac, label) {   // running progress bar; frac null hides it
+      $('rwrap').style.display = frac == null ? 'none' : 'block';
+      if (frac != null) { $('rlabel').textContent = label || ''; el.querySelector('#rbar i').style.width = clamp(frac, 0, 1) * 100 + '%'; }
+    },
+    get step() { return i; },
+  };
+  return api;
+})();
+
+// a small LCD screen drawn on a canvas texture
+function makeScreen(w, h, color=0x4ade80) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: tex}));
+  const col = '#' + color.toString(16).padStart(6, '0');
+  mesh.userData.draw = (big, small='', small2='') => {
+    g.fillStyle = '#04150c'; g.fillRect(0, 0, 256, 128); g.fillStyle = col;
+    g.font = 'bold 40px monospace'; g.fillText(big, 12, 52); g.font = '20px monospace'; g.fillText(small, 12, 86); g.fillText(small2, 12, 114);
+    tex.needsUpdate = true;
+  };
+  return mesh;
+}
+
+// simple rising particles (steam, bubbles)
+function makeParticles(n, color, size=0.05) {
+  const grp = new THREE.Group(); const m = new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.6});
+  for (let k = 0; k < n; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), m); p.userData.t = Math.random(); grp.add(p); }
+  grp.visible = false; return grp;
+}
+
+// ---------- lab bench: choose the experiment, materials, reagents and safety gear ----------
+const PPE = {
+  coat: ['coat', '🥼 Lab coat', 'Protects your skin and clothes from spills.'],
+  gloves: ['gloves', '🧤 Nitrile gloves', 'Protect your hands from samples and chemicals.'],
+  goggles: ['goggles', '🥽 Safety goggles', 'Protect your eyes from splashes.'],
+  mask: ['mask', '😷 Face mask', 'Protects you from aerosols and the sample from you.'],
+  sandals: ['sandals', '🩴 Open sandals', 'Footwear.'],
+};
+const NO_SANDALS = 'Never wear open footwear in a lab. Spills and broken glass can hurt your feet. Wear closed shoes.';
+const Bench = (() => {
+  let cfg = null, exp = null, ready = false, cb = null, helpN = 0;
+  const picked = new Set();
+  const el = document.createElement('div'); el.id = 'bench'; wrap.appendChild(el);
+  const btn = document.createElement('button'); btn.id = 'benchbtn'; btn.textContent = '🧪 Lab bench'; btn.onclick = () => { el.style.display = 'block'; render(); }; wrap.appendChild(btn);
+  const all = () => cfg.cats.flatMap(c => c.items);
+  const find = id => all().find(x => x[0] === id) || [id, id, ''];
+  function render() {
+    el.innerHTML = `<h3>🧪 Lab bench: ${cfg.title}</h3><div class="bsub">1. Choose your experiment</div><div class="bexp">`
+      + cfg.exps.map(e => `<div class="card ${exp === e ? 'sel' : ''}" data-e="${e.id}"><b>${e.name}</b><span>${e.aim}</span></div>`).join('')
+      + `</div><div class="bsub">2. Take everything you need from the shelves (tap again to put it back)</div>`
+      + cfg.cats.map(c => `<div class="bcat"><b>${c.name}</b><div class="row">${c.items.map(([id, l]) => `<div class="chip ${picked.has(id) ? 'sel' : ''}" data-i="${id}">${l}</div>`).join('')}</div></div>`).join('')
+      + `<div class="row" style="margin-top:10px"><button id="bgo">✅ Start experiment</button><button id="bhelp">💡 What do I still need?</button>${ready ? '<button id="bclose">Close</button>' : ''}</div>`;
+    el.querySelectorAll('[data-e]').forEach(c => c.onclick = () => {
+      exp = cfg.exps.find(e => e.id === c.dataset.e); helpN = 0; Sound.click(); render();
+      Tutor.tip(`${exp.name}. ${exp.aim} Now pick the materials for it.`);
+    });
+    el.querySelectorAll('[data-i]').forEach(c => c.onclick = () => {
+      const id = c.dataset.i; Sound.click();
+      if (picked.has(id)) picked.delete(id); else { picked.add(id); Tutor.tip(`${find(id)[1]}: ${find(id)[2]}`, true); }
+      c.classList.toggle('sel', picked.has(id));
+    });
+    $('bgo').onclick = start; $('bhelp').onclick = help;
+    if (ready) $('bclose').onclick = () => { el.style.display = 'none'; };
+  }
+  function check() {
+    if (!exp) return {msg: 'First choose an experiment at the top.'};
+    const need = new Set(exp.need), ok = new Set(exp.ok || []);
+    const extra = [...picked].filter(x => !need.has(x) && !ok.has(x));
+    if (extra.length) { const x = extra[0]; return {msg: `Put back ${find(x)[1]}. ${(cfg.no || {})[x] || 'It is not used in this experiment.'}`}; }
+    const missing = [...need].filter(x => !picked.has(x));
+    if (missing.length) return {msg: `Not ready yet: ${missing.length} needed item${missing.length > 1 ? 's are' : ' is'} missing. ` + (missing.length <= 2 ? 'You still need ' + missing.map(m => find(m)[1]).join(' and ') + '.' : 'Tap "What do I still need?" for a hint.'), missing};
+    return null;
+  }
+  function help() {
+    if (!exp) return Tutor.tip('First choose an experiment at the top.');
+    const r = check();
+    if (!r) return Tutor.tip('You have everything. Press Start experiment!');
+    if (!r.missing) return Tutor.warn(r.msg);
+    const m = find(r.missing[helpN++ % r.missing.length]); Tutor.tip(`You need ${m[1]}. ${m[2]}`);
+  }
+  function start() {
+    const r = check(); if (r) return Tutor.wrong(r.msg);
+    ready = true; el.style.display = 'none'; Sound.done(); cb(exp);
+  }
+  return {
+    setup(c, onReady) {
+      cfg = c; cb = onReady; render();
+      Tutor.set([{text: 'Prepare your lab bench: choose the experiment, then take the right specimen, instruments, reagents and safety gear.', hint: 'Use "What do I still need?" if you are stuck.', ok: () => ready}],
+        `Welcome to the virtual ${c.title} lab! First, set up your bench.`);
+    },
+    get ready() { return ready; }, get exp() { return exp; },
+  };
+})();
+
+camera.position.set(3.4, 3.0, 4.2); controls.target.set(0, 0.7, 0);
+scene.add(at(new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.1, 1.8), mat(0xf1f5f9, 0.1, 0.5)), 0, 0.55, 0));
+const lidm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.7), mat(0x334155)); lidm.position.set(0.6, 1.15, 0); scene.add(lidm);
+const screen = makeScreen(1.1, 0.5); screen.position.set(-0.6, 0.72, 0.905); scene.add(screen);
+const pled = new THREE.MeshBasicMaterial({color:0x334155});
+scene.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), pled), 0.9, 0.4, 0.91));
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8), new THREE.MeshBasicMaterial({color:0x22c55e, transparent:true, opacity:0}));
+beam.rotation.z = Math.PI / 2; beam.position.set(0, 1.25, 0); scene.add(beam);
+const cuv = new THREE.Group(); scene.add(cuv);
+const liq = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.4, 0.18), new THREE.MeshStandardMaterial({color:0xffffff, transparent:true, opacity:0.85}));
+liq.position.y = -0.08; cuv.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 0.2), glassMat()), liq); cuv.position.set(0.6, 2.4, 0); cuv.visible = false;
+let power = false, warm = 0, inserted = null, zeroed = false, reads = 0, cuvTarget = 2.4, beamT = 0;
+const WARM_SECONDS = 5;
+const wl = $('wl'), c = $('c');
+function wlColor(w) { const col = new THREE.Color(); col.setHSL(clamp((700 - w) / 360 * 0.8, 0, 0.8), 1, 0.5); return col; }
+const ready = () => power && warm >= WARM_SECONDS;
+function needReady() {
+  if (!power) { Tutor.wrong('Switch on the Power first.'); return false; }
+  if (warm < WARM_SECONDS) { Tutor.warn('Wait. The lamp is still warming up. Readings now would drift.'); return false; }
+  return true;
+}
+$('power').onclick = () => {
+  power = !power; $('power').classList.toggle('on', power); pled.color.set(power ? 0x22c55e : 0x334155); Sound.beep(power ? 900 : 400);
+  if (power) { warm = 0; screen.userData.draw('WARM UP', 'lamp heating'); Tutor.tip('Lamp warming up. A stable lamp gives stable readings.'); }
+  else { screen.userData.draw('', ''); Sound.hiss(0); Tutor.run(null); }
+};
+wl.oninput = () => { $('wlv').textContent = wl.value; beam.material.color = wlColor(+wl.value); Sound.click(); };
+wl.onchange = () => {
+  if (zeroed) { zeroed = false; Tutor.warn('You changed the wavelength, so the zero is lost. Insert the blank and Set zero again.'); }
+  else if (Math.abs(+wl.value - LAMBDA) > 10 && Tutor.step === 1) Tutor.tip(`Not quite. This sample absorbs most near ${LAMBDA} nm. Try within 10 nm of it.`);
+  else Tutor.check(`Good choice. ${LAMBDA} nm is where this sample absorbs most, called lambda max.`);
+  if (ready()) screen.userData.draw('A ---', wl.value + ' nm');
+};
+c.oninput = () => { $('cv').textContent = c.value; if (inserted === 'sample') tint(); };
+function tint() { const k = clamp(+c.value / 120, 0, 1), col = EXP ? EXP.col : [1, 0.3, 0.6]; liq.material.color.setRGB(1 - (1 - col[0]) * k, 1 - (1 - col[1]) * k, 1 - (1 - col[2]) * k); }
+function insert(kind) {
+  if (!needReady()) return;
+  inserted = kind; cuv.visible = true; cuv.position.y = 2.4; cuvTarget = 1.25; Sound.down();
+  if (kind === 'blank') liq.material.color.set(0xffffff); else tint();
+  if (kind === 'sample' && !zeroed) Tutor.warn('Wait! You have not set zero with the blank yet. Insert the BLANK first.');
+  else Tutor.check(kind === 'blank' ? 'Blank inserted. It has everything except the coloured substance.' : 'Sample inserted.');
+}
+$('blank').onclick = () => insert('blank');
+$('sample').onclick = () => insert('sample');
+$('zero').onclick = () => {
+  if (!needReady()) return;
+  if (inserted !== 'blank') return Tutor.wrong('Set zero only with the BLANK inside. Zeroing on the sample would make its absorbance zero.');
+  zeroed = true; Sound.beep(); screen.userData.draw('A 0.000', wl.value + ' nm', 'T 100.0%'); Tutor.check('Zero set. Now the machine ignores the cuvette and solvent.');
+};
+$('read').onclick = () => {
+  if (!needReady()) return;
+  if (!inserted) return Tutor.wrong('Insert a cuvette first.');
+  beamT = 1; Sound.up();
+  if (inserted === 'blank') { screen.userData.draw(zeroed ? 'A 0.000' : 'A 0.120', wl.value + ' nm'); return Tutor.tip('That is the blank. Insert the sample to measure it.'); }
+  const peak = Math.exp(-((((+wl.value) - LAMBDA) / 60) ** 2));
+  const A = 15000 * (+c.value) / 1e6 * peak + (zeroed ? 0 : 0.12);
+  screen.userData.draw('A ' + A.toFixed(3), wl.value + ' nm', 'T ' + (Math.pow(10, -A) * 100).toFixed(1) + '%');
+  msg(`Beer-Lambert law: A = ε × l × c. Absorbance <b>${A.toFixed(3)}</b>.`);
+  if (!zeroed) return Tutor.wrong('Your reading includes a +0.120 error because you did not zero with a blank.');
+  reads++;
+  if (A > 2) Tutor.warn('Absorbance above 2 is not reliable. Dilute the sample and read again.');
+  else if (!Tutor.check(`Reading done: absorbance ${A.toFixed(2)}. Try a higher concentration and read again; absorbance rises in proportion.`))
+    Tutor.tip(`Absorbance ${A.toFixed(2)}. Double the concentration and the absorbance doubles.`, true);
+};
+const BENCH = {title: 'spectrophotometer',
+ no: {sandals: NO_SANDALS, tissue: 'Paper tissue scratches cuvettes. Use lint-free wipes.'},
+ exps: [
+  {id: 'glucose', name: '🍬 Blood glucose (GOD-POD)', aim: 'The enzyme reagent turns pink in proportion to glucose.', lambda: 505, col: [1, 0.55, 0.7],
+   need: ['serum', 'godpod', 'dwater', 'cuvette', 'pipette', 'coat', 'gloves', 'p_frost'], ok: ['goggles', 'wipe', 'standard', 'tubes']},
+  {id: 'protein', name: '🥚 Total protein (Biuret)', aim: 'Biuret reagent turns violet with protein.', lambda: 540, col: [0.7, 0.5, 1],
+   need: ['serum', 'biuret', 'dwater', 'cuvette', 'pipette', 'coat', 'gloves', 'goggles', 'p_frost'], ok: ['wipe', 'standard', 'tubes']},
+  {id: 'od600', name: '🦠 Bacterial growth (OD600)', aim: 'Cloudiness at 600 nm shows how many bacteria have grown.', lambda: 600, col: [0.92, 0.88, 0.72],
+   need: ['culture', 'lb', 'cuvette', 'pipette', 'coat', 'gloves', 'p_frost'], ok: ['goggles', 'wipe', 'tubes']},
+ ],
+ cats: [
+  {name: '🧫 Samples', items: [['serum', '🩸 Serum sample', 'The clear liquid part of clotted blood.'], ['culture', '🦠 Bacterial culture', 'Bacteria growing in broth.']]},
+  {name: '🧪 Reagents and blanks', items: [['godpod', 'GOD-POD glucose reagent', 'Enzymes that make a pink colour with glucose.'], ['biuret', 'Biuret reagent', 'Copper in alkali: violet with protein. Corrosive.'],
+    ['dwater', 'Distilled water', 'Used to make the reagent blank.'], ['lb', 'Sterile LB broth', 'The blank for OD600: the same broth without bacteria.'], ['standard', 'Standard solution', 'A known concentration to compare with.']]},
+  {name: '🔧 Instruments', items: [['cuvette', 'Cuvettes', 'Clear cells that hold the liquid in the light beam.'], ['pipette', 'Micropipette and tips', 'Measures exact volumes.'],
+    ['tubes', 'Test tubes', 'For mixing sample and reagent.'], ['wipe', 'Lint-free wipes', 'Clean the cuvette without scratching.'], ['tissue', 'Paper tissue', 'Ordinary tissue.']]},
+  {name: '🛡️ Safety gear', items: [PPE.coat, PPE.gloves, PPE.goggles, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_frost', 'Hold cuvettes by the frosted sides', 'Fingerprints on the clear sides block light and change the reading.']]},
+ ]};
+let EXP = null, LAMBDA = 540;
+Bench.setup(BENCH, exp => {
+  EXP = exp; LAMBDA = exp.lambda;
+  const steps = [
+  {text: 'Press Power and wait for the lamp to warm up.', hint: 'The Power button is at the top of the left panel.', ok: ready},
+  {text: `Set the wavelength to about ${exp.lambda} nm.`, hint: `${exp.aim} Its absorbance peak is near ${exp.lambda} nm.`, ok: () => ready() && Math.abs(+wl.value - LAMBDA) <= 10},
+  {text: 'Insert the BLANK cuvette.', ok: () => inserted === 'blank'},
+  {text: 'Press Set zero.', ok: () => zeroed},
+  {text: 'Insert the SAMPLE cuvette.', ok: () => zeroed && inserted === 'sample'},
+  {text: 'Press Read.', ok: () => reads > 0},
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
+screen.userData.draw('', ''); beam.material.color = wlColor(400);
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  if (power && warm < WARM_SECONDS) {
+    warm += dt; Sound.hiss(0.25, 1200); Tutor.run(warm / WARM_SECONDS, 'Lamp warming up…');
+    if (warm >= WARM_SECONDS) { Sound.hiss(0.08, 1200); Tutor.run(null); screen.userData.draw('READY', wl.value + ' nm'); Tutor.check('The lamp is stable now.'); }
+  }
+  if (beamT > 0) { beamT -= 1 / 50; beam.material.opacity = 0.8 * Math.max(beamT, 0); }
+  cuv.position.y += (cuvTarget - cuv.position.y) * 0.08;
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+<script>setTimeout(()=>{if(!window.__lab3d_ok){const e=document.getElementById('err');e.style.display='flex';e.style.background='rgba(11,16,34,.92)';e.textContent='3D could not load (WebGL or internet blocked). Please check your connection and reload the page.';}},6000);</script>

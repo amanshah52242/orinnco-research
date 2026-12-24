@@ -1,0 +1,1089 @@
+<meta charset="utf-8"><meta name="robots" content="noindex">
+<style>
+  html,body{margin:0;background:#0b1022;font-family:system-ui,sans-serif;color:#e2e8ff;overflow:hidden}
+  #wrap{position:relative;width:100%;height:560px}
+  canvas{display:block}
+  #ui{position:absolute;left:12px;top:12px;width:236px;max-height:calc(100% - 24px);overflow:auto;background:rgba(15,23,42,.9);
+      border:1px solid #2b3550;border-radius:12px;padding:10px 12px;font-size:13px;box-sizing:border-box}
+  #ui h4{margin:0 0 6px;color:#7dd3fc;font-size:14px}
+  #ui label{display:block;margin-top:8px}
+  #ui input[type=range]{width:100%}
+  #ui button,#tutor button{margin:4px 4px 0 0;padding:5px 9px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;
+      color:#e2e8ff;cursor:pointer;font-size:12px}
+  #ui button:hover{background:#1d3461}
+  #ui button.on{background:#38bdf8;color:#04111f}
+  #ui .row{display:flex;flex-wrap:wrap}
+  #msg{margin-top:8px;padding:6px 8px;border-radius:8px;background:#13203d;min-height:18px;font-size:12px}
+  #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;font-size:11px;color:#94a3b8;white-space:nowrap}
+  #view{position:absolute;right:12px;top:12px;width:150px;height:150px;border-radius:50%;border:6px solid #111;background:#fff}
+  #tutor{position:absolute;right:12px;bottom:26px;width:290px;max-height:330px;overflow:auto;background:rgba(15,23,42,.92);
+      border:1px solid #2b3550;border-radius:12px;padding:9px 11px;font-size:12.5px;box-sizing:border-box}
+  #tutor .th{display:flex;justify-content:space-between;align-items:center;color:#fbbf24}
+  #tutor .th button{margin:0 0 0 4px;padding:2px 6px;font-size:11px}
+  #tstep{margin-top:6px;font-weight:600;color:#e0f2fe}
+  #tfb{margin-top:6px;padding:6px 8px;border-radius:8px;background:#13203d;transition:background .3s}
+  #tfb.good{background:#064e3b}#tfb.bad{background:#7f1d1d}#tfb.warn{background:#78350f}#tfb.hint{background:#1e3a5f}
+  /* MOBILE_LAYOUT: small screens get a compact control panel on top and the tutor at the bottom */
+  @media (max-width: 640px) {
+    #ui{left:6px;right:6px;top:6px;width:auto;max-height:36%;font-size:12px;padding:8px 10px}
+    #tutor{left:6px;right:6px;bottom:22px;width:auto;max-height:30%;font-size:12px}
+    #view{width:84px;height:84px;top:auto;bottom:calc(30% + 30px);right:8px;border-width:4px}
+    #hint{display:none}
+  }
+  #tbar,#rbar{height:6px;border-radius:4px;background:#1e293b;margin-top:7px;overflow:hidden}
+  #tbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#a78bfa);transition:width .4s}
+  #rwrap{display:none;margin-top:7px;font-size:11.5px;color:#a7f3d0}
+  #rbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#facc15)}
+  #tutor summary{margin-top:6px;cursor:pointer;color:#94a3b8;font-size:11.5px}
+  #tlist{margin:4px 0 0;padding-left:18px;color:#94a3b8;font-size:11.5px}
+  #tlist li.done{color:#4ade80;text-decoration:line-through}
+  #tlist li.cur{color:#fde68a;font-weight:600}
+  .shake{animation:shk .35s}
+  @keyframes shk{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+  #bench{position:absolute;inset:0;z-index:4;overflow:auto;background:rgba(6,10,26,.96);padding:14px 314px 14px 16px;box-sizing:border-box;font-size:13px}
+  #bench h3{margin:0 0 6px;color:#7dd3fc}
+  #bench .bsub{margin:10px 0 6px;color:#fbbf24;font-weight:600}
+  #bench .bexp{display:flex;flex-wrap:wrap;gap:8px}
+  #bench .card{flex:1 1 170px;border:1px solid #2b3550;border-radius:10px;padding:8px;cursor:pointer;background:#111a33}
+  #bench .card span{display:block;color:#94a3b8;font-size:12px;margin-top:3px}
+  #bench .card.sel,#bench .chip.sel{border-color:#22c55e;background:#0f3d2a}
+  #bench .bcat{margin-top:8px}
+  #bench .chip{margin:4px 6px 0 0;padding:5px 9px;border:1px solid #2b3550;border-radius:999px;cursor:pointer;background:#111a33;font-size:12.5px}
+  #bench .row{display:flex;flex-wrap:wrap}
+  #bench button{margin:4px 6px 0 0;padding:6px 11px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;color:#e2e8ff;cursor:pointer}
+  #benchbtn{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:3;padding:5px 11px;border-radius:8px;border:1px solid #fbbf24;background:#2a1f05;color:#fde68a;cursor:pointer;font-size:12px}
+  #tutor{z-index:5}
+  #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;color:#fca5a5}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+
+<style>
+  #ui{width:250px}
+  #ui .set{margin-top:6px;font-size:11.5px;color:#a5b4fc;line-height:1.45}
+  #ui .status{margin-top:6px;font-size:12px;color:#fde68a}
+  #ui .badge{display:inline-block;margin:2px 4px 0 0;padding:1px 7px;border-radius:999px;background:#13203d;border:1px solid #2b3550;font-size:11px}
+  #tutor{max-height:300px}
+  #why{margin-top:6px;font-size:11.5px;color:#94a3b8}
+</style>
+
+<style>
+  #ui{width:262px}
+  #ui .set{margin-top:6px;font-size:11.5px;color:#a5b4fc;line-height:1.45}
+  #ui .status{margin-top:6px;font-size:12px;color:#fde68a}
+  #ui .badge{display:inline-block;margin:2px 4px 0 0;padding:1px 7px;border-radius:999px;background:#13203d;border:1px solid #2b3550;font-size:11px}
+  #ui .lab{margin-top:10px;font-weight:700;color:#fbbf24;font-size:12px}
+  #ui select,#ui input[type=number]{background:#0b1022;color:#e2e8ff;border:1px solid #2b3550;border-radius:6px;padding:3px 4px;font-size:12px}
+  #ui select{width:100%;margin-top:3px}
+  #ui input[type=number]{width:64px}
+  #ui .pv{display:flex;align-items:center;gap:6px}
+  #ui .u{color:#64748b;font-size:11px}
+  #ui .proto{margin-top:6px;padding:6px 8px;border-radius:8px;background:#0f2a1f;border:1px solid #14532d;color:#bbf7d0;font-size:11.5px}
+  #ui .flash{outline:2px solid #f87171;border-radius:6px}
+  .acts{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
+  .acts button{margin:0!important;text-align:left;font-size:11.5px!important;padding:6px 7px!important}
+  .acts button.hl{animation:pulse 1s infinite;border-color:#fbbf24!important}
+  .acts button.ok{border-color:#22c55e!important}
+  @keyframes pulse{50%{box-shadow:0 0 0 3px rgba(251,191,36,.55)}}
+  #tutor{max-height:280px}
+  #why{margin-top:6px;font-size:11.5px;color:#94a3b8}
+  #res{display:none;position:absolute;left:50%;top:12px;transform:translateX(-50%);width:330px;max-height:calc(100% - 40px);overflow:auto;
+       background:rgba(15,23,42,.96);border:1px solid #38bdf8;border-radius:12px;padding:10px 12px;font-size:12.5px;z-index:5;box-sizing:border-box}
+  #res h4{margin:0 0 6px;color:#7dd3fc;font-size:14px;display:flex;justify-content:space-between}
+  #res h4 button{background:none;border:0;color:#94a3b8;cursor:pointer;font-size:14px}
+  #res .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-weight:700;font-size:11.5px;margin:4px 0}
+  #res .good{background:#064e3b;color:#a7f3d0}#res .warn{background:#78350f;color:#fde68a}#res .bad{background:#7f1d1d;color:#fecaca}
+  #res table{width:100%;border-collapse:collapse;margin:6px 0}#res td{padding:2px 4px;border-bottom:1px solid #1e293b;vertical-align:top}
+  #res td:first-child{color:#94a3b8}
+  #res .score{margin-top:8px;padding:6px 8px;border-radius:8px;background:#13203d;color:#fde68a}
+  /* phones: the action buttons come first in the panel so they are visible without scrolling */
+  @media (max-width: 640px){ #res{width:auto;left:6px;right:6px;transform:none;top:auto;bottom:calc(27% + 30px);max-height:45%}
+    #ui{display:flex;flex-direction:column;max-height:47%} #ui > *{flex:none} #mname{order:-2} #actbox{order:-1} #mcat{display:none}
+    #actbox .lab{margin-top:2px} .acts{grid-template-columns:1fr 1fr 1fr} .acts button{font-size:10.5px!important;padding:5px!important}
+    #tutor{max-height:27%} }
+</style>
+
+<div id="wrap"><div id="ui"><h4 id="mname"></h4><div id="mcat" class="set"></div>
+ <div class="lab">1 · Sample / task</div><select id="smp"></select>
+ <div id="proto" class="proto"></div>
+ <div id="params"></div>
+ <div id="actbox"><div class="lab">2 · Machine actions</div><div class="acts" id="acts"></div></div>
+ <div id="msg"></div><div id="status" class="status"></div><div id="sets" class="set"></div>
+ <div class="row"><button id="reset">↺ Restart practical</button></div></div>
+ <div id="res"></div>
+ <div id="hint">Use the actions on the left, or click the door and the screen on the machine · Drag to rotate · Scroll to zoom</div><div id="err"></div></div>
+<script type="module">
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const wrap = document.getElementById('wrap');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+wrap.prepend(renderer.domElement);
+window.__lab3d_ok = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1022);
+const camera = new THREE.PerspectiveCamera(40, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(4, 6, 5); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.MeshStandardMaterial({color:0x111827}));
+floor.rotation.x = -Math.PI/2; scene.add(floor);
+const grid = new THREE.PolarGridHelper(6, 12, 6, 48, 0x1e3a5f, 0x1e3a5f); grid.position.y = 0.002; scene.add(grid);
+const mat = (c, m=0.3, r=0.5) => new THREE.MeshStandardMaterial({color:c, metalness:m, roughness:r});
+const glassMat = (c=0xe0f2fe, o=0.45) => new THREE.MeshStandardMaterial({color:c, transparent:true, opacity:o, roughness:0.1});
+const at = (m, x, y, z, rx=0, ry=0, rz=0) => { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; };
+const $ = id => document.getElementById(id);
+const msg = t => { const m = $('msg'); if (m) m.innerHTML = t; };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+let _lt = 0;
+const frameDt = t => { const d = _lt ? Math.min((t - _lt) / 1000, 0.1) : 1 / 60; _lt = t; return d; };
+window.addEventListener('resize', () => {
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+  camera.aspect = wrap.clientWidth / wrap.clientHeight; camera.updateProjectionMatrix();
+});
+
+// ---------- sound (Web Audio, starts after the first click) ----------
+const Sound = (() => {
+  let ctx = null, armed = false, on = true, motor = null, motorGain = null, noiseGain = null, noiseFilter = null, motor2 = null, motorLp = null;
+  addEventListener('pointerdown', () => { armed = true; ac(); ctx.resume(); }, {capture: true});
+  function ac() { return ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)()); }
+  function tone(f, d=0.12, type='sine', vol=0.07, when=0) {
+    if (!armed || !on) return; const c = ac(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime + when;
+    o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.03);
+  }
+  function sweep(f1, f2, d=0.3, vol=0.06) {
+    if (!armed || !on) return; const c = ac(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.03);
+  }
+  function ensureLoops() {
+    const c = ac(); if (motor) return;
+    motor = c.createOscillator(); motor.type = 'sawtooth'; motorGain = c.createGain(); motorGain.gain.value = 0;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+    motor.connect(lp).connect(motorGain).connect(c.destination); motor.start();
+    // a motor also whines at a higher harmonic that rises with speed, like a real rotor
+    motor2 = c.createOscillator(); motor2.type = 'sine'; const m2g = c.createGain(); m2g.gain.value = 0.35; motor2.connect(m2g).connect(lp); motor2.start(); motorLp = lp;
+    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    noiseFilter = c.createBiquadFilter(); noiseFilter.type = 'bandpass'; noiseFilter.frequency.value = 3000; noiseFilter.Q.value = 0.7;
+    noiseGain = c.createGain(); noiseGain.gain.value = 0; src.connect(noiseFilter).connect(noiseGain).connect(c.destination); src.start();
+  }
+  let lastM = -1, lastH = -1;
+  return {
+    get on() { return on; }, set on(v) { on = v; if (!v) { this.motor(0); this.hiss(0); } },
+    click: () => tone(1500, 0.035, 'square', 0.025),
+    ok: () => { tone(660, 0.12); tone(990, 0.2, 'sine', 0.07, 0.12); },
+    err: () => { tone(190, 0.22, 'sawtooth', 0.05); tone(150, 0.3, 'sawtooth', 0.05, 0.2); },
+    done: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.2, 'triangle', 0.07, i * 0.13)),
+    alarm: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 700 : 950, 0.15, 'square', 0.04, i * 0.17); },
+    up: () => sweep(300, 900, 0.35), down: () => sweep(900, 300, 0.3), pop: () => sweep(900, 120, 0.12, 0.08),
+    beep: (f=880) => tone(f, 0.12, 'sine', 0.06),
+    motor(level) {   // continuous hum, level 0..1
+      if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastM) < 0.01) return; lastM = level;
+      ensureLoops(); const t = ac().currentTime;
+      motor.frequency.setTargetAtTime(45 + level * 300, t, 0.15); motorGain.gain.setTargetAtTime(level > 0.005 ? 0.02 + level * 0.05 : 0, t, 0.15);
+      motor2.frequency.setTargetAtTime((45 + level * 300) * 6, t, 0.15); motorLp.frequency.setTargetAtTime(600 + level * 2600, t, 0.2);
+    },
+    hiss(level, freq=3000) {   // steam / fan / bubbling noise, level 0..1
+      if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastH) < 0.01) return; lastH = level;
+      ensureLoops(); const t = ac().currentTime; noiseFilter.frequency.setTargetAtTime(freq, t, 0.1);
+      noiseGain.gain.setTargetAtTime(level * 0.08, t, 0.15);
+    },
+  };
+})();
+
+// ---------- tutor: step-by-step guidance with text, voice and feedback ----------
+const Tutor = (() => {
+  const el = document.createElement('div'); el.id = 'tutor';
+  el.innerHTML = '<div class="th"><b>🧑‍🏫 Lab tutor</b><span><button id="tvoice">🔊 Voice</button><button id="tsound">🎵 Sound</button></span></div>'
+    + '<div id="tstep"></div><div id="tfb"></div><div id="tbar"><i></i></div>'
+    + '<div id="rwrap"><span id="rlabel"></span><div id="rbar"><i></i></div></div><details><summary>All steps</summary><ol id="tlist"></ol></details>';
+  wrap.appendChild(el);
+  setInterval(() => { if (steps.length) api.check(undefined, true); }, 600);
+  let steps = [], i = 0, voice = true, idle = null, lastSaid = '';
+  const vbtn = $('tvoice'), sbtn = $('tsound');
+  vbtn.onclick = () => { voice = !voice; vbtn.textContent = voice ? '🔊 Voice' : '🔇 Voice'; if (!voice && window.speechSynthesis) speechSynthesis.cancel(); else speak(lastSaid); };
+  sbtn.onclick = () => { Sound.on = !Sound.on; sbtn.textContent = Sound.on ? '🎵 Sound' : '🔕 Sound'; };
+  function speak(t) {
+    lastSaid = t; if (!voice || !window.speechSynthesis || !t) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{N}\s.,!?:;%°µ()\/+-]/gu, ' '));
+          u.lang = 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
+  }
+  function render() {
+    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${s.text}</li>`).join('');
+    $('tstep').textContent = i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.';
+    el.querySelector('#tbar i').style.width = (steps.length ? i / steps.length * 100 : 0) + '%';
+  }
+  function fb(t, kind) { const f = $('tfb'); f.textContent = t; f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
+  function resetIdle() {
+    clearTimeout(idle);
+    if (i < steps.length) idle = setTimeout(() => { const h = steps[i].hint || steps[i].text; fb('💡 Hint: ' + h, 'hint'); speak('Hint. ' + h); }, 25000);
+  }
+  const api = {
+    // steps: [{text, hint, ok: () => bool}]
+    set(list, intro) { steps = list; i = 0; render(); fb('👋 ' + intro, 'hint'); lastSaid = intro + ' Step 1. ' + steps[0].text; resetIdle(); },
+    // call after every action: moves forward through every step that is now complete
+    check(praise, auto) {
+      const start = i;
+      while (i < steps.length && steps[i].ok()) i++;
+      if (i === start) { if (!auto) resetIdle(); return false; }
+      render(); const nxt = steps[i];
+      const t = (praise || ['Correct!', 'Well done!', 'Good job!', 'Perfect!'][start % 4]) + (nxt ? ' Next: ' + nxt.text : ' You completed every step. Excellent work!');
+      fb('✅ ' + t, 'good'); speak(t); nxt ? Sound.ok() : Sound.done(); resetIdle(); return true;
+    },
+    wrong(t) { fb('❌ ' + t, 'bad'); speak(t); Sound.err(); resetIdle(); },
+    warn(t) { fb('⚠️ ' + t, 'warn'); speak(t); Sound.beep(520); resetIdle(); },
+    tip(t, quiet) { fb('💡 ' + t, 'hint'); if (!quiet) speak(t); resetIdle(); },
+    run(frac, label) {   // running progress bar; frac null hides it
+      $('rwrap').style.display = frac == null ? 'none' : 'block';
+      if (frac != null) { $('rlabel').textContent = label || ''; el.querySelector('#rbar i').style.width = clamp(frac, 0, 1) * 100 + '%'; }
+    },
+    get step() { return i; },
+  };
+  return api;
+})();
+
+// a small LCD screen drawn on a canvas texture
+function makeScreen(w, h, color=0x4ade80) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: tex}));
+  const col = '#' + color.toString(16).padStart(6, '0');
+  mesh.userData.draw = (big, small='', small2='') => {
+    g.fillStyle = '#04150c'; g.fillRect(0, 0, 256, 128); g.fillStyle = col;
+    g.font = 'bold 40px monospace'; g.fillText(big, 12, 52); g.font = '20px monospace'; g.fillText(small, 12, 86); g.fillText(small2, 12, 114);
+    tex.needsUpdate = true;
+  };
+  return mesh;
+}
+
+// simple rising particles (steam, bubbles)
+function makeParticles(n, color, size=0.05) {
+  const grp = new THREE.Group(); const m = new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.6});
+  for (let k = 0; k < n; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), m); p.userData.t = Math.random(); grp.add(p); }
+  grp.visible = false; return grp;
+}
+
+
+// ---------- realistic machine sounds (synthesised with Web Audio) ----------
+const MachineSound = (() => {
+  const PROFILES = {
+    generic:     {L: [{t:'hum', v:.10, w:'on'}, {t:'fan', v:.12, f:600, w:'on'}, {t:'motor', v:.25, f0:30, f1:90, wh:4, lp:1200, w:'run'}], end:'beep3'},
+    quiet:       {L: [], end:'beep'},
+    centrifuge:  {L: [{t:'hum', v:.08, w:'on'}, {t:'fan', v:.10, f:500, w:'on'},
+                      {t:'motor', v:.55, f0:14, f1:155, wh:7, lp:3400, up:4, dn:5, w:'run'}, {t:'wind', v:.40, f:700, w:'run'}],
+                  start:'latch', end:'beep3'},
+    incubator:   {L: [{t:'fan', v:.14, f:520, w:'on'}, {t:'hum', v:.05, w:'on'}, {t:'tick', every:7, v:.5, w:'on'}], end:'beep'},
+    shakerinc:   {L: [{t:'fan', v:.14, f:520, w:'on'}, {t:'orbit', v:.22, rate:3, f:600, w:'run'}, {t:'motor', v:.12, f0:20, f1:50, wh:3, lp:500, w:'run'},
+                      {t:'tick', every:7, v:.4, w:'on'}], end:'beep'},
+    glovebox:    {L: [{t:'fan', v:.12, f:480, w:'on'}, {t:'rumble', v:.15, f:22, w:'run'}, {t:'hiss', v:.06, f:2500, w:'run'}], end:'beep'},
+    autoclave:   {L: [{t:'hum', v:.08, w:'on'}, {t:'hiss', v:.30, f:2600, grow:1, w:'run'}, {t:'bubble', rate:5, v:.25, w:'run'},
+                      {t:'tick', every:5, v:.35, w:'run'}], start:'latch', end:'release'},
+    oven:        {L: [{t:'fan', v:.20, f:450, w:'on'}, {t:'hum', v:.10, f:100, w:'on'}, {t:'tick', every:6, v:.5, w:'run'}], end:'ding'},
+    fridge:      {L: [{t:'comp', v:.22, w:'on'}, {t:'fan', v:.08, f:400, w:'on'}], end:'beep'},
+    ult:         {L: [{t:'comp', v:.32, w:'on'}, {t:'fan', v:.16, f:450, w:'on'}, {t:'hum', v:.06, w:'on'}], end:'beep'},
+    waterbath:   {L: [{t:'hum', v:.06, w:'on'}, {t:'tick', every:5, v:.4, w:'on'}, {t:'bubble', rate:3, v:.22, w:'run'},
+                      {t:'motor', v:.10, f0:40, f1:48, wh:3, lp:400, w:'run'}], end:'beep'},
+    hotplate:    {L: [{t:'tick', every:4, v:.45, w:'on'}, {t:'bubble', rate:2, v:.12, w:'run'}, {t:'motor', v:.10, f0:15, f1:35, wh:3, lp:350, w:'run'}], end:'beep'},
+    boil:        {L: [{t:'tick', every:5, v:.4, w:'on'}, {t:'bubble', rate:7, v:.28, w:'run'}, {t:'drip', rate:.8, v:.25, w:'run'}], end:'beep'},
+    vortex:      {L: [{t:'buzz', v:.26, f:46, trem:9, w:'run'}, {t:'motor', v:.18, f0:30, f1:46, wh:5, lp:1500, up:.3, dn:.6, w:'run'}], end:''},
+    shaker:      {L: [{t:'orbit', v:.26, rate:2.8, f:550, w:'run'}, {t:'motor', v:.15, f0:20, f1:45, wh:3, lp:500, w:'run'}], end:'beep'},
+    stirrer:     {L: [{t:'motor', v:.14, f0:10, f1:28, wh:4, lp:420, up:1.5, dn:2, w:'run'}, {t:'orbit', v:.08, rate:6, f:900, w:'run'}], end:''},
+    sonicator:   {L: [{t:'fan', v:.08, f:500, w:'on'}, {t:'whine', v:.10, f0:7800, f1:8200, w:'run'}, {t:'hiss', v:.16, f:4000, w:'run'},
+                      {t:'pulse', rate:1, k:'click', v:.4, w:'run'}], end:'beep'},
+    homogenizer: {L: [{t:'motor', v:.45, f0:60, f1:420, wh:5, lp:5000, up:1.5, dn:2.5, w:'run'}, {t:'wind', v:.22, f:1800, w:'run'}], end:''},
+    hpump:       {L: [{t:'hum', v:.10, w:'on'}, {t:'pulse', rate:2.2, k:'thump', v:.55, w:'run'}, {t:'hiss', v:.10, f:3000, w:'run'}], end:'beep3'},
+    hplc:        {L: [{t:'fan', v:.10, f:550, w:'on'}, {t:'hum', v:.05, w:'on'}, {t:'pulse', rate:1.6, k:'click', v:.35, w:'run'},
+                      {t:'stepper', rate:.25, v:.18, w:'run'}], start:'stepper', end:'beep3'},
+    lcms:        {L: [{t:'fan', v:.12, f:550, w:'on'}, {t:'whine', v:.05, f0:300, f1:1000, up:6, w:'on'}, {t:'rumble', v:.08, f:24, w:'on'},
+                      {t:'pulse', rate:1.6, k:'click', v:.30, w:'run'}, {t:'stepper', rate:.25, v:.15, w:'run'}], start:'stepper', end:'beep3'},
+    gc:          {L: [{t:'fan', v:.26, f:420, w:'on'}, {t:'tick', every:3, v:.35, w:'run'}, {t:'hiss', v:.05, f:5000, w:'run'}], end:'beep3'},
+    massspec:    {L: [{t:'rumble', v:.14, f:24, w:'on'}, {t:'whine', v:.06, f0:300, f1:1000, up:6, w:'on'}, {t:'fan', v:.12, f:600, w:'on'},
+                      {t:'hiss', v:.06, f:3500, w:'run'}], end:'beep3'},
+    aas:         {L: [{t:'fan', v:.12, f:550, w:'on'}, {t:'flame', v:.30, w:'run'}, {t:'hiss', v:.06, f:3000, w:'run'}, {t:'stepper', rate:.3, v:.12, w:'run'}],
+                  start:'ignite', end:'beep'},
+    icp:         {L: [{t:'fan', v:.18, f:500, w:'on'}, {t:'hum', v:.12, f:120, w:'run'}, {t:'hiss', v:.18, f:2200, w:'run'}, {t:'pulse', rate:1.2, k:'click', v:.25, w:'run'}],
+                  start:'ignite', end:'beep'},
+    spectro:     {L: [{t:'fan', v:.10, f:650, w:'on'}, {t:'hum', v:.05, f:100, w:'on'}, {t:'stepper', rate:.9, v:.16, w:'run'}], end:'beep'},
+    reader:      {L: [{t:'fan', v:.10, f:650, w:'on'}, {t:'pulse', rate:6, k:'click', v:.22, w:'run'}, {t:'stepper', rate:.4, v:.14, w:'run'}], end:'beep3'},
+    washer:      {L: [{t:'fan', v:.08, f:600, w:'on'}, {t:'pulse', rate:1.4, k:'thump', v:.30, w:'run'}, {t:'hiss', v:.10, f:1800, w:'run'}, {t:'stepper', rate:.5, v:.12, w:'run'}], end:'beep3'},
+    analyzer:    {L: [{t:'fan', v:.16, f:550, w:'on'}, {t:'hum', v:.05, w:'on'}, {t:'stepper', rate:1.4, v:.20, w:'run'}, {t:'pulse', rate:2, k:'click', v:.22, w:'run'},
+                      {t:'hiss', v:.04, f:2500, w:'run'}], end:'chime'},
+    clinbench:   {L: [{t:'fan', v:.10, f:600, w:'on'}, {t:'pulse', rate:1.5, k:'thump', v:.25, w:'run'}, {t:'stepper', rate:.4, v:.12, w:'run'}], end:'chime'},
+    handheld:    {L: [{t:'beat', rate:1, v:.25, w:'run'}], end:'beep3'},
+    meter:       {L: [{t:'hum', v:.03, w:'on'}], end:'beep'},
+    balance:     {L: [], end:'beep'},
+    cycler:      {L: [{t:'fan', v:.20, f:620, w:'on', mod:6}, {t:'whine', v:.03, f0:1900, f1:2100, w:'run'}, {t:'hum', v:.04, w:'on'}], start:'latch', end:'chime'},
+    gel:         {L: [{t:'buzz', v:.05, f:100, trem:0, w:'run'}, {t:'bubble', rate:4, v:.10, w:'run'}], start:'beep', end:'beep3'},
+    imaging:     {L: [{t:'fan', v:.10, f:600, w:'on'}, {t:'hum', v:.12, f:120, w:'run'}], end:'shutter'},
+    microscope:  {L: [{t:'hum', v:.04, f:100, w:'on'}], end:''},
+    confocal:    {L: [{t:'fan', v:.16, f:600, w:'on'}, {t:'stepper', rate:1.5, v:.10, w:'run'}], end:'beep'},
+    em:          {L: [{t:'rumble', v:.16, f:24, w:'on'}, {t:'whine', v:.06, f0:300, f1:1000, up:6, w:'on'}, {t:'fan', v:.12, f:600, w:'on'}, {t:'hum', v:.08, f:100, w:'run'}], end:'beep'},
+    bioreactor:  {L: [{t:'hum', v:.06, w:'on'}, {t:'motor', v:.18, f0:15, f1:40, wh:4, lp:600, up:2, dn:3, w:'run'}, {t:'bubble', rate:5, v:.18, w:'run'},
+                      {t:'pulse', rate:.5, k:'thump', v:.18, w:'run'}], end:'beep'},
+    airlift:     {L: [{t:'hum', v:.06, w:'on'}, {t:'bubble', rate:11, v:.22, w:'run'}, {t:'hiss', v:.10, f:1500, w:'run'}], end:'beep'},
+    freezedryer: {L: [{t:'comp', v:.24, w:'on'}, {t:'rumble', v:.22, f:25, w:'run'}], end:'beep3'},
+    spraydryer:  {L: [{t:'fan', v:.34, f:700, w:'on'}, {t:'hum', v:.10, w:'on'}, {t:'hiss', v:.14, f:2500, w:'run'}, {t:'pulse', rate:1.2, k:'thump', v:.15, w:'run'}], end:'beep3'},
+    tff:         {L: [{t:'pulse', rate:3, k:'thump', v:.30, w:'run'}, {t:'motor', v:.14, f0:20, f1:50, wh:3, lp:500, w:'run'}, {t:'hiss', v:.05, f:1500, w:'run'}], end:'beep'},
+    vacpump:     {L: [{t:'rumble', v:.40, f:24, w:'run'}, {t:'hiss', v:.06, f:2000, w:'run'}], start:'latch', end:''},
+    burner:      {L: [{t:'flame', v:.40, w:'flame'}, {t:'hiss', v:.06, f:3000, w:'flame'}], end:''},
+    hood:        {L: [{t:'fan', v:.36, f:850, w:'on'}, {t:'hum', v:.05, f:100, w:'on'}], end:''},
+    airsampler:  {L: [{t:'fan', v:.22, f:1100, w:'run'}, {t:'whine', v:.03, f0:500, f1:900, up:1, w:'run'}], end:'beep3'},
+    counter:     {L: [{t:'pulse', rate:7, k:'click', v:.30, w:'run'}], end:'beep'},
+    stepper:     {L: [{t:'motor', v:.10, f0:80, f1:240, wh:2, lp:1600, w:'run'}, {t:'fan', v:.06, f:600, w:'on'}], end:'beep'},
+    sequencer:   {L: [{t:'fan', v:.20, f:620, w:'on'}, {t:'stepper', rate:.6, v:.14, w:'run'}, {t:'whine', v:.02, f0:2400, f1:2400, w:'run'}], end:'chime'},
+    extractor:   {L: [{t:'fan', v:.12, f:600, w:'on'}, {t:'stepper', rate:1.1, v:.18, w:'run'}, {t:'orbit', v:.10, rate:5, f:800, w:'run'}], end:'chime'},
+    electroporator: {L: [{t:'whine', v:.06, f0:1500, f1:6000, up:2, w:'run'}], end:'pop'},
+    nmr:         {L: [{t:'chuff', rate:1.1, v:.30, w:'on'}, {t:'fan', v:.08, f:500, w:'on'}], end:'beep'},
+    calorimeter: {L: [{t:'motor', v:.10, f0:15, f1:30, wh:3, lp:400, w:'run'}, {t:'fan', v:.06, f:600, w:'on'}], start:'ignite', end:'beep3'},
+    kjeldahl:    {L: [{t:'tick', every:4, v:.4, w:'on'}, {t:'bubble', rate:6, v:.24, w:'run'}, {t:'fan', v:.22, f:500, w:'run'}], end:'beep3'},
+    moisture:    {L: [{t:'hum', v:.08, f:100, w:'run'}, {t:'fan', v:.06, f:600, w:'on'}], end:'beep3'},
+    foodbench:   {L: [{t:'fan', v:.12, f:550, w:'on'}, {t:'bubble', rate:4, v:.18, w:'run'}, {t:'pulse', rate:.8, k:'thump', v:.15, w:'run'}], end:'beep3'},
+    water:       {L: [{t:'hiss', v:.12, f:900, w:'run'}, {t:'drip', rate:1.5, v:.20, w:'run'}], end:''},
+    glass:       {L: [], end:'', load:'clink'},
+    ecg:         {L: [{t:'beat', rate:1.2, v:.25, w:'run'}, {t:'hum', v:.03, w:'on'}], end:'beep'},
+    xray:        {L: [{t:'whine', v:.10, f0:200, f1:2400, up:1.5, dn:4, w:'run'}, {t:'hum', v:.10, f:150, w:'run'}], start:'latch', end:'beep'},
+  };
+
+  let c = null, out = null, mute = null, armed = false, noiseBuf = null, prof = PROFILES.generic, name = 'generic';
+  let layers = [], spd = 0, wasRun = false, pwr = false, tAcc = 0, analyser = null;
+  addEventListener('pointerdown', () => { armed = true; ctx(); if (c.state !== 'running') c.resume(); build(); }, {capture: true});
+  function ctx() {
+    if (c) return c;
+    c = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 6;
+    mute = c.createGain(); out = c.createGain(); out.gain.value = 0.85; analyser = c.createAnalyser(); analyser.fftSize = 512;
+    out.connect(mute).connect(comp).connect(analyser).connect(c.destination);
+    return c;
+  }
+  const now = () => c.currentTime;
+  function nbuf() {
+    if (!noiseBuf) { noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    return noiseBuf;
+  }
+  function noiseSrc() { const s = c.createBufferSource(); s.buffer = nbuf(); s.loop = true; s.start(0, Math.random()); return s; }
+  const osc = (type, f) => { const o = c.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
+  const gainN = (v=0) => { const g = c.createGain(); g.gain.value = v; return g; };
+  const filt = (type, f, q=0.7) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  function lfo(rate, depth, target) { const o = osc('sine', rate), g = gainN(depth); o.connect(g).connect(target); return o; }
+
+  // ---- continuous layers: each returns {g: GainNode, f(speed)} ----
+  function make(L) {
+    const g = gainN(0); g.connect(out); const n = {L, g, cur: 0, acc: 0};
+    switch (L.t) {
+      case 'hum': { const f = L.f || 100; [[f, 1], [f * 2, .45], [f / 2, .3]].forEach(([ff, a]) => { const o = osc('sine', ff), gg = gainN(a); o.connect(gg).connect(g); }); break; }
+      case 'fan': { const lp = filt('lowpass', L.f || 600), am = gainN(1); noiseSrc().connect(lp).connect(am).connect(g); lfo(0.23, 0.12, am.gain);
+                    const bp = osc('sine', (L.f || 600) / 5), bg = gainN(0.05); bp.connect(bg).connect(g); break; }
+      case 'motor': { const lp = filt('lowpass', L.lp || 1500, 1.2); n.oscs = [[osc('sawtooth', L.f0), 1, .55], [osc('sine', L.f0 * (L.wh || 4)), L.wh || 4, .35], [osc('square', L.f0 * 2), 2, .08]];
+                      n.oscs.forEach(([o, , a]) => { const gg = gainN(a); o.connect(gg).connect(lp); }); lp.connect(g); n.lp = lp; break; }
+      case 'wind': { const bp = filt('bandpass', L.f || 800, 0.8); noiseSrc().connect(bp).connect(g); n.bp = bp; break; }
+      case 'hiss': { const hp = filt('highpass', L.f || 2500); const am = gainN(1); noiseSrc().connect(hp).connect(am).connect(g); lfo(0.4, 0.15, am.gain); break; }
+      case 'rumble': { const lp = filt('lowpass', 260, 1), am = gainN(.6); osc('sawtooth', (L.f || 24) * 2).connect(lp); lp.connect(am).connect(g);
+                       lfo(L.f || 24, 0.4, am.gain); const nz = filt('lowpass', 500), ng = gainN(.25); noiseSrc().connect(nz).connect(ng).connect(g); break; }
+      case 'buzz': { const lp = filt('lowpass', 900), am = gainN(1); osc('square', L.f || 50).connect(lp); const o2 = osc('sawtooth', (L.f || 50) * 2), g2 = gainN(.5); o2.connect(g2).connect(lp);
+                     lp.connect(am).connect(g); if (L.trem) lfo(L.trem, 0.3, am.gain); break; }
+      case 'whine': { n.oscs = [[osc('sine', L.f0), 1, 1], [osc('sine', L.f0 * 2), 2, .2]]; n.oscs.forEach(([o, , a]) => { const gg = gainN(a); o.connect(gg).connect(g); }); break; }
+      case 'flame': { const lp = filt('lowpass', 420, 0.9), am = gainN(1); noiseSrc().connect(lp).connect(am).connect(g); n.am = am;
+                      const hp = filt('bandpass', 1800, 0.6), hg = gainN(.15); noiseSrc().connect(hp).connect(hg).connect(g); break; }
+      case 'comp': { const lp = filt('lowpass', 190, 1.5), am = gainN(1); osc('sawtooth', 50).connect(lp); const o2 = osc('sine', 100), g2 = gainN(.4); o2.connect(g2).connect(g);
+                     lp.connect(am).connect(g); lfo(0.15, 0.15, am.gain); break; }
+      case 'orbit': { const bp = filt('bandpass', L.f || 600, 1.2), am = gainN(.5); noiseSrc().connect(bp).connect(am).connect(g); lfo(L.rate || 3, 0.5, am.gain); break; }
+      default: break;   // periodic layers are played in tick()
+    }
+    return n;
+  }
+  function build() {
+    if (!c || layers.length || !prof) return;
+    layers = prof.L.map(make);
+  }
+
+  // ---- one-shot sounds ----
+  function tone(f, d, type='sine', v=.1, at=0, f2=null) {
+    const t = now() + at, o = c.createOscillator(), g = gainN(0); o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(out); o.start(t); o.stop(t + d + 0.05);
+  }
+  function burst(d, type, f, v, at=0, q=0.8) {
+    const t = now() + at, s = c.createBufferSource(); s.buffer = nbuf(); const b = filt(type, f, q), g = gainN(0);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(b).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + d + 0.05);
+  }
+  const ONE = {
+    click: () => burst(0.025, 'highpass', 2500, .35),
+    relay: () => { burst(0.02, 'bandpass', 1800, .5); tone(140, 0.05, 'square', .05); },
+    latch: () => { tone(110, 0.14, 'sine', .35, 0, 70); burst(0.03, 'bandpass', 2200, .35, 0.02); },
+    door: () => { burst(0.05, 'bandpass', 900, .3); tone(180, 0.08, 'sine', .15); },
+    beep: () => tone(2700, 0.12, 'square', .045),
+    beep3: () => [0, .22, .44].forEach(a => tone(2600, 0.14, 'square', .045, a)),
+    chime: () => [880, 1109, 1319].forEach((f, k) => tone(f, 0.35, 'triangle', .12, k * .16)),
+    ding: () => { tone(1568, 1.2, 'sine', .18); tone(3136, 0.8, 'sine', .05); },
+    release: () => { burst(2.6, 'highpass', 1800, .35); [0, .3, .6].forEach(a => tone(2600, 0.14, 'square', .04, 2.7 + a)); },
+    shutter: () => { burst(0.02, 'highpass', 3000, .4); burst(0.03, 'bandpass', 1500, .35, 0.09); },
+    pop: () => { burst(0.08, 'lowpass', 3000, .7); tone(2600, 0.14, 'square', .04, .3); },
+    ignite: () => { [0, .12, .24].forEach(a => burst(0.015, 'highpass', 4000, .5, a)); burst(0.5, 'lowpass', 500, .45, 0.35); },
+    stepper: () => tone(420, 0.35, 'square', .03, 0, 900),
+    clink: () => [2100, 3480, 5230].forEach((f, k) => tone(f, 0.5 - k * .1, 'sine', .07 / (k + 1))),
+    pour: () => burst(0.9, 'bandpass', 1200, .18, 0, 2),
+    thump: (v=.4) => tone(85, 0.1, 'sine', v, 0, 45),
+    bubble: (v=.2) => tone(350 + Math.random() * 700, 0.05 + Math.random() * .04, 'sine', v * (.5 + Math.random() * .5), 0, 900 + Math.random() * 900),
+    drip: (v=.2) => tone(1200 + Math.random() * 700, 0.15, 'sine', v, 0, 700),
+    servo: (v=.15) => { const f = 180 + Math.random() * 320, d = .15 + Math.random() * .3; tone(f, d, 'square', v * .2, 0, f * (1.3 + Math.random())); },
+    chuff: (v=.3) => burst(0.28, 'lowpass', 650, v),
+    heart: (v=.25) => tone(1000, 0.08, 'sine', v),
+  };
+
+  // ---- periodic layers, run 20 times a second ----
+  function periodic(n, on, dt) {
+    if (!on) { n.acc = 0; return; }
+    const L = n.L; n.acc += dt;
+    if (L.t === 'tick') { if (n.acc >= L.every) { n.acc = 0; ONE.relay(); } return; }
+    if (L.t === 'pulse') { if (n.acc >= 1 / L.rate) { n.acc = 0; L.k === 'thump' ? ONE.thump(L.v) : burst(0.02, 'highpass', 2000, L.v); } return; }
+    if (L.t === 'beat') { if (n.acc >= 1 / L.rate) { n.acc = 0; ONE.heart(L.v); } return; }
+    if (L.t === 'chuff') { if (n.acc >= 1 / L.rate) { n.acc = 0; ONE.chuff(L.v); } return; }
+    const p = (L.rate || 1) * dt;   // random events (Poisson)
+    if (Math.random() < p) ({bubble: ONE.bubble, drip: ONE.drip, stepper: ONE.servo})[L.t]?.(L.v);
+  }
+
+  let last = 0;
+  const api = {
+    use(p) { if (PROFILES[p]) { prof = PROFILES[p]; name = p; } },
+    get profile() { return name; },
+    get level() { if (!analyser) return 0; const a = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(a); let s = 0; for (const x of a) s += x * x; return Math.sqrt(s / a.length); },
+    event(e) {
+      if (!c || !armed || !Sound.on) return;
+      if (e === 'start') { ONE[prof.start || 'relay']?.(); return; }
+      if (e === 'end') { if (prof.end) ONE[prof.end]?.(); return; }
+      if (e === 'load' && prof.load) { ONE[prof.load](); return; }
+      if (e === 'power') { ONE.relay(); return; }
+      ONE[e]?.();
+    },
+    // call every frame
+    update(dt, s) {
+      if (!c || !armed) return;
+      build();
+      const t = now();
+      mute.gain.setTargetAtTime(Sound.on ? 1 : 0, t, 0.05);
+      if (s.power && !pwr) api.event('power'); pwr = !!s.power;
+      if (s.run && !wasRun) api.event('start');
+      if (!s.run && wasRun) api.event('end');
+      wasRun = !!s.run;
+      // spin-up / spin-down speed shared by motor, wind and whine layers
+      const up = prof.L.find(L => L.up)?.up || 2.5, dn = prof.L.find(L => L.dn)?.dn || 2.5;
+      spd = s.run ? Math.min(1, spd + dt / up) : Math.max(0, spd - dt / dn);
+      tAcc += dt; const tickNow = tAcc >= 0.05; const tdt = tAcc; if (tickNow) tAcc = 0;
+      for (const n of layers) {
+        const L = n.L, on = L.w === 'on' ? !!s.power || !!s.run : L.w === 'flame' ? !!s.flame : !!s.run;
+        if (['tick', 'pulse', 'bubble', 'stepper', 'drip', 'chuff', 'beat'].includes(L.t)) { if (tickNow) periodic(n, on, tdt); continue; }
+        let v = 0;
+        if (L.t === 'motor' || L.t === 'wind' || (L.t === 'whine' && L.w === 'run')) {
+          const sp = spd;
+          if (L.t === 'motor') { const f = L.f0 + (L.f1 - L.f0) * sp; n.oscs.forEach(([o, k]) => o.frequency.setTargetAtTime(f * k, t, 0.08));
+                                 n.lp.frequency.setTargetAtTime((L.lp || 1500) * (0.35 + 0.65 * sp), t, 0.1); v = sp > 0.003 ? L.v * Math.min(1, 0.25 + sp) : 0; }
+          else if (L.t === 'wind') { n.bp.frequency.setTargetAtTime((L.f || 800) * (0.4 + sp), t, 0.1); v = L.v * sp * sp; }
+          else { const f = L.f0 + (L.f1 - L.f0) * sp; n.oscs.forEach(([o, k]) => o.frequency.setTargetAtTime(f * k, t, 0.1)); v = L.v * Math.min(1, sp * 3); }
+        } else {
+          v = on ? L.v : 0;
+          if (L.grow) v *= 0.25 + 0.75 * clamp(s.prog || 0, 0, 1);
+          if (L.mod) v *= 0.6 + 0.4 * Math.sin(t * 2 * Math.PI / L.mod);
+          if (L.t === 'whine' && on) { n.su = Math.min(1, (n.su || 0) + dt / (L.up || 1)); const f = L.f0 + (L.f1 - L.f0) * n.su; n.oscs.forEach(([o, k]) => o.frequency.setTargetAtTime(f * k, t, 0.2)); }
+          if (L.t === 'whine' && !on) n.su = Math.max(0, (n.su || 0) - dt / 3);
+          if (L.t === 'flame' && on && n.am) n.am.gain.setTargetAtTime(0.75 + Math.random() * 0.5, t, 0.03);
+        }
+        n.g.gain.setTargetAtTime(v, t, v > n.cur ? 0.35 : 0.5); n.cur = v;
+      }
+    },
+  };
+  window.__machineSound = api;   // lets automated tests check that sound is playing
+  return api;
+})();
+
+const CFG = await (async () => { const q = new URLSearchParams(location.search); const r = await fetch("cfg/" + encodeURIComponent(q.get("c") || "") + ".json?v=" + encodeURIComponent(q.get("v") || "")); if (!r.ok) throw new Error("settings not found"); return r.json(); })();
+const P = {};          // animated parts of the model
+const root = new THREE.Group(); scene.add(root);
+const BODYC = CFG.color || 0xe2e8f0;
+const dark = mat(0x1f2937, 0.4, 0.5), steel = mat(0xcbd5e1, 0.8, 0.25), blackM = mat(0x0f172a, 0.3, 0.6);
+const G = () => new THREE.Group();
+function add(p, o, x=0, y=0, z=0) { o.position.set(x, y, z); p.add(o); return o; }
+function box(p, w, h, d, m, x, y, z) { return add(p, new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m.isMaterial ? m : mat(m)), x, y, z); }
+function cyl(p, rt, rb, h, m, x, y, z, seg=40) { return add(p, new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), m.isMaterial ? m : mat(m)), x, y, z); }
+function sph(p, r, m, x, y, z) { return add(p, new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m.isMaterial ? m : mat(m)), x, y, z); }
+function tor(p, r, t, m, x, y, z) { return add(p, new THREE.Mesh(new THREE.TorusGeometry(r, t, 12, 40), m.isMaterial ? m : mat(m)), x, y, z); }
+function lathe(p, pts, m, x=0, y=0, z=0) {
+  const g = new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), 48);
+  const mm = m.isMaterial ? m : glassMat(); mm.side = THREE.DoubleSide; return add(p, new THREE.Mesh(g, mm), x, y, z);
+}
+function pivot(p, x, y, z) { const g = G(); g.position.set(x, y, z); p.add(g); return g; }
+function screen(p, w, h, x, y, z, ry=0, col=0x4ade80) { const s = makeScreen(w, h, col); s.position.set(x, y, z); s.rotation.y = ry; p.add(s); P.screen = s; s.userData.draw('', '', ''); return s; }
+function lamp(p, x, y, z) { const m = new THREE.MeshStandardMaterial({color: 0x111111, emissive: 0x000000}); sph(p, 0.035, m, x, y, z); P.lamp = m; }
+function knobs(p, n, x, y, z, dx=0.14) { for (let k = 0; k < n; k++) { const c = cyl(p, 0.04, 0.04, 0.04, dark, x + k * dx, y, z); c.rotation.x = Math.PI / 2; } }
+function glow(m) { P.glow = P.glow || []; P.glow.push(m); return m; }
+function sampleObj(o, from) { P.sample = o; o.userData.home = o.position.clone(); o.userData.from = from || new THREE.Vector3(0, 0.8, 0.9); o.visible = false; }
+const tube = (p, x, y, z, c=0xfca5a5, h=0.3, r=0.04) => { const g = pivot(p, x, y, z); cyl(g, r, r * 0.8, h, glassMat(0xf0f9ff, 0.6), 0, h / 2, 0); cyl(g, r * 0.85, r * 0.7, h * 0.55, glassMat(c, 0.9), 0, h * 0.3, 0); cyl(g, r * 1.1, r * 1.1, 0.04, mat(0x3b82f6), 0, h + 0.02, 0); return g; };
+function beakerAt(p, x, y, z, s=1, liq=0x93c5fd) {
+  const g = pivot(p, x, y, z); lathe(g, [[0, 0], [0.18 * s, 0], [0.18 * s, 0.32 * s], [0.2 * s, 0.34 * s]], glassMat(0xe0f2fe, 0.35));
+  const l = cyl(g, 0.17 * s, 0.17 * s, 0.18 * s, glassMat(liq, 0.75), 0, 0.1 * s, 0); P.liquid = P.liquid || l; return g;
+}
+function flaskAt(p, x, y, z, s=1, liq=0xfde68a) {
+  const g = pivot(p, x, y, z); lathe(g, [[0, 0], [0.22 * s, 0], [0.24 * s, 0.04 * s], [0.08 * s, 0.34 * s], [0.08 * s, 0.46 * s], [0.095 * s, 0.48 * s]], glassMat(0xe0f2fe, 0.35));
+  lathe(g, [[0, 0.01], [0.21 * s, 0.01], [0.2 * s, 0.06 * s], [0.13 * s, 0.16 * s], [0, 0.16 * s]], glassMat(liq, 0.8)); return g;
+}
+function legs(p, w, d, h, y0=0) { for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(p, 0.025, 0.025, h, dark, sx * w / 2, y0 + h / 2, sz * d / 2); }
+
+// ---------- builders: one per arch ----------
+const B = {
+  cabinet(p, o={}) {
+    const w = o.w || 1.3, h = o.h || 1.5, d = o.d || 1.0;
+    box(p, w, h, d, BODYC, 0, h / 2, 0); const inner = glow(new THREE.MeshStandardMaterial({color: 0x334155, emissive: 0x000000}));
+    box(p, w - 0.12, h - 0.25, 0.02, inner, 0, h / 2, d / 2 - 0.05);
+    for (let k = 1; k < (o.shelves || 3); k++) box(p, w - 0.16, 0.02, d - 0.15, steel, 0, k * h / (o.shelves || 3), 0.02);
+    P.door = pivot(p, -w / 2, 0, d / 2); P.doorAxis = 'y'; P.doorOpen = -1.9;
+    box(P.door, w, h - 0.05, 0.05, o.glass ? glassMat(0xbfdbfe, 0.35) : mat(BODYC), w / 2, h / 2, 0.03);
+    box(P.door, 0.04, 0.35, 0.05, steel, w - 0.1, h / 2, 0.08);
+    screen(p, 0.42, 0.2, w / 2 - 0.3, h + 0.13, d / 2 - 0.1); box(p, w, 0.3, d * 0.6, mat(0xcbd5e1), 0, h + 0.15, -d * 0.2); lamp(p, w / 2 - 0.08, h + 0.13, d / 2 - 0.08);
+    if (o.samples !== false) { const s = G(); for (let k = 0; k < 4; k++) cyl(s, 0.14, 0.14, 0.04, glassMat(0xfef3c7, 0.8), -0.36 + k * 0.24, 0.02, 0); add(p, s, 0, h / 3 + 0.03, 0.1); sampleObj(s, new THREE.Vector3(0, h / 3 + 0.3, 1.4)); }
+    if (o.shake) { P.shake = G(); add(p, P.shake, 0, 0.25, 0); box(P.shake, w - 0.25, 0.04, d - 0.3, steel, 0, 0, 0); flaskAt(P.shake, -0.25, 0.02, 0, 0.8); flaskAt(P.shake, 0.25, 0.02, 0, 0.8); }
+  },
+  fridge(p) { B.cabinet(p, {w: 1.0, h: 2.0, d: 0.9, shelves: 5}); },
+  shakerinc(p) { B.cabinet(p, {w: 1.4, h: 1.3, d: 1.1, glass: true, shake: true, shelves: 1, samples: false}); },
+  autoclave(p) {
+    cyl(p, 0.55, 0.55, 1.2, BODYC, 0, 0.6, 0); cyl(p, 0.5, 0.5, 0.02, mat(0x94a3b8), 0, 1.21, 0);
+    P.door = pivot(p, 0, 1.22, -0.55); P.doorAxis = 'x'; P.doorOpen = -1.5; cyl(P.door, 0.56, 0.56, 0.12, steel, 0, 0.06, 0.55);
+    const gauge = cyl(P.door, 0.12, 0.12, 0.05, mat(0xf8fafc), 0, 0.15, 0.55); P.gauge = gauge;
+    cyl(P.door, 0.03, 0.03, 0.3, steel, 0.25, 0.25, 0.55); screen(p, 0.3, 0.16, 0, 0.9, 0.56); lamp(p, 0.25, 0.9, 0.53);
+    const basket = G(); cyl(basket, 0.4, 0.4, 0.5, mat(0x94a3b8, 0.8, 0.3), 0, 0.25, 0); add(p, basket, 0, 0.6, 0); sampleObj(basket, new THREE.Vector3(0, 1.8, 0));
+    P.steam = makeParticles(30, 0xffffff, 0.05); add(p, P.steam, 0, 1.4, 0);
+  },
+  furnace(p) { B.cabinet(p, {w: 0.9, h: 0.7, d: 0.8, shelves: 1}); P.glow.forEach(g => g.color.set(0x7c2d12)); },
+  glovebox(p) {
+    box(p, 2.0, 0.9, 0.9, mat(0x94a3b8), 0, 0.45, 0); const g = box(p, 2.0, 0.9, 0.9, glassMat(0xbfdbfe, 0.3), 0, 1.35, 0);
+    for (const x of [-0.45, 0.45]) { tor(p, 0.13, 0.03, blackM, x, 1.25, 0.46); const gl = cyl(p, 0.11, 0.08, 0.5, mat(0x111827), x, 1.25, 0.2); gl.rotation.x = Math.PI / 2; }
+    box(p, 0.5, 0.5, 0.6, steel, 1.25, 1.1, 0); screen(p, 0.36, 0.18, 0.7, 1.95, 0.46); lamp(p, 0.95, 1.95, 0.46);
+    const s = G(); cyl(s, 0.13, 0.13, 0.04, glassMat(0xfef3c7, 0.8), 0, 0.02, 0); add(p, s, 0, 0.92, 0); sampleObj(s, new THREE.Vector3(1.25, 1.4, 0));
+  },
+  hood(p) {
+    box(p, 1.8, 0.8, 0.9, mat(0x94a3b8), 0, 0.4, 0); box(p, 1.8, 1.2, 0.08, mat(BODYC), 0, 1.4, -0.42); box(p, 0.08, 1.2, 0.9, mat(BODYC), -0.86, 1.4, 0); box(p, 0.08, 1.2, 0.9, mat(BODYC), 0.86, 1.4, 0);
+    box(p, 1.8, 0.35, 0.9, mat(BODYC), 0, 2.15, 0); box(p, 1.7, 0.02, 0.8, mat(0xe5e7eb), 0, 0.81, 0);
+    P.door = pivot(p, 0, 0.9, 0.44); P.doorAxis = 'slide'; P.doorOpen = 0.45; box(P.door, 1.64, 0.7, 0.03, glassMat(0xbfdbfe, 0.3), 0, 0.35, 0);
+    const uv = glow(new THREE.MeshStandardMaterial({color: 0x312e81, emissive: 0x000000})); box(p, 1.4, 0.04, 0.05, uv, 0, 1.95, -0.2);
+    screen(p, 0.4, 0.18, 0.5, 2.15, 0.46); lamp(p, 0.8, 2.15, 0.46); P.flow = makeParticles(40, 0x93c5fd, 0.018); add(p, P.flow, 0, 1.2, 0);
+    const s = G(); beakerAt(s, -0.2, 0, 0, 0.8); flaskAt(s, 0.25, 0, 0, 0.7); add(p, s, 0, 0.82, 0); sampleObj(s, new THREE.Vector3(0, 0.82, 1.2));
+  },
+  bench(p, o={}) {
+    const w = o.w || 1.3, h = o.h || 0.6, d = o.d || 0.9;
+    box(p, w, h, d, BODYC, 0, h / 2, 0); const sl = box(p, w * 0.98, 0.08, d * 0.5, mat(0x94a3b8), 0, h - 0.02, -d * 0.2); sl.rotation.x = -0.2;
+    screen(p, 0.5, 0.26, -w / 2 + 0.36, h * 0.6, d / 2 + 0.002); knobs(p, 3, 0.05, h * 0.55, d / 2 + 0.02); lamp(p, w / 2 - 0.1, h * 0.8, d / 2 + 0.01);
+    P.door = pivot(p, 0.15, h, -0.05); P.doorAxis = 'x'; P.doorOpen = -1.3; box(P.door, 0.5, 0.05, 0.4, mat(0x64748b), 0.15, 0.025, 0.2);
+    const s = tube(G(), 0, 0, 0); add(p, s, 0.3, h - 0.2, 0.15); s.scale.setScalar(0.8); sampleObj(s, new THREE.Vector3(0.3, h + 0.6, 0.6));
+  },
+  analyzer(p) {
+    box(p, 2.0, 0.9, 1.0, BODYC, 0, 0.45, 0); const lid = box(p, 1.95, 0.1, 0.95, glassMat(0xbfdbfe, 0.4), 0, 0.95, 0);
+    P.spin = G(); add(p, P.spin, -0.5, 0.92, 0.05); cyl(P.spin, 0.32, 0.32, 0.05, mat(0x64748b), 0, 0, 0);
+    for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; tube(P.spin, Math.cos(a) * 0.25, 0.02, Math.sin(a) * 0.25, k % 3 ? 0xfde68a : 0xfca5a5, 0.18, 0.025); }
+    const arm = box(p, 0.06, 0.06, 0.6, steel, 0.2, 1.15, 0); P.shake = arm; box(p, 0.45, 0.6, 0.6, mat(0xcbd5e1), 1.3, 0.3, 0.1);
+    screen(p, 0.42, 0.3, 1.3, 0.75, 0.42, 0, 0x38bdf8); lamp(p, 0.9, 0.8, 0.51);
+    const s = G(); tube(s, 0, 0, 0, 0xfde68a, 0.22, 0.03); add(p, s, 0.45, 0.92, 0.25); sampleObj(s, new THREE.Vector3(0.45, 1.6, 0.8));
+  },
+  spectro(p) {
+    box(p, 1.4, 0.45, 0.85, BODYC, 0, 0.225, 0); box(p, 0.5, 0.12, 0.4, mat(0x94a3b8), 0.2, 0.5, -0.05);
+    P.door = pivot(p, 0.2, 0.56, -0.25); P.doorAxis = 'x'; P.doorOpen = -1.3; box(P.door, 0.5, 0.05, 0.4, mat(0x334155), 0, 0.02, 0.2);
+    screen(p, 0.42, 0.24, -0.38, 0.3, 0.43); knobs(p, 4, 0.05, 0.12, 0.43, 0.12); lamp(p, 0.6, 0.38, 0.43);
+    const beam = glow(new THREE.MeshStandardMaterial({color: 0x7c3aed, emissive: 0x000000, transparent: true, opacity: 0.5}));
+    const b = cyl(p, 0.015, 0.015, 0.5, beam, 0.2, 0.5, -0.05); b.rotation.z = Math.PI / 2;
+    const c = G(); box(c, 0.1, 0.32, 0.1, glassMat(0xe0f2fe, 0.5), 0, 0.16, 0); box(c, 0.085, 0.22, 0.085, glassMat(0xa78bfa, 0.8), 0, 0.12, 0); add(p, c, 0.2, 0.45, -0.05); sampleObj(c, new THREE.Vector3(0.2, 1.1, 0.4));
+  },
+  colorimeter(p) { B.spectro(p); root.scale.setScalar(0.85); },
+  nanodrop(p) {
+    box(p, 0.5, 0.35, 0.6, BODYC, 0, 0.175, 0); cyl(p, 0.03, 0.03, 0.04, steel, 0, 0.37, 0.1);
+    P.door = pivot(p, 0, 0.36, -0.2); P.doorAxis = 'x'; P.doorOpen = -1.4; box(P.door, 0.12, 0.08, 0.36, mat(0x64748b), 0, 0.05, 0.2);
+    screen(p, 0.6, 0.38, 0.75, 0.4, 0.2, -0.4, 0x38bdf8); box(p, 0.7, 0.45, 0.04, blackM, 0.75, 0.4, 0.17).rotation.y = -0.4; box(p, 0.06, 0.2, 0.06, dark, 0.75, 0.1, 0.1);
+    lamp(p, 0.18, 0.3, 0.3); const d = sph(G(), 0.018, glassMat(0x93c5fd, 0.9), 0, 0, 0); const g = G(); g.add(d); add(p, g, 0, 0.4, 0.1); sampleObj(g, new THREE.Vector3(0, 0.9, 0.3));
+  },
+  reader(p) {
+    box(p, 1.1, 0.45, 0.9, BODYC, 0, 0.225, 0); screen(p, 0.36, 0.2, -0.3, 0.3, 0.452); lamp(p, 0.4, 0.35, 0.452);
+    P.door = pivot(p, 0.15, 0.18, 0.45); P.doorAxis = 'drawer'; P.doorOpen = 0.45;
+    const tray = box(P.door, 0.5, 0.03, 0.36, mat(0x334155), 0, 0, 0.0); const plate = G(); box(plate, 0.46, 0.06, 0.32, glassMat(0xf8fafc, 0.8), 0, 0.03, 0);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++) cyl(plate, 0.02, 0.02, 0.02, glassMat([0xfde68a, 0xfbbf24, 0xf59e0b, 0xd97706][(r + c) % 4], 0.9), -0.18 + c * 0.072, 0.065, -0.11 + r * 0.072);
+    add(P.door, plate, 0, 0.02, 0); sampleObj(plate, new THREE.Vector3(0, 0.6, 0.6));
+  },
+  extractor(p) { B.cabinet(p, {w: 1.0, h: 0.9, d: 0.8, glass: true, shelves: 1}); },
+  sequencer(p) { B.cabinet(p, {w: 1.1, h: 1.6, d: 0.9, glass: false, shelves: 2}); },
+  massspec(p) {
+    box(p, 1.8, 1.0, 0.9, BODYC, 0, 0.5, 0); cyl(p, 0.18, 0.18, 0.5, steel, -0.6, 1.2, 0); box(p, 0.5, 0.35, 0.4, mat(0x94a3b8), 0.6, 1.17, 0);
+    screen(p, 0.5, 0.28, 0.2, 0.7, 0.452, 0, 0x38bdf8); lamp(p, 0.75, 0.75, 0.452); const plasma = glow(new THREE.MeshStandardMaterial({color: 0x312e81, emissive: 0x000000}));
+    sph(p, 0.08, plasma, -0.6, 1.0, 0.25); B._vial(p, -0.6, 1.0, 0.5);
+  },
+  _vial(p, x, y, z) { const v = G(); cyl(v, 0.035, 0.035, 0.12, glassMat(0xf0f9ff, 0.6), 0, 0.06, 0); cyl(v, 0.038, 0.038, 0.03, mat(0x2563eb), 0, 0.13, 0); add(p, v, x, y, z); sampleObj(v, new THREE.Vector3(x, y + 0.6, z + 0.4)); },
+  lcstack(p) {
+    const cols = [0xe5e7eb, 0xd1d5db, 0xe5e7eb, 0xcbd5e1, 0xe5e7eb]; for (let k = 0; k < 5; k++) box(p, 0.9, 0.28, 0.8, mat(cols[k]), 0, 0.14 + k * 0.3, 0);
+    for (let k = 0; k < 4; k++) { cyl(p, 0.08, 0.08, 0.3, glassMat([0x93c5fd, 0xfde68a, 0xe0f2fe, 0xbbf7d0][k], 0.6), -0.3 + k * 0.2, 1.65, 0); }
+    screen(p, 0.3, 0.14, -0.2, 0.75, 0.402); lamp(p, 0.35, 1.05, 0.402); screen(p, 0.6, 0.38, 1.1, 0.7, 0.1, -0.3, 0x38bdf8);
+    const col = cyl(p, 0.025, 0.025, 0.4, steel, 0.25, 0.45, 0.42); col.rotation.z = Math.PI / 2; glow(col.material);
+    P.door = pivot(p, -0.45, 0.6, 0.4); P.doorAxis = 'y'; P.doorOpen = -1.6; box(P.door, 0.9, 0.26, 0.02, mat(0xcbd5e1), 0.45, 0, 0.01);
+    B._vial(p, -0.2, 0.62, 0.15); P.drops = makeParticles(10, 0x60a5fa, 0.015); add(p, P.drops, 0, 1.4, 0);
+  },
+  gc(p) {
+    box(p, 1.2, 0.9, 0.8, BODYC, 0, 0.45, 0); box(p, 0.4, 0.15, 0.4, mat(0x94a3b8), -0.3, 0.97, 0); cyl(p, 0.03, 0.03, 0.2, steel, -0.3, 1.15, 0);
+    P.door = pivot(p, -0.55, 0.45, 0.4); P.doorAxis = 'y'; P.doorOpen = -1.6; box(P.door, 0.75, 0.65, 0.04, mat(0xd1d5db), 0.375, 0, 0.02);
+    const oven = glow(new THREE.MeshStandardMaterial({color: 0x475569, emissive: 0x000000})); box(p, 0.7, 0.6, 0.02, oven, -0.17, 0.45, 0.38); tor(p, 0.2, 0.01, steel, -0.17, 0.45, 0.3);
+    screen(p, 0.3, 0.16, 0.4, 0.65, 0.402); lamp(p, 0.4, 0.4, 0.402); cyl(p, 0.1, 0.1, 1.0, mat(0x166534), 1.0, 0.5, -0.2); B._vial(p, -0.3, 1.04, 0.15);
+  },
+  cycler(p) {
+    box(p, 0.9, 0.45, 0.8, BODYC, 0, 0.225, 0); const blk = glow(new THREE.MeshStandardMaterial({color: 0x94a3b8, metalness: 0.7, roughness: 0.3, emissive: 0x000000}));
+    box(p, 0.55, 0.06, 0.45, blk, 0, 0.47, -0.05); P.door = pivot(p, 0, 0.5, -0.38); P.doorAxis = 'x'; P.doorOpen = -1.6; box(P.door, 0.85, 0.16, 0.75, mat(0xcbd5e1), 0, 0.08, 0.37);
+    screen(p, 0.36, 0.2, 0.15, 0.25, 0.402, 0, 0x38bdf8); lamp(p, -0.3, 0.3, 0.402);
+    const s = G(); for (let k = 0; k < 8; k++) tube(s, -0.21 + k * 0.06, 0, 0, 0xfde68a, 0.1, 0.018); add(p, s, 0, 0.5, -0.05); sampleObj(s, new THREE.Vector3(0, 1.1, 0.4));
+  },
+  geltank(p, vertical=false) {
+    box(p, 1.2, 0.04, 0.6, glassMat(0xbfdbfe, 0.5), 0, 0.02, 0); for (const z of [-0.3, 0.3]) box(p, 1.2, 0.25, 0.02, glassMat(0xbfdbfe, 0.35), 0, 0.14, z);
+    for (const x of [-0.6, 0.6]) box(p, 0.02, 0.25, 0.6, glassMat(0xbfdbfe, 0.35), x, 0.14, 0);
+    box(p, 1.16, 0.18, 0.56, glassMat(0x93c5fd, 0.25), 0, 0.11, 0); box(p, 0.6, 0.04, 0.4, glassMat(0xe0f2fe, 0.8), 0, 0.12, 0);
+    P.door = pivot(p, 0, 0.28, -0.31); P.doorAxis = 'x'; P.doorOpen = -1.5; box(P.door, 1.22, 0.03, 0.62, glassMat(0xfde68a, 0.4), 0, 0.015, 0.31);
+    cyl(P.door, 0.03, 0.03, 0.06, mat(0xdc2626), 0.55, 0.05, 0.31); cyl(P.door, 0.03, 0.03, 0.06, blackM, -0.55, 0.05, 0.31);
+    box(p, 0.7, 0.25, 0.45, mat(0xe2e8f0), 0, 0.12, 0.85); screen(p, 0.3, 0.14, 0, 0.18, 1.08); lamp(p, 0.25, 0.18, 1.08);
+    P.bands = G(); add(p, P.bands, 0, 0.145, 0); for (let l = 0; l < 6; l++) for (let b = 0; b < 3; b++) { const m = box(P.bands, 0.04, 0.005, 0.06, new THREE.MeshBasicMaterial({color: 0x7c3aed}), -0.25 + b * 0.1, 0, -0.15 + l * 0.06); }
+    P.bands.userData.x0 = -0.25; P.bands.visible = false; P.bubbles = makeParticles(20, 0xffffff, 0.01); add(p, P.bubbles, 0, 0.15, 0);
+  },
+  vgel(p) {
+    box(p, 0.6, 0.05, 0.4, glassMat(0xbfdbfe, 0.5), 0, 0.025, 0); box(p, 0.55, 0.45, 0.35, glassMat(0xbfdbfe, 0.3), 0, 0.25, 0); box(p, 0.4, 0.35, 0.03, glassMat(0xe0f2fe, 0.8), 0, 0.27, 0);
+    P.door = pivot(p, 0, 0.48, 0); P.doorAxis = 'lift'; P.doorOpen = 0.4; box(P.door, 0.58, 0.05, 0.38, mat(0xfde68a), 0, 0.025, 0); cyl(P.door, 0.02, 0.02, 0.05, mat(0xdc2626), 0.2, 0.07, 0);
+    box(p, 0.6, 0.25, 0.45, mat(0xe2e8f0), 0.8, 0.125, 0.1); screen(p, 0.3, 0.14, 0.8, 0.17, 0.33); lamp(p, 1.0, 0.17, 0.33);
+    P.bands = G(); add(p, P.bands, 0, 0.4, 0.02); for (let l = 0; l < 5; l++) for (let b = 0; b < 3; b++) box(P.bands, 0.05, 0.008, 0.005, new THREE.MeshBasicMaterial({color: 0x1d4ed8}), -0.14 + l * 0.07, -b * 0.05, 0);
+    P.bands.visible = false; P.bandsY = true; P.bubbles = makeParticles(15, 0xffffff, 0.008); add(p, P.bubbles, 0, 0.1, 0);
+  },
+  illum(p) { box(p, 0.9, 0.2, 0.6, mat(0x1f2937), 0, 0.1, 0); const g = glow(new THREE.MeshStandardMaterial({color: 0x1e1b4b, emissive: 0x000000})); box(p, 0.7, 0.01, 0.45, g, 0, 0.205, 0);
+    P.door = pivot(p, 0, 0.21, -0.3); P.doorAxis = 'x'; P.doorOpen = -1.4; box(P.door, 0.9, 0.02, 0.6, glassMat(0xf97316, 0.35), 0, 0.01, 0.3); lamp(p, 0.38, 0.12, 0.3); screen(p, 0.2, 0.08, -0.25, 0.12, 0.302);
+    const gel = G(); box(gel, 0.4, 0.02, 0.3, glassMat(0xe0f2fe, 0.7), 0, 0, 0); for (let k = 0; k < 4; k++) box(gel, 0.05, 0.022, 0.008, new THREE.MeshBasicMaterial({color: 0xf97316}), -0.12 + k * 0.08, 0, 0.05 - k * 0.02); add(p, gel, 0, 0.22, 0); sampleObj(gel, new THREE.Vector3(0, 0.7, 0.5)); },
+  geldoc(p) { B.cabinet(p, {w: 0.9, h: 0.9, d: 0.7, shelves: 1, samples: false}); cyl(root, 0.08, 0.08, 0.2, blackM, 0, 1.15, 0); B.illum(pivot(root, 0, 0.02, 0)); P.sample.scale.setScalar(0.8); },
+  balance(p) {
+    const big = CFG.d >= 0.01; box(p, 0.7, 0.18, 0.9, BODYC, 0, 0.09, 0); cyl(p, big ? 0.24 : 0.12, big ? 0.24 : 0.12, 0.02, steel, 0, big ? 0.2 : 0.22, -0.05);
+    if (!big) { box(p, 0.66, 0.55, 0.6, glassMat(0xe0f2fe, 0.25), 0, 0.46, -0.1); P.door = pivot(p, 0.33, 0.2, 0.2); P.doorAxis = 'slide'; P.doorOpen = 0.45; box(P.door, 0.02, 0.52, 0.58, glassMat(0xbfdbfe, 0.3), 0, 0.26, -0.3); }
+    screen(p, 0.36, 0.12, 0, 0.1, 0.452); lamp(p, 0.28, 0.1, 0.452);
+    const boat = G(); box(boat, 0.16, 0.02, 0.16, mat(0xf8fafc), 0, 0, 0); cyl(boat, 0.05, 0.07, 0.04, mat(0xf1f5f9), 0, 0.03, 0); add(p, boat, 0, big ? 0.22 : 0.24, -0.05); sampleObj(boat, new THREE.Vector3(0, 0.7, 0.6));
+  },
+  moisture(p) { CFG.d = 0.001; B.balance(p); P.door = pivot(p, 0, 0.2, -0.3); P.doorAxis = 'x'; P.doorOpen = -1.4; box(P.door, 0.68, 0.18, 0.6, mat(BODYC), 0, 0.1, 0.25);
+    const h = glow(new THREE.MeshStandardMaterial({color: 0x7f1d1d, emissive: 0x000000})); box(P.door, 0.4, 0.01, 0.3, h, 0, 0.0, 0.25); },
+  stirrer(p, heat=false) {
+    box(p, 0.6, 0.15, 0.7, BODYC, 0, 0.075, 0); const top = heat ? glow(new THREE.MeshStandardMaterial({color: 0x9ca3af, emissive: 0x000000})) : mat(0xf8fafc);
+    box(p, 0.5, 0.02, 0.5, top, 0, 0.16, -0.05); knobs(p, 2, -0.12, 0.08, 0.36, 0.24); lamp(p, 0, 0.1, 0.355); screen(p, 0.16, 0.07, 0, 0.05, 0.352);
+    const b = beakerAt(G(), 0, 0, 0); add(p, b, 0, 0.17, -0.05); P.spin = G(); add(b, P.spin, 0, 0.03, 0); box(P.spin, 0.12, 0.02, 0.025, mat(0xf8fafc), 0, 0, 0); sampleObj(b, new THREE.Vector3(0, 0.8, 0.5));
+    P.bubbles = makeParticles(12, 0xffffff, 0.015); add(b, P.bubbles, 0, 0.05, 0);
+  },
+  hotplate(p) { B.stirrer(p, true); },
+  mantle(p) {
+    lathe(p, [[0, 0], [0.32, 0], [0.34, 0.25], [0.3, 0.3], [0.22, 0.3]], mat(0x57534e)); glow(p.children[p.children.length - 1].material);
+    box(p, 0.3, 0.12, 0.2, mat(0x334155), 0.45, 0.06, 0.2); lamp(p, 0.45, 0.1, 0.305); screen(p, 0.14, 0.06, 0.45, 0.06, 0.302);
+    const f = G(); sph(f, 0.26, glassMat(0xe0f2fe, 0.35), 0, 0.26, 0); sph(f, 0.2, glassMat(0xfde68a, 0.7), 0, 0.22, 0); cyl(f, 0.05, 0.05, 0.4, glassMat(0xe0f2fe, 0.4), 0, 0.65, 0);
+    cyl(f, 0.07, 0.07, 0.6, glassMat(0xbfdbfe, 0.35), 0, 1.1, 0); add(p, f, 0, 0.05, 0); sampleObj(f, new THREE.Vector3(0, 0.9, 0.6)); P.bubbles = makeParticles(15, 0xffffff, 0.02); add(f, P.bubbles, 0, 0.2, 0);
+  },
+  vortex(p) {
+    cyl(p, 0.22, 0.26, 0.3, BODYC, 0, 0.15, 0); P.shake = G(); add(p, P.shake, 0, 0.32, 0); cyl(P.shake, 0.08, 0.06, 0.05, mat(0x111827), 0, 0, 0); lamp(p, 0, 0.15, 0.25);
+    const t = tube(G(), 0, 0, 0, 0x93c5fd, 0.4, 0.06); add(P.shake, t, 0, 0.02, 0); t.rotation.z = 0.15; sampleObj(t, new THREE.Vector3(0, 0.9, 0.4)); knobs(p, 1, 0, 0.1, 0.25);
+  },
+  shaker(p) {
+    box(p, 1.0, 0.25, 0.8, BODYC, 0, 0.125, 0); P.shake = G(); add(p, P.shake, 0, 0.27, 0); box(P.shake, 0.95, 0.03, 0.75, steel, 0, 0, 0);
+    const fl = G(); flaskAt(fl, -0.25, 0, 0, 0.8); flaskAt(fl, 0.25, 0, 0, 0.8); add(P.shake, fl, 0, 0.015, 0); sampleObj(fl, new THREE.Vector3(0, 0.9, 0.6)); screen(p, 0.3, 0.12, -0.2, 0.12, 0.402); lamp(p, 0.3, 0.12, 0.402);
+  },
+  waterbath(p) {
+    box(p, 1.1, 0.4, 0.7, BODYC, 0, 0.2, 0); box(p, 0.98, 0.04, 0.6, glassMat(0x60a5fa, 0.6), 0, 0.36, 0); P.liquid = p.children[p.children.length - 1];
+    P.door = pivot(p, 0, 0.41, -0.35); P.doorAxis = 'x'; P.doorOpen = -1.7; const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.1, 24, 1, true, 0, Math.PI), glassMat(0xbfdbfe, 0.35)); lid.rotation.z = Math.PI / 2; add(P.door, lid, 0, 0, 0.35);
+    screen(p, 0.3, 0.12, -0.25, 0.2, 0.352); lamp(p, 0.3, 0.2, 0.352); knobs(p, 2, 0.05, 0.2, 0.36);
+    const rack = G(); for (let k = 0; k < 6; k++) tube(rack, -0.3 + k * 0.12, 0, 0, 0xfca5a5, 0.25, 0.035); add(p, rack, 0, 0.3, 0); sampleObj(rack, new THREE.Vector3(0, 0.9, 0.5));
+    P.steam = makeParticles(20, 0xffffff, 0.03); add(p, P.steam, 0, 0.42, 0);
+  },
+  desiccator(p) {
+    lathe(p, [[0, 0], [0.3, 0], [0.34, 0.1], [0.38, 0.4], [0.4, 0.42]], glassMat(0xe0f2fe, 0.3)); cyl(p, 0.3, 0.3, 0.08, mat(0x3b82f6), 0, 0.06, 0); cyl(p, 0.36, 0.36, 0.01, mat(0xf8fafc), 0, 0.2, 0);
+    P.door = pivot(p, 0, 0.42, 0); P.doorAxis = 'lift'; P.doorOpen = 0.4; lathe(P.door, [[0.42, 0], [0.38, 0.12], [0.06, 0.25], [0.06, 0.32], [0, 0.32]], glassMat(0xe0f2fe, 0.3));
+    const c = G(); lathe(c, [[0, 0], [0.08, 0], [0.11, 0.12]], mat(0xf8fafc)); add(p, c, 0, 0.21, 0); sampleObj(c, new THREE.Vector3(0.6, 0.6, 0.3)); P.silica = p.children[1].material;
+  },
+  anjar(p) { B.desiccator(p); P.silica.color.set(0x94a3b8); box(root, 0.1, 0.06, 0.12, mat(0xdc2626), 0.25, 0.3, 0.2); },
+  burner(p) {
+    cyl(p, 0.18, 0.2, 0.04, dark, 0, 0.02, 0); cyl(p, 0.035, 0.035, 0.45, steel, 0, 0.27, 0); P.spin = cyl(p, 0.045, 0.045, 0.06, mat(0xd97706, 0.7, 0.3), 0, 0.1, 0);
+    const tub = cyl(p, 0.02, 0.02, 0.5, mat(0xdc2626), 0.25, 0.06, 0); tub.rotation.z = Math.PI / 2;
+    P.flame = G(); add(p, P.flame, 0, 0.5, 0); const outer = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 16, 1, true), new THREE.MeshBasicMaterial({color: 0x60a5fa, transparent: true, opacity: 0.45}));
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 16), new THREE.MeshBasicMaterial({color: 0x1d4ed8, transparent: true, opacity: 0.8})); outer.position.y = 0.16; inner.position.y = 0.07; P.flame.add(outer, inner); P.flame.visible = false;
+    const loop = G(); cyl(loop, 0.012, 0.012, 0.4, mat(0x1f2937), 0, 0, 0); const w = cyl(loop, 0.003, 0.003, 0.15, mat(0x94a3b8, 0.9, 0.2), 0, 0.27, 0); tor(loop, 0.015, 0.003, mat(0x94a3b8, 0.9), 0, 0.36, 0); P.hot = w.material;
+    loop.rotation.z = 1.2; add(p, loop, -0.18, 0.62, 0); sampleObj(loop, new THREE.Vector3(-0.6, 0.8, 0.3));
+  },
+  pump(p) { box(p, 0.7, 0.35, 0.35, mat(0x334155), 0, 0.2, 0); P.spin = cyl(p, 0.15, 0.15, 0.1, mat(0x64748b), 0.4, 0.2, 0); P.spin.rotation.z = Math.PI / 2; box(p, 0.8, 0.04, 0.4, dark, 0, 0.02, 0);
+    flaskAt(p, -0.8, 0, 0, 1.1); const t = cyl(p, 0.02, 0.02, 0.6, mat(0xfde68a), -0.45, 0.5, 0); t.rotation.z = Math.PI / 2; lamp(p, -0.25, 0.3, 0.18); screen(p, 0.16, 0.07, -0.05, 0.3, 0.178); sampleObj(flaskAt(p, -1.25, 0, 0, 0.8), new THREE.Vector3(-1.25, 0.8, 0.4)); },
+  meter(p) {
+    box(p, 0.5, 0.15, 0.45, BODYC, 0, 0.075, 0); const sc = box(p, 0.46, 0.2, 0.05, mat(BODYC), 0, 0.22, -0.18); sc.rotation.x = -0.3;
+    screen(p, 0.34, 0.15, 0, 0.23, -0.15, 0, 0x38bdf8); P.screen.rotation.x = -0.3; lamp(p, 0.18, 0.1, 0.226); knobs(p, 3, -0.14, 0.1, 0.226, 0.1);
+    const arm = cyl(p, 0.012, 0.012, 0.7, steel, 0.45, 0.35, -0.1); P.probe = pivot(p, 0.45, 0.55, 0.05); cyl(P.probe, 0.02, 0.02, 0.28, glassMat(0xe0f2fe, 0.6), 0, -0.14, 0); sph(P.probe, 0.025, glassMat(0x93c5fd, 0.8), 0, -0.29, 0);
+    const b = beakerAt(G(), 0, 0, 0, 0.7); add(p, b, 0.45, 0, 0.05); sampleObj(b, new THREE.Vector3(0.45, 0.6, 0.6));
+  },
+  handheld(p) { box(p, 0.16, 0.05, 0.36, BODYC, 0, 0.025, 0); screen(p, 0.12, 0.1, 0, 0.052, 0.06, 0, 0x38bdf8); P.screen.rotation.x = -Math.PI / 2; lamp(p, 0, 0.055, -0.08);
+    P.door = pivot(p, 0, 0.05, -0.18); P.doorAxis = 'x'; P.doorOpen = -1.0; box(P.door, 0.14, 0.015, 0.1, glassMat(0x60a5fa, 0.6), 0, 0.01, 0.05);
+    const d = G(); sph(d, 0.015, glassMat(0xf87171, 0.9), 0, 0, 0); add(p, d, 0, 0.065, -0.14); sampleObj(d, new THREE.Vector3(0, 0.4, -0.2)); },
+  still(p) { box(p, 0.7, 0.6, 0.4, BODYC, 0, 0.3, 0); const c = cyl(p, 0.06, 0.06, 0.9, glassMat(0xbfdbfe, 0.4), 0.5, 0.75, 0); c.rotation.z = 0.6; glow(new THREE.MeshStandardMaterial());
+    sph(p, 0.18, glassMat(0xe0f2fe, 0.4), -0.1, 0.78, 0); screen(p, 0.2, 0.08, -0.15, 0.35, 0.202); lamp(p, 0.15, 0.35, 0.202);
+    const b = G(); lathe(b, [[0, 0], [0.12, 0], [0.12, 0.4], [0.05, 0.48]], glassMat(0xe0f2fe, 0.4)); P.liquid = cyl(b, 0.11, 0.11, 0.05, glassMat(0x93c5fd, 0.8), 0, 0.03, 0); add(p, b, 0.95, 0, 0); sampleObj(b, new THREE.Vector3(0.95, 0.5, 0.5));
+    P.drops = makeParticles(8, 0x60a5fa, 0.015); add(p, P.drops, 0.9, 0.55, 0); P.steam = makeParticles(12, 0xffffff, 0.03); add(p, P.steam, -0.1, 0.9, 0); },
+  column(p) { box(p, 0.5, 0.05, 0.4, dark, 0, 0.025, 0); for (const x of [-0.12, 0.12]) cyl(p, 0.09, 0.09, 0.9, glassMat(0xbfdbfe, 0.6), x, 0.5, 0); cyl(p, 0.07, 0.07, 0.8, mat(0xfde68a), -0.12, 0.5, 0); cyl(p, 0.07, 0.07, 0.8, mat(0xc4b5fd), 0.12, 0.5, 0);
+    box(p, 0.3, 0.2, 0.15, mat(BODYC), 0, 1.05, 0.05); screen(p, 0.2, 0.1, 0, 1.05, 0.13, 0, 0x38bdf8); lamp(p, 0.12, 1.12, 0.13); P.drops = makeParticles(8, 0x60a5fa, 0.012); add(p, P.drops, 0.35, 0.2, 0);
+    sampleObj(beakerAt(p, 0.45, 0.05, 0, 0.7), new THREE.Vector3(0.45, 0.6, 0.5)); },
+  microscope(p, o={}) {
+    box(p, 0.5, 0.06, 0.6, mat(BODYC), 0, 0.03, 0); const arm = box(p, 0.12, 0.8, 0.14, mat(BODYC), 0, 0.45, -0.22); arm.rotation.x = 0.12;
+    box(p, 0.42, 0.03, 0.36, blackM, 0, 0.42, 0.02); const lightM = glow(new THREE.MeshStandardMaterial({color: 0xfef9c3, emissive: 0x000000})); cyl(p, 0.05, 0.05, 0.02, lightM, 0, 0.09, 0.02);
+    cyl(p, 0.06, 0.05, 0.12, dark, 0, 0.34, 0.02); const head = box(p, 0.16, 0.14, 0.22, mat(BODYC), 0, 0.82, -0.05);
+    for (const x of [-0.05, 0.05]) { const e = cyl(p, 0.025, 0.025, 0.2, dark, x, 0.98, 0.05); e.rotation.x = -0.6; }
+    P.spin = pivot(p, 0, 0.72, 0.02); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; const ob = cyl(P.spin, 0.022, 0.016, 0.14 + k * 0.02, steel, Math.cos(a) * 0.06, -0.1, Math.sin(a) * 0.06); }
+    cyl(P.spin, 0.09, 0.09, 0.03, dark, 0, 0, 0); P.spinSlow = true; for (const x of [-0.09, 0.09]) { const k = cyl(p, 0.06, 0.06, 0.03, dark, x, 0.3, -0.2); k.rotation.z = Math.PI / 2; }
+    const slide = G(); box(slide, 0.26, 0.006, 0.09, glassMat(0xe0f2fe, 0.6), 0, 0, 0); box(slide, 0.05, 0.007, 0.05, mat(0xa78bfa), 0, 0.001, 0); add(p, slide, 0, 0.44, 0.02); sampleObj(slide, new THREE.Vector3(0.4, 0.7, 0.5));
+    if (o.box) { box(p, 0.7, 0.6, 0.6, mat(0xe2e8f0), 0.85, 0.3, -0.1); screen(p, 0.5, 0.3, 0.85, 0.35, 0.202, 0, 0x38bdf8); }
+    else if (o.cam) screen(p, 0.5, 0.32, 0.7, 0.6, 0.1, -0.4, 0x38bdf8); else lamp(p, 0.2, 0.05, 0.3);
+  },
+  confocal(p) { B.microscope(p, {box: true}); },
+  digital(p) { B.microscope(p, {cam: true}); },
+  stereo(p) { box(p, 0.5, 0.06, 0.5, mat(BODYC), 0, 0.03, 0); cyl(p, 0.03, 0.03, 0.8, steel, 0, 0.4, -0.2); box(p, 0.16, 0.18, 0.2, mat(BODYC), 0, 0.6, -0.05);
+    for (const x of [-0.05, 0.05]) { const e = cyl(p, 0.025, 0.025, 0.2, dark, x, 0.76, 0.05); e.rotation.x = -0.6; } P.spin = pivot(p, 0, 0.5, -0.05); cyl(P.spin, 0.07, 0.07, 0.1, dark, 0, 0, 0); P.spinSlow = true;
+    const lightM = glow(new THREE.MeshStandardMaterial({color: 0xfef9c3, emissive: 0x000000})); cyl(p, 0.12, 0.12, 0.01, lightM, 0, 0.065, 0.02); lamp(p, 0.2, 0.05, 0.25);
+    const s = G(); cyl(s, 0.1, 0.1, 0.02, glassMat(0xfef3c7, 0.8), 0, 0, 0); add(p, s, 0, 0.08, 0.02); sampleObj(s, new THREE.Vector3(0.4, 0.5, 0.5)); },
+  inverted(p) { box(p, 0.6, 0.25, 0.6, mat(BODYC), 0, 0.125, 0); box(p, 0.5, 0.03, 0.4, blackM, 0, 0.4, 0.05); cyl(p, 0.03, 0.03, 0.5, mat(BODYC), 0, 0.65, -0.22);
+    const lightM = glow(new THREE.MeshStandardMaterial({color: 0xfef9c3, emissive: 0x000000})); box(p, 0.12, 0.05, 0.12, lightM, 0, 0.85, 0.05); box(p, 0.06, 0.25, 0.06, mat(BODYC), 0, 0.27, 0.05);
+    for (const x of [-0.05, 0.05]) { const e = cyl(p, 0.025, 0.025, 0.2, dark, x, 0.3, 0.38); e.rotation.x = 0.9; } P.spin = pivot(p, 0, 0.34, 0.05); for (let k = 0; k < 4; k++) cyl(P.spin, 0.02, 0.015, 0.09, steel, Math.cos(k * 1.57) * 0.05, 0, Math.sin(k * 1.57) * 0.05); P.spinSlow = true;
+    if (CFG.chamber) box(p, 0.3, 0.12, 0.25, glassMat(0xfde68a, 0.3), 0, 0.48, 0.05); lamp(p, 0.25, 0.2, 0.301);
+    const fl = G(); box(fl, 0.22, 0.05, 0.14, glassMat(0xfecaca, 0.6), 0, 0, 0); box(fl, 0.06, 0.04, 0.05, mat(0x3b82f6), 0.14, 0.01, 0); add(p, fl, 0, 0.44, 0.05); sampleObj(fl, new THREE.Vector3(0.4, 0.7, 0.5)); },
+  em(p) { box(p, 1.4, 0.7, 0.8, BODYC, 0, 0.35, 0); cyl(p, 0.2, 0.25, 1.4, mat(0xe5e7eb, 0.4), -0.3, 1.4, 0); cyl(p, 0.26, 0.26, 0.15, mat(0x94a3b8), -0.3, 0.8, 0);
+    const beam = glow(new THREE.MeshStandardMaterial({color: 0x1e3a8a, emissive: 0x000000, transparent: true, opacity: 0.6})); cyl(p, 0.02, 0.02, 1.2, beam, -0.3, 1.4, 0.21);
+    box(p, 1.2, 0.05, 0.7, mat(0x64748b), 1.4, 0.75, 0); legs(p, 0, 0, 0); box(p, 0.06, 0.75, 0.06, dark, 1.4, 0.375, 0); screen(p, 0.6, 0.4, 1.4, 1.05, 0, 0, 0x94a3b8); screen(p, 0.3, 0.14, 0.35, 0.5, 0.402);
+    lamp(p, 0.5, 0.6, 0.402); P.door = pivot(p, -0.3, 0.8, 0.27); P.doorAxis = 'drawer'; P.doorOpen = 0.3; box(P.door, 0.12, 0.08, 0.1, steel, 0, 0, 0); B._vial(P.door, 0, 0.04, 0); },
+  afm(p) { box(p, 0.8, 0.12, 0.8, mat(0x334155), 0, 0.06, 0); box(p, 0.6, 0.6, 0.6, glassMat(0xbfdbfe, 0.2), 0, 0.42, 0); box(p, 0.3, 0.25, 0.3, mat(BODYC), 0, 0.6, 0);
+    P.probe = pivot(p, 0, 0.46, 0); box(P.probe, 0.08, 0.01, 0.02, steel, 0, 0, 0); cyl(P.probe, 0.0, 0.01, 0.04, steel, 0.03, -0.02, 0); const laser = glow(new THREE.MeshStandardMaterial({color: 0x7f1d1d, emissive: 0x000000})); cyl(p, 0.005, 0.005, 0.2, laser, 0.05, 0.55, 0);
+    screen(p, 0.5, 0.32, 0.9, 0.5, 0, -0.5, 0x38bdf8); lamp(p, 0.35, 0.08, 0.4); const s = G(); cyl(s, 0.06, 0.06, 0.01, mat(0x9ca3af, 0.8, 0.2), 0, 0, 0); add(p, s, 0, 0.13, 0); sampleObj(s, new THREE.Vector3(0.5, 0.5, 0.5)); },
+  nmr(p) { cyl(p, 0.55, 0.6, 1.6, mat(0xe5e7eb, 0.5, 0.3), 0, 0.8, 0); for (const a of [0, 2.1, 4.2]) cyl(p, 0.03, 0.03, 0.4, steel, Math.cos(a) * 0.5, 0.2, Math.sin(a) * 0.5);
+    cyl(p, 0.1, 0.1, 0.3, mat(0x94a3b8), 0, 1.75, 0); box(p, 0.9, 1.0, 0.6, mat(0xd1d5db), 1.4, 0.5, 0); screen(p, 0.5, 0.3, 1.4, 0.75, 0.302, 0, 0x38bdf8); lamp(p, 1.75, 0.3, 0.302);
+    const field = glow(new THREE.MeshStandardMaterial({color: 0x1e1b4b, emissive: 0x000000, transparent: true, opacity: 0.35})); tor(p, 0.7, 0.01, field, 0, 0.8, 0);
+    const t = G(); cyl(t, 0.012, 0.012, 0.35, glassMat(0xf0f9ff, 0.7), 0, 0, 0); cyl(t, 0.025, 0.025, 0.05, mat(0x2563eb), 0, 0.18, 0); add(p, t, 0, 1.75, 0); sampleObj(t, new THREE.Vector3(0, 2.4, 0.3)); },
+  centrifuge(p, o={}) {
+    const r = o.r || 0.45, h = o.h || 0.55; box(p, r * 2.2, h, r * 2.2, BODYC, 0, h / 2, 0); cyl(p, r, r, 0.02, blackM, 0, h + 0.005, 0);
+    P.spin = G(); add(p, P.spin, 0, h - 0.06, 0); cyl(P.spin, r * 0.8, r * 0.85, 0.08, steel, 0, 0, 0); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; const t = cyl(P.spin, 0.05, 0.04, 0.22, glassMat(0xfca5a5, 0.85), Math.cos(a) * r * 0.6, 0.05, Math.sin(a) * r * 0.6); t.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); }
+    P.door = pivot(p, 0, h, -r * 1.1); P.doorAxis = 'x'; P.doorOpen = -1.6; const lid = cyl(P.door, r * 1.05, r * 1.05, 0.06, mat(BODYC), 0, 0.03, r * 1.1); cyl(P.door, r * 0.4, r * 0.4, 0.065, glassMat(0x93c5fd, 0.5), 0, 0.035, r * 1.1);
+    screen(p, 0.38, 0.16, -0.12, h * 0.55, r * 1.1 + 0.002, 0, 0x38bdf8); lamp(p, r * 0.8, h * 0.55, r * 1.1 + 0.01); knobs(p, 2, 0.2, h * 0.3, r * 1.1 + 0.02);
+    const s = tube(G(), 0, 0, 0, 0x991b1b, 0.24, 0.045); add(p, s, r * 0.6, h, 0); sampleObj(s, new THREE.Vector3(r * 0.6, h + 0.6, 0.6));
+  },
+  microfuge(p) { B.centrifuge(p, {r: 0.25, h: 0.3}); },
+  floorfuge(p) { B.centrifuge(p, {r: 0.5, h: 1.0}); },
+  bioreactor(p, mode) {
+    box(p, 0.7, 0.9, 0.5, mat(0xe2e8f0), 0.9, 0.45, 0); screen(p, 0.45, 0.28, 0.9, 0.6, 0.252, 0, 0x38bdf8); lamp(p, 1.1, 0.25, 0.252);
+    for (let k = 0; k < 3; k++) { const pmp = cyl(p, 0.06, 0.06, 0.04, mat([0xdc2626, 0x2563eb, 0x16a34a][k]), 0.75 + k * 0.15, 0.3, 0.27); pmp.rotation.x = Math.PI / 2; }
+    const v = G(); add(p, v, 0, 0, 0); cyl(v, 0.32, 0.32, 0.9, glassMat(0xe0f2fe, 0.25), 0, 0.5, 0); P.liquid = cyl(v, 0.3, 0.3, 0.6, glassMat(CFG.kind === 'bioreactor' ? 0xfde68a : 0x93c5fd, 0.6), 0, 0.36, 0);
+    cyl(v, 0.36, 0.36, 0.05, steel, 0, 0.975, 0); cyl(v, 0.36, 0.36, 0.05, steel, 0, 0.03, 0); for (const a of [0, 1.6, 3.2]) cyl(v, 0.015, 0.015, 0.4, steel, Math.cos(a) * 0.2, 1.15, Math.sin(a) * 0.2);
+    box(v, 0.2, 0.2, 0.2, dark, 0, 1.12, 0); P.spin = G(); add(v, P.spin, 0, 0.5, 0); cyl(P.spin, 0.012, 0.012, 0.8, steel, 0, 0.1, 0);
+    for (const y of [-0.15, 0.15]) for (let k = 0; k < 6; k++) { const bl = box(P.spin, 0.08, 0.06, 0.008, steel, Math.cos(k * 1.047) * 0.08, y, Math.sin(k * 1.047) * 0.08); bl.rotation.y = -k * 1.047; }
+    P.bubbles = makeParticles(30, 0xffffff, 0.015); add(v, P.bubbles, 0, 0.1, 0); P.bubbleR = 0.25;
+    if (mode === 'airlift') { P.spin.visible = false; cyl(v, 0.12, 0.12, 0.6, glassMat(0xbfdbfe, 0.3), 0, 0.4, 0); P.bubbleR = 0.1; }
+    if (mode === 'packed') { P.spin.visible = false; for (let k = 0; k < 60; k++) sph(v, 0.04, mat(0xd97706), (Math.random() - 0.5) * 0.45, 0.15 + Math.random() * 0.5, (Math.random() - 0.5) * 0.45); }
+    if (mode === 'membrane') { for (let k = 0; k < 8; k++) cyl(v, 0.01, 0.01, 0.5, mat(0xf8fafc), -0.15 + k * 0.04, 0.4, 0.12); }
+    const inoc = G(); flaskAt(inoc, 0, 0, 0, 0.6); add(p, inoc, -0.7, 0, 0.2); sampleObj(inoc, new THREE.Vector3(-0.7, 0.6, 0.6));
+  },
+  airlift(p) { B.bioreactor(p, 'airlift'); }, packedbed(p) { B.bioreactor(p, 'packed'); }, membranebr(p) { B.bioreactor(p, 'membrane'); },
+  flask(p) { B.shaker(p); },
+  freezedryer(p) { box(p, 0.9, 0.7, 0.7, BODYC, 0, 0.35, 0); P.door = pivot(p, 0, 0.7, 0); P.doorAxis = 'lift'; P.doorOpen = 0.6; cyl(P.door, 0.3, 0.3, 0.6, glassMat(0xbfdbfe, 0.25), 0, 0.3, 0);
+    for (let k = 0; k < 3; k++) cyl(p, 0.26, 0.26, 0.01, steel, 0, 0.8 + k * 0.17, 0); const cold = glow(new THREE.MeshStandardMaterial({color: 0x0c4a6e, emissive: 0x000000})); cyl(p, 0.2, 0.2, 0.02, cold, 0, 0.71, 0);
+    screen(p, 0.36, 0.16, -0.15, 0.5, 0.352, 0, 0x38bdf8); lamp(p, 0.3, 0.5, 0.352); P.frost = makeParticles(20, 0xe0f2fe, 0.02); add(p, P.frost, 0, 0.9, 0);
+    const s = G(); for (let k = 0; k < 5; k++) cyl(s, 0.03, 0.03, 0.08, glassMat(0xfde68a, 0.8), -0.12 + k * 0.06, 0.04, 0); add(p, s, 0, 0.81, 0); sampleObj(s, new THREE.Vector3(0, 1.5, 0.4)); },
+  spraydryer(p) { box(p, 0.9, 0.8, 0.6, BODYC, 0, 0.4, 0); cyl(p, 0.25, 0.25, 0.6, glassMat(0xe0f2fe, 0.25), -0.15, 1.1, 0); lathe(p, [[0.25, 0], [0.05, -0.3]], glassMat(0xe0f2fe, 0.25), -0.15, 0.8, 0);
+    cyl(p, 0.1, 0.1, 0.35, glassMat(0xe0f2fe, 0.25), 0.3, 1.1, 0); lathe(p, [[0.1, 0], [0.03, -0.2]], glassMat(0xe0f2fe, 0.25), 0.3, 0.92, 0); screen(p, 0.3, 0.15, 0.1, 0.5, 0.302, 0, 0x38bdf8); lamp(p, -0.3, 0.5, 0.302);
+    const hot = glow(new THREE.MeshStandardMaterial({color: 0x7c2d12, emissive: 0x000000})); cyl(p, 0.08, 0.08, 0.1, hot, -0.15, 1.45, 0); P.steam = makeParticles(30, 0xfef3c7, 0.012); add(p, P.steam, -0.15, 0.9, 0); sampleObj(beakerAt(p, 0.8, 0, 0.2, 0.7, 0xf8fafc), new THREE.Vector3(0.8, 0.6, 0.6)); },
+  homogenizer(p, beads=false) { box(p, 0.4, 0.04, 0.4, dark, 0, 0.02, 0); cyl(p, 0.015, 0.015, 0.9, steel, -0.15, 0.45, -0.1); P.shake = pivot(p, 0, 0.75, 0); cyl(P.shake, 0.06, 0.06, 0.25, mat(BODYC), 0, 0.12, 0);
+    cyl(P.shake, 0.012, 0.012, 0.35, steel, 0, -0.15, 0); lamp(p, 0, 0.92, 0.06); const b = G(); lathe(b, [[0, 0], [0.07, 0], [0.07, 0.3]], glassMat(0xe0f2fe, 0.4)); P.liquid = cyl(b, 0.065, 0.065, 0.15, glassMat(0xfca5a5, 0.8), 0, 0.08, 0); add(p, b, 0, 0.04, 0); sampleObj(b, new THREE.Vector3(0.4, 0.4, 0.4)); P.bubbles = makeParticles(10, 0xffffff, 0.01); add(b, P.bubbles, 0, 0.1, 0); },
+  sonicator(p) { B.homogenizer(p); box(root, 0.4, 0.3, 0.4, mat(0xe2e8f0), 0.6, 0.15, 0); screen(root, 0.24, 0.1, 0.6, 0.18, 0.202, 0, 0x38bdf8); },
+  viscometer(p) { box(p, 0.4, 0.05, 0.4, dark, 0, 0.025, 0); cyl(p, 0.015, 0.015, 0.8, steel, -0.15, 0.4, -0.1); box(p, 0.25, 0.2, 0.2, mat(BODYC), 0, 0.65, 0); screen(p, 0.18, 0.1, 0, 0.67, 0.102, 0, 0x38bdf8); lamp(p, 0.08, 0.58, 0.102);
+    P.spin = pivot(p, 0, 0.55, 0); cyl(P.spin, 0.006, 0.006, 0.3, steel, 0, -0.15, 0); cyl(P.spin, 0.03, 0.03, 0.05, steel, 0, -0.3, 0); sampleObj(beakerAt(p, 0, 0.05, 0, 0.8, 0xd97706), new THREE.Vector3(0.4, 0.4, 0.4)); },
+  texture(p) { box(p, 0.6, 0.08, 0.5, mat(BODYC), 0, 0.04, 0); for (const x of [-0.25, 0.25]) cyl(p, 0.025, 0.025, 1.0, steel, x, 0.55, -0.1); P.probe = pivot(p, 0, 0.75, 0); box(P.probe, 0.6, 0.08, 0.1, mat(BODYC), 0, 0, -0.1); cyl(P.probe, 0.02, 0.02, 0.25, steel, 0, -0.13, 0);
+    screen(p, 0.5, 0.3, 0.8, 0.5, 0, -0.4, 0x38bdf8); lamp(p, 0.25, 0.06, 0.25); const s = G(); box(s, 0.12, 0.12, 0.12, mat(0xfbbf24), 0, 0.06, 0); add(p, s, 0, 0.08, 0); sampleObj(s, new THREE.Vector3(0.4, 0.4, 0.4)); },
+  calorimeter(p) { box(p, 0.8, 0.6, 0.7, BODYC, 0, 0.3, 0); P.door = pivot(p, 0, 0.6, -0.3); P.doorAxis = 'x'; P.doorOpen = -1.5; cyl(P.door, 0.25, 0.25, 0.06, mat(0x94a3b8), 0, 0.03, 0.3); screen(p, 0.3, 0.15, 0.15, 0.35, 0.352, 0, 0x38bdf8); lamp(p, -0.25, 0.35, 0.352);
+    const bomb = G(); cyl(bomb, 0.1, 0.1, 0.3, steel, 0, 0.15, 0); add(p, bomb, 0, 0.32, 0); sampleObj(bomb, new THREE.Vector3(0.6, 0.8, 0.4)); const g = glow(new THREE.MeshStandardMaterial({color: 0x7c2d12, emissive: 0x000000})); sph(bomb, 0.03, g, 0, 0.1, 0); },
+  kjeldahl(p) { box(p, 0.9, 0.25, 0.5, BODYC, 0, 0.125, 0); const blk = glow(new THREE.MeshStandardMaterial({color: 0x6b7280, emissive: 0x000000})); box(p, 0.8, 0.06, 0.4, blk, 0, 0.28, 0);
+    const s = G(); for (let k = 0; k < 6; k++) { cyl(s, 0.035, 0.035, 0.7, glassMat(0xe0f2fe, 0.4), -0.3 + k * 0.12, 0.35, 0); cyl(s, 0.03, 0.03, 0.12, glassMat(0x16a34a, 0.8), -0.3 + k * 0.12, 0.06, 0); } add(p, s, 0, 0.26, 0); sampleObj(s, new THREE.Vector3(0, 1.2, 0.4));
+    screen(p, 0.3, 0.12, 0.2, 0.13, 0.252); lamp(p, -0.3, 0.13, 0.252); P.steam = makeParticles(20, 0xffffff, 0.03); add(p, P.steam, 0, 1.0, 0); },
+  soxhlet(p) { B.mantle(p); cyl(root, 0.09, 0.09, 0.4, glassMat(0xbfdbfe, 0.3), 0, 0.85, 0); cyl(root, 0.06, 0.06, 0.25, mat(0xfef3c7), 0, 0.85, 0); },
+  filterunit(p) { flaskAt(p, 0, 0, 0, 1.3); cyl(p, 0.18, 0.12, 0.3, glassMat(0xe0f2fe, 0.35), 0, 0.85, 0); cyl(p, 0.15, 0.15, 0.01, mat(0xf8fafc), 0, 0.71, 0);
+    const side = cyl(p, 0.02, 0.02, 0.4, mat(0xfde68a), 0.3, 0.45, 0); side.rotation.z = Math.PI / 2; box(p, 0.4, 0.3, 0.3, mat(0x334155), 0.8, 0.15, 0); lamp(p, 0.8, 0.2, 0.152); screen(p, 0.16, 0.07, 0.75, 0.1, 0.152);
+    const liq = G(); cyl(liq, 0.16, 0.13, 0.15, glassMat(0xfde68a, 0.7), 0, 0, 0); add(p, liq, 0, 0.82, 0); sampleObj(liq, new THREE.Vector3(0, 1.4, 0.3)); P.drops = makeParticles(8, 0xfde68a, 0.012); add(p, P.drops, 0, 0.45, 0); },
+  tff(p) { box(p, 1.0, 0.7, 0.6, mat(0xe2e8f0), 0, 0.35, 0); box(p, 0.4, 0.3, 0.12, mat(0x94a3b8), -0.2, 0.95, 0); P.spin = cyl(p, 0.12, 0.12, 0.08, mat(0x64748b), 0.3, 0.85, 0.2); P.spin.rotation.x = Math.PI / 2;
+    screen(p, 0.3, 0.15, 0.2, 0.45, 0.302, 0, 0x38bdf8); lamp(p, -0.3, 0.45, 0.302); const r = G(); cyl(r, 0.15, 0.15, 0.4, glassMat(0xe0f2fe, 0.3), 0, 0.2, 0); P.liquid = cyl(r, 0.14, 0.14, 0.3, glassMat(0xfde68a, 0.7), 0, 0.15, 0); add(p, r, 0.85, 0.0, 0.3); sampleObj(r, new THREE.Vector3(0.85, 0.6, 0.7)); P.drops = makeParticles(8, 0x93c5fd, 0.012); add(p, P.drops, -0.2, 0.75, 0.1); },
+  dialysis(p) { B.stirrer(p); const bag = cyl(P.sample, 0.035, 0.035, 0.22, glassMat(0xfde68a, 0.7), 0.05, 0.18, 0); },
+  tlc(p, paper=CFG.mode === 'paper') { box(p, 0.5, 0.02, 0.25, glassMat(0xbfdbfe, 0.5), 0, 0.01, 0); for (const z of [-0.12, 0.12]) box(p, 0.5, 0.6, 0.01, glassMat(0xbfdbfe, 0.25), 0, 0.3, z); for (const x of [-0.25, 0.25]) box(p, 0.01, 0.6, 0.25, glassMat(0xbfdbfe, 0.25), x, 0.3, 0);
+    P.liquid = box(p, 0.48, 0.04, 0.23, glassMat(0x93c5fd, 0.5), 0, 0.03, 0); P.door = pivot(p, 0, 0.61, 0); P.doorAxis = 'lift'; P.doorOpen = 0.35; box(P.door, 0.52, 0.02, 0.27, glassMat(0xbfdbfe, 0.4), 0, 0, 0);
+    const pl = G(); const plate = box(pl, 0.25, 0.5, 0.005, mat(paper ? 0xfef3c7 : 0xf8fafc), 0, 0.25, 0); P.front = box(pl, 0.25, 0.01, 0.006, new THREE.MeshBasicMaterial({color: 0x38bdf8}), 0, 0.05, 0);
+    P.spots = [0x15803d, 0xf59e0b, 0x7c3aed].map((c, k) => { const s = sph(pl, 0.012, new THREE.MeshBasicMaterial({color: c}), -0.07 + k * 0.07, 0.05, 0.004); s.userData.rf = [0.6, 0.9, 0.35][k]; return s; });
+    pl.rotation.x = -0.1; add(p, pl, 0, 0.02, 0); sampleObj(pl, new THREE.Vector3(0, 0.9, 0.3)); lamp(p, 0.3, 0.02, 0.15); },
+  ecg(p) { box(p, 0.6, 0.9, 0.5, mat(0xe2e8f0), 0, 0.45, 0); box(p, 0.7, 0.3, 0.6, BODYC, 0, 1.05, 0); screen(p, 0.5, 0.25, 0, 1.08, 0.302, 0, 0x4ade80); lamp(p, 0.28, 0.95, 0.302);
+    box(p, 1.8, 0.1, 0.6, mat(0x475569), -1.3, 0.6, 0); box(p, 0.6, 0.15, 0.4, mat(0x93c5fd), -1.6, 0.72, 0); const pat = G(); box(pat, 1.0, 0.18, 0.35, mat(0xfcd34d), 0, 0, 0); sph(pat, 0.12, mat(0xfcd34d), -0.65, 0.05, 0); add(p, pat, -1.1, 0.75, 0);
+    sampleObj(pat, new THREE.Vector3(-1.1, 1.2, 0.6)); for (let k = 0; k < 5; k++) { const w = cyl(p, 0.006, 0.006, 1.1, mat([0xdc2626, 0xfacc15, 0x16a34a, 0x111827, 0xf8fafc][k]), -0.55, 0.85, -0.1 + k * 0.05); w.rotation.z = 1.3; } },
+  xray(p) { box(p, 2.0, 0.08, 0.8, mat(0x94a3b8), 0, 0.8, 0); legs(p, 1.8, 0.6, 0.76); cyl(p, 0.05, 0.05, 2.2, steel, -1.2, 1.1, -0.5); P.probe = pivot(p, -0.4, 1.9, 0); box(P.probe, 1.0, 0.08, 0.1, mat(0xe2e8f0), -0.4, 0, -0.5);
+    box(P.probe, 0.35, 0.25, 0.3, mat(0xf1f5f9), 0, -0.1, 0); const beam = glow(new THREE.MeshStandardMaterial({color: 0x1e1b4b, emissive: 0x000000, transparent: true, opacity: 0.3})); const cone = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.9, 4, 1, true), beam); cone.rotation.x = Math.PI; add(P.probe, cone, 0, -0.65, 0);
+    const pat = G(); box(pat, 1.2, 0.2, 0.4, mat(0xfcd34d), 0, 0, 0); sph(pat, 0.14, mat(0xfcd34d), -0.75, 0.05, 0); add(p, pat, 0, 0.95, 0); sampleObj(pat, new THREE.Vector3(0, 1.4, 1.0));
+    box(p, 0.5, 1.2, 0.4, mat(0xe2e8f0), 1.6, 0.6, 0); screen(p, 0.4, 0.3, 1.6, 1.0, 0.202, 0, 0x94a3b8); lamp(p, 1.6, 0.7, 0.202); },
+  // ---------- glassware ----------
+  _glass(p, pts, liq, h0=0.08, s=1) { const g = G(); lathe(g, pts.map(([r, y]) => [r * s, y * s]), glassMat(0xe0f2fe, 0.35)); const L = lathe(g, liq.map(([r, y]) => [r * s * 0.95, y * s]), glassMat(CFG.liq || 0x60a5fa, 0.75)); add(p, g, 0, 0.01, 0);
+    P.liquid = L; L.scale.y = 0.02; P.fill = true; box(p, 1.2, 0.02, 0.8, mat(0x334155), 0, 0, 0); return g; },
+  beaker(p) { B._glass(p, [[0, 0], [0.3, 0], [0.3, 0.6], [0.33, 0.63]], [[0, 0.005], [0.29, 0.005], [0.29, 0.3], [0, 0.3]]); },
+  conical(p) { B._glass(p, [[0, 0], [0.32, 0], [0.34, 0.04], [0.1, 0.5], [0.1, 0.7], [0.12, 0.72]], [[0, 0.005], [0.31, 0.005], [0.31, 0.04], [0.2, 0.25], [0, 0.25]]); },
+  volumetric(p) { B._glass(p, [[0, 0], [0.18, 0], [0.26, 0.15], [0.18, 0.32], [0.05, 0.38], [0.05, 0.9], [0.06, 0.92]], [[0, 0.005], [0.17, 0.005], [0.25, 0.15], [0.17, 0.31], [0.045, 0.37], [0.045, 0.75], [0, 0.75]]);
+    tor(root, 0.052, 0.003, new THREE.MeshBasicMaterial({color: 0xffffff}), 0, 0.76, 0).rotation.x = Math.PI / 2; },
+  cylinder(p) { B._glass(p, [[0, 0], [0.09, 0], [0.09, 1.0], [0.11, 1.02]], [[0, 0.005], [0.085, 0.005], [0.085, 0.5], [0, 0.5]]); cyl(root, 0.2, 0.2, 0.03, glassMat(0xe0f2fe, 0.4), 0, 0.02, 0);
+    for (let k = 1; k < 10; k++) box(root, 0.04, 0.003, 0.003, new THREE.MeshBasicMaterial({color: 0xffffff}), 0.08, k * 0.1, 0.03); },
+  testtube(p) { B._glass(p, [[0, 0], [0.04, 0.01], [0.06, 0.05], [0.06, 0.6]], [[0, 0.005], [0.055, 0.05], [0.055, 0.2], [0, 0.2]]); },
+  rack(p) { box(p, 0.9, 0.03, 0.25, mat(0x2563eb), 0, 0.05, 0); box(p, 0.9, 0.03, 0.25, mat(0x2563eb), 0, 0.25, 0); for (let k = 0; k < 6; k++) tube(p, -0.37 + k * 0.15, 0.06, 0, [0xfca5a5, 0x93c5fd, 0xfde68a][k % 3], 0.4, 0.04);
+    const t = tube(G(), 0, 0, 0, 0xa7f3d0, 0.4, 0.04); add(p, t, 0.45, 0.06, 0); sampleObj(t, new THREE.Vector3(0.45, 0.7, 0.3)); },
+  petri(p) { box(p, 1.0, 0.02, 0.7, mat(0x334155), 0, 0, 0); cyl(p, 0.3, 0.3, 0.05, glassMat(0xe0f2fe, 0.35), 0, 0.035, 0); P.liquid = cyl(p, 0.29, 0.29, 0.02, glassMat(0xe8d9a8, 0.85), 0, 0.022, 0); P.liquid.scale.y = 0.05; P.fill = true;
+    P.door = pivot(p, -0.31, 0.07, 0); P.doorAxis = 'z'; P.doorOpen = 1.0; cyl(P.door, 0.31, 0.31, 0.02, glassMat(0xe0f2fe, 0.3), 0.31, 0, 0); },
+  pipette(p) { B._glass(p, [[0, 0], [0.01, 0], [0.02, 0.15], [0.05, 0.4], [0.05, 0.6], [0.02, 0.8], [0.02, 1.4]], [[0, 0.01], [0.015, 0.1], [0.04, 0.4], [0.04, 0.6], [0.015, 0.8], [0.015, 1.1], [0, 1.1]]); cyl(root, 0.05, 0.04, 0.15, mat(0xdc2626), 0, 1.48, 0); },
+  micropipette(p) { const g = G(); cyl(g, 0.06, 0.05, 0.7, mat(0xf1f5f9), 0, 0.6, 0); cyl(g, 0.03, 0.03, 0.18, mat(0x2563eb), 0, 1.03, 0); box(g, 0.05, 0.1, 0.08, mat(0xf1f5f9), 0.06, 0.85, 0); cyl(g, 0.03, 0.006, 0.25, glassMat(0xfef3c7, 0.7), 0, 0.15, 0);
+    screen(g, 0.06, 0.03, 0, 0.75, 0.061); add(p, g, 0, 0.05, 0); P.shake = g; const b = beakerAt(G(), 0, 0, 0, 0.7); add(p, b, 0.4, 0, 0); P.liquid = b.children[1]; box(p, 1.2, 0.02, 0.8, mat(0x334155), 0, 0, 0); },
+  burette(p) { cyl(p, 0.02, 0.02, 2.0, steel, -0.3, 1.0, 0); box(p, 0.3, 0.02, 0.2, dark, -0.3, 0.01, 0); B._glass(pivot(p, 0, 0.6, 0), [[0, 0], [0.005, 0], [0.03, 0.15], [0.03, 1.3], [0.035, 1.32]], [[0, 0.15], [0.027, 0.15], [0.027, 1.2], [0, 1.2]]);
+    P.liquid.scale.y = 1; P.fill = 'drain'; box(p, 0.06, 0.04, 0.04, mat(0x1d4ed8), 0, 0.66, 0); const f = flaskAt(G(), 0, 0, 0, 0.8, 0xf9a8d4); add(p, f, 0, 0.02, 0); P.flaskLiq = f.children[1]; P.drops = makeParticles(6, 0x93c5fd, 0.01); add(p, P.drops, 0, 0.55, 0); },
+  funnel(p) { B.conical(p); lathe(root, [[0.02, 0.6], [0.02, 0.8], [0.25, 1.05], [0.26, 1.07]], glassMat(0xe0f2fe, 0.4)); lathe(root, [[0.02, 0.82], [0.23, 1.04]], mat(0xf8fafc)); P.drops = makeParticles(6, 0x60a5fa, 0.01); add(root, P.drops, 0, 0.6, 0); },
+  sepfunnel(p) { cyl(p, 0.02, 0.02, 1.6, steel, -0.4, 0.8, 0); tor(p, 0.15, 0.015, steel, 0, 1.0, 0).rotation.x = Math.PI / 2; const g = G(); sph(g, 0.18, glassMat(0xe0f2fe, 0.3), 0, 0, 0); g.scale.set(1, 1.6, 1); add(p, g, 0, 1.05, 0);
+    const top = cyl(p, 0.1, 0.1, 0.12, glassMat(0xf9a8d4, 0.7), 0, 1.2, 0); const bot = cyl(p, 0.14, 0.14, 0.15, glassMat(0x93c5fd, 0.7), 0, 0.95, 0); P.liquid = bot; cyl(p, 0.015, 0.015, 0.3, glassMat(0xe0f2fe, 0.4), 0, 0.65, 0); box(p, 0.08, 0.03, 0.03, mat(0x1d4ed8), 0, 0.73, 0);
+    beakerAt(p, 0, 0, 0, 0.8); P.drops = makeParticles(6, 0x93c5fd, 0.01); add(p, P.drops, 0, 0.45, 0); },
+  bottle(p) { B._glass(p, [[0, 0], [0.22, 0], [0.24, 0.05], [0.24, 0.5], [0.1, 0.62], [0.1, 0.72]], [[0, 0.005], [0.22, 0.005], [0.22, 0.45], [0, 0.45]]); cyl(root, 0.11, 0.11, 0.1, mat(0x2563eb), 0, 0.77, 0); root.children[0].children[0].material.color.set(0x92400e); },
+  watchglass(p) { box(p, 1.0, 0.02, 0.7, mat(0x334155), 0, 0, 0); lathe(p, [[0, 0.02], [0.2, 0.04], [0.3, 0.08]], glassMat(0xe0f2fe, 0.4)); P.liquid = cyl(p, 0.15, 0.15, 0.01, glassMat(0x93c5fd, 0.8), 0, 0.03, 0); P.fill = 'evap'; },
+  rod(p) { B.beaker(p); const r = cyl(root, 0.015, 0.015, 0.9, glassMat(0xf0f9ff, 0.6), 0.1, 0.5, 0); r.rotation.z = 0.25; P.spin = pivot(root, 0, 0, 0); P.spin.add(r); },
+  cuvette(p) { box(p, 1.0, 0.02, 0.7, mat(0x334155), 0, 0, 0); box(p, 0.12, 0.45, 0.12, glassMat(0xe0f2fe, 0.4), 0, 0.235, 0); for (const x of [-0.061, 0.061]) box(p, 0.002, 0.45, 0.1, mat(0xe5e7eb), x, 0.235, 0);
+    P.liquid = box(p, 0.11, 0.33, 0.11, glassMat(0xa78bfa, 0.8), 0, 0.18, 0); P.liquid.scale.y = 0.02; P.fill = true; },
+  dropper(p) { B.testtube(p); const d = G(); cyl(d, 0.01, 0.02, 0.3, glassMat(0xf0f9ff, 0.6), 0, 0, 0); sph(d, 0.04, mat(0xdc2626), 0, 0.18, 0); d.scale.y = 1.4; add(root, d, 0, 0.9, 0); P.drops = makeParticles(5, 0x60a5fa, 0.012); add(root, P.drops, 0, 0.6, 0); },
+  ctube(p) { B._glass(p, [[0, 0], [0.02, 0.01], [0.07, 0.12], [0.07, 0.7]], [[0, 0.01], [0.065, 0.12], [0.065, 0.4], [0, 0.4]]); cyl(root, 0.08, 0.08, 0.08, mat(0x2563eb), 0, 0.75, 0); },
+  mctube(p) { B._glass(p, [[0, 0], [0.01, 0.01], [0.05, 0.12], [0.05, 0.35]], [[0, 0.01], [0.045, 0.12], [0.045, 0.2], [0, 0.2]], 0.08, 1.5); P.door = pivot(root, 0.075, 0.54, 0); P.doorAxis = 'z'; P.doorOpen = 1.5; cyl(P.door, 0.08, 0.08, 0.03, glassMat(0xf0f9ff, 0.6), -0.075, 0, 0); },
+  cryovial(p) { B._glass(p, [[0, 0], [0.05, 0.01], [0.06, 0.05], [0.06, 0.5]], [[0, 0.02], [0.055, 0.05], [0.055, 0.35], [0, 0.35]], 0.08, 1.2); cyl(root, 0.075, 0.075, 0.12, mat(0xf97316), 0, 0.66, 0); P.frost = makeParticles(12, 0xe0f2fe, 0.012); add(root, P.frost, 0, 0.3, 0); },
+  slide(p) { box(p, 1.0, 0.02, 0.7, mat(0x334155), 0, 0, 0); box(p, 0.75, 0.01, 0.25, glassMat(0xe0f2fe, 0.5), 0, 0.02, 0); box(p, 0.2, 0.011, 0.24, mat(0xf8fafc), -0.27, 0.021, 0);
+    P.liquid = box(p, 0.25, 0.004, 0.12, glassMat(0xa78bfa, 0.8), 0.1, 0.027, 0); P.liquid.scale.x = 0.05; P.fill = 'smear'; },
+  coverslip(p) { B.slide(p); P.door = pivot(root, -0.02, 0.03, 0); P.doorAxis = 'z'; P.doorOpen = 0.8; box(P.door, 0.22, 0.003, 0.22, glassMat(0xf0f9ff, 0.5), 0.12, 0, 0); P.doorClosedStart = false; },
+  spatula(p) { box(p, 1.0, 0.02, 0.7, mat(0x334155), 0, 0, 0); P.shake = G(); add(p, P.shake, 0, 0.1, 0); box(P.shake, 0.6, 0.01, 0.04, steel, 0, 0, 0); box(P.shake, 0.12, 0.01, 0.08, steel, 0.33, 0, 0);
+    P.liquid = sph(p, 0.06, mat(0xf8fafc), 0.33, 0.12, 0); P.liquid.scale.set(1, 0.4, 1); P.fill = true; P.liquid.scale.y = 0.02; },
+  loop(p) { B.burner(p); },
+  needle(p) { B.burner(p); },
+};
+
+const build = B[CFG.arch] || B.bench;
+build(root);
+// frame the model
+const bb = new THREE.Box3().setFromObject(root), size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3());
+const R = Math.max(size.x, size.y * 1.2, size.z) * 1.25 + 0.3;
+camera.position.set(ctr.x + R * 0.9, ctr.y + R * 0.6, ctr.z + R * 1.3); controls.target.copy(ctr); camera.near = 0.01; camera.updateProjectionMatrix();
+floor.scale.setScalar(Math.max(1, R / 3)); grid.scale.setScalar(Math.max(1, R / 3));
+
+
+// ---------- state + actions ----------
+const S = {power: false, open: false, loaded: false, running: 0, done: false, ppe: false, flame: false, oil: false, set: false, fillT: 0, t: 0, result: ''};
+MachineSound.use(CFG.sound || 'generic');
+$('mname').textContent = CFG.icon + ' ' + CFG.name; $('mcat').innerHTML = CFG.domains.map(d => `<span class="badge">${d}</span>`).join('');
+$('sets').innerHTML = CFG.settings.length ? '<b>Settings</b><br>' + CFG.settings.map(s => '• ' + s).join('<br>') : '';
+function draw(a, b='', c='') { if (P.screen) P.screen.userData.draw(a, b, c); }
+function status(t) { $('status').textContent = t; }
+const A = {
+  ppe() { S.ppe = true; Sound.click(); status('🥼🧤🥽 Safety gear on'); },
+  power() { S.power = true; draw('READY', CFG.short, ''); Sound.beep(); if (P.lamp) P.lamp.emissive.setHex(0x22c55e); },
+  open() { if (P.door) { S.open = true; Sound.pop(); MachineSound.event('door'); } if (P.flame && !S.flame) A.flame(); },
+  close() { S.open = false; Sound.click(); MachineSound.event('door'); },
+  load() { if (P.door && !S.open) S.open = true; S.loaded = true; if (P.sample) { P.sample.visible = true; P.sample.userData.t = 0; } if (P.fill) S.fillT = 0.001; Sound.down(); MachineSound.event('load'); },
+  set() { S.set = true; draw('SET', (CFG.settings[0] || '').slice(0, 18), (CFG.settings[1] || '').slice(0, 18)); Sound.click(); },
+  calibrate() { draw('CAL', 'standard OK', ''); Sound.ok(); },
+  tare() { draw('0.0000 g', 'TARE', ''); Sound.click(); },
+  oil() { S.oil = true; Sound.down(); status('💧 Oil drop added (100× only)'); },
+  flame() { S.flame = true; if (P.flame) P.flame.visible = true; Sound.up(); },
+  mix() { S.running = 1.5; Sound.motor(0.4); },
+  start() { if (P.door && P.doorAxis !== 'slide' && P.doorAxis !== 'z') S.open = false; if (!S.power) A.power(); S.running = 3.5; S.done = false; Sound.beep(880); if (P.lamp) P.lamp.emissive.setHex(0xf59e0b); },
+  wait() { S.running = Math.max(S.running, 2); },
+  read() { S.done = true; S.running = 0; draw('DONE', CFG.result1 || 'Result ready', CFG.result2 || ''); if (P.lamp) P.lamp.emissive.setHex(0x22c55e); if (P.bands) P.bands.visible = true; Sound.done(); },
+  clean() { S.open = false; S.flame = false; if (P.flame) P.flame.visible = false; Sound.motor(0); Sound.hiss(0); status('🧽 Cleaned and switched off'); draw('', '', ''); if (P.lamp) P.lamp.emissive.setHex(0x000000); },
+};
+
+// ---------- hands-on practical ----------
+const H = CFG.hands;
+const LBL = {ppe: '🥼 Wear safety gear', power: '🔌 Switch on', calibrate: '🎯 Calibrate', tare: '0️⃣ Tare / zero', open: '🚪 Open lid / door',
+  close: '🔒 Close lid / door', load: '🧪 Load sample', oil: '💧 Add immersion oil', flame: '🔥 Light the flame', mix: '🔄 Mix',
+  set: '🎛️ Apply settings', start: '▶ Start run', wait: '⏳ Wait for the run', read: '📟 Read result', clean: '🧽 Clean / rinse / off'};
+const ORDER = ['ppe', 'power', 'calibrate', 'tare', 'open', 'oil', 'flame', 'load', 'close', 'mix', 'set', 'start', 'wait', 'read', 'clean'];
+const used = new Set(CFG.steps.map(s => s.act));
+if (P.door) { used.add('open'); used.add('close'); }
+const done = CFG.steps.map(() => false);
+let cur = 0, autoOn = false, autoT = 0, mistakes = 0, wrongHere = 0, t0 = 0, started = false, runWas = false;
+function doStep() {}
+const vals = {};
+const smp = $('smp');
+H.samples.forEach(s => smp.add(new Option(s, s)));
+const fmt = (v, p) => p.type === 'select' ? `“${v}”` : `${v} ${p.unit}`.trim();
+const tol = p => Math.max(p.step || 1, (p.hi - p.lo) * 0.015) + 1e-9;
+function snap(v, p) { v = clamp(+v, p.lo, p.hi); const s = p.step || 1; v = p.lo + Math.round((v - p.lo) / s) * s; return +v.toFixed(6); }
+
+// settings panel (the machine starts at its lowest setting, so the student has to set it)
+$('params').innerHTML = H.params.length ? '<div class="lab">Settings</div>' + H.params.map(p => p.type === 'select'
+  ? `<label id="w_${p.key}">${p.label}<select id="p_${p.key}">${p.options.map(o => `<option>${o}</option>`).join('')}</select></label>`
+  : `<label id="w_${p.key}">${p.label} <span class="u">${p.lo} to ${p.hi} ${p.unit}</span><span class="pv"><input type="range" id="p_${p.key}" min="${p.lo}" max="${p.hi}" step="${p.step || 1}">`
+    + `<input type="number" id="n_${p.key}" min="${p.lo}" max="${p.hi}" step="${p.step || 1}"><span class="u">${p.unit}</span></span></label>`).join('') : '';
+function setVal(p, v, quiet) {
+  vals[p.key] = p.type === 'select' ? v : snap(v, p);
+  $('p_' + p.key).value = vals[p.key]; if (p.type !== 'select') $('n_' + p.key).value = vals[p.key];
+  CFG.settings.splice(0, CFG.settings.length, ...H.params.map(q => `${q.label}: ${fmt(vals[q.key], q).replace(/[“”]/g, '')}`));
+  if (!quiet) Sound.click();
+}
+function initVals() { H.params.forEach(p => setVal(p, p.type === 'select' ? p.options[0] : p.lo, true)); }
+H.params.forEach(p => {
+  $('p_' + p.key).addEventListener('input', e => setVal(p, e.target.value, true));
+  $('p_' + p.key).addEventListener('change', e => setVal(p, e.target.value));
+  if (p.type !== 'select') $('n_' + p.key).addEventListener('change', e => setVal(p, e.target.value));
+});
+function protocol() {
+  const tg = H.targets[smp.value] || {};
+  $('proto').innerHTML = H.params.length
+    ? '📋 <b>Protocol for this sample:</b><br>' + H.params.map(p => `${p.label}: <b>${fmt(tg[p.key], p).replace(/[“”]/g, '')}</b>`).join('<br>')
+    : '📋 This machine has no settings to change. Follow the steps in order.';
+}
+smp.onchange = () => { protocol(); Tutor.tip(`Sample: ${smp.value}. Check the protocol card for its settings.`, true); };
+
+// action buttons
+$('acts').innerHTML = ORDER.filter(a => used.has(a)).map(a => `<button data-act="${a}">${LBL[a]}</button>`).join('');
+document.querySelectorAll('#acts button').forEach(b => b.onclick = () => press(b.dataset.act));
+const btn = a => document.querySelector(`#acts button[data-act="${a}"]`);
+function unhl() { document.querySelectorAll('#acts button.hl').forEach(b => b.classList.remove('hl')); }
+
+function mistake(t) {
+  mistakes++; wrongHere++; Tutor.wrong(t);
+  if (wrongHere >= 2 && cur < CFG.steps.length) { unhl(); const b = btn(CFG.steps[cur].act); if (b) b.classList.add('hl'); }
+}
+function settingsOk(act) {
+  const tg = H.targets[smp.value] || {};
+  for (const p of H.params) {
+    const v = vals[p.key], want = tg[p.key];
+    const ok = p.type === 'select' ? v === want : Math.abs(v - want) <= tol(p);
+    if (!ok) {
+      const w = $('w_' + p.key); w.classList.remove('flash'); void w.offsetWidth; w.classList.add('flash'); setTimeout(() => w.classList.remove('flash'), 2500);
+      mistake(`${p.label} is ${fmt(v, p)}. For ${smp.value} the protocol says ${fmt(want, p)}. Change it, then press “${LBL[act]}” again.`);
+      return false;
+    }
+  }
+  return true;
+}
+const SAFETY = {open: 'open the lid or door', load: 'load or remove a sample', clean: 'clean it or switch it off', oil: 'touch the slide', close: 'handle the lid'};
+function press(act) {
+  if (!t0) t0 = performance.now();
+  const expected = cur < CFG.steps.length ? CFG.steps[cur].act : null;
+  if (S.running > 0 && SAFETY[act] && act !== expected) { mistake(`Stop! Never ${SAFETY[act]} while the ${CFG.name} is running. Wait until the run finishes.`); return; }
+  if (cur >= CFG.steps.length) { (A[act] || A.set)(); Tutor.tip('Practical finished. Press “Restart practical” to do it again, or try another sample.', true); return; }
+  const st = CFG.steps[cur];
+  if (act !== st.act) {
+    if (act === 'read' && S.running > 0) { Tutor.warn('The run is not finished yet. Wait for it to complete.'); return; }
+    mistake(`Not yet. First: ${st.text}`); return;
+  }
+  if (cur === H.check && !settingsOk(act)) return;
+  if (act === 'read' && S.running > 0) { Tutor.warn('The run is not finished yet. Wait for it to complete, then read the result.'); return; }
+  if (act === 'read') { const r = H.results[smp.value]; CFG.result1 = r.line1; CFG.result2 = r.line2; }
+  (A[act] || A.set)();
+  if (act === 'start') started = true;
+  if (act === 'load') smp.disabled = true;
+  done[cur] = true; cur++; wrongHere = 0; unhl();
+  const b = btn(act); if (b) { b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 900); }
+  msg(`<b>Step ${cur}:</b> ${st.text}` + (st.why ? `<div id="why">Why: ${st.why}</div>` : ''));
+  if (act === 'read') showResult();
+  Tutor.check(st.why ? 'Correct. ' + st.why : undefined);
+  if (cur >= CFG.steps.length) finish();
+}
+function showResult() {
+  const r = H.results[smp.value], el = $('res');
+  el.innerHTML = `<h4><span>📊 Result: ${smp.value}</span><button id="rx">✕</button></h4><div><b>${r.headline}</b></div>`
+    + `<span class="pill ${r.level}">${r.level === 'good' ? '✅ Good' : r.level === 'warn' ? '⚠️ Check' : '❌ Problem'}</span> ${r.verdict}`
+    + (r.metrics.length ? '<table>' + r.metrics.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') + '</table>' : '')
+    + (r.notes.length ? '<div class="u">' + r.notes.join('<br>') + '</div>' : '')
+    + `<div style="margin-top:6px"><b>Conclusion:</b> ${r.conclusion}</div><div id="score"></div>`;
+  el.style.display = 'block'; $('rx').onclick = () => { el.style.display = 'none'; };
+}
+function finish() {
+  const secs = Math.round((performance.now() - t0) / 1000), mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
+  const grade = mistakes === 0 ? '🏆 Excellent, no mistakes!' : mistakes <= 2 ? '👍 Good, a few mistakes.' : '🔁 Practise again to make fewer mistakes.';
+  const html = `<div class="score">🏁 Practical complete: ${CFG.steps.length} steps · ${mistakes} mistake${mistakes === 1 ? '' : 's'} · ${mm}:${ss}<br>${grade}</div>`;
+  if ($('score')) $('score').innerHTML = html; else { $('res').innerHTML = html; $('res').style.display = 'block'; }
+  status(grade); S.power = false;   // practical over: the machine is switched off
+}
+function steps() {
+  return CFG.steps.map((s, k) => ({text: s.text, ok: () => done[k],
+    hint: (k === H.check ? 'Set the machine as the protocol card says, then ' : '') + `press “${LBL[s.act]}”. ` + (s.why || '')}));
+}
+function reset() {
+  done.fill(false); cur = 0; mistakes = 0; wrongHere = 0; t0 = 0; started = false; unhl(); smp.disabled = false;
+  Object.assign(S, {power: false, open: false, loaded: false, running: 0, done: false, flame: false, fillT: 0, ppe: false});
+  if (P.sample) P.sample.visible = false; if (P.flame) P.flame.visible = false; if (P.bands) P.bands.visible = false; if (P.lamp) P.lamp.emissive.setHex(0); draw('', '', '');
+  if (P.doorClosedStart === false) S.open = true;
+  $('res').style.display = 'none'; msg(''); status(''); initVals(); protocol();
+  Tutor.set(steps(), `This is the ${CFG.name}. ${CFG.intro} Choose the sample, then do every step yourself with the action buttons.`);
+}
+$('reset').onclick = reset;
+// tell the student when the run ends
+setInterval(() => {
+  const run = S.running > 0;
+  if (runWas && !run && cur < CFG.steps.length) Tutor.tip('⏹ The run is complete. Next: ' + CFG.steps[cur].text);
+  runWas = run;
+}, 250);
+// click the machine itself: the door opens or closes, the screen switches on or shows the result
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downXY = null;
+function partAt(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ptr.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObject(root, true)[0]; let o = hit && hit.object;
+  while (o && o !== root) { if (P.door && o === P.door) return 'door'; if (P.screen && o === P.screen) return 'screen'; o = o.parent; }
+  return null;
+}
+renderer.domElement.addEventListener('pointerdown', e => { downXY = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointermove', e => { renderer.domElement.style.cursor = partAt(e) ? 'pointer' : ''; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 6) return;
+  const part = partAt(e);
+  if (part === 'door') press(S.open ? 'close' : 'open');
+  else if (part === 'screen') press(!S.power && used.has('power') && CFG.steps[cur] && CFG.steps[cur].act === 'power' ? 'power' : 'read');
+});
+if (P.doorClosedStart === false) S.open = true;
+initVals(); protocol();
+Tutor.set(steps(), `This is the ${CFG.name}. ${CFG.intro} Choose the sample, then do every step yourself with the action buttons.`);
+// ---------- animation ----------
+let prog = 0;
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t); S.t += dt;
+  if (autoOn) { autoT += dt; if (autoT > (S.running > 0 ? 2.8 : 1.6)) { autoT = 0; doStep(cur); } }
+  if (P.door) {
+    const target = S.open ? P.doorOpen : 0, ax = P.doorAxis;
+    if (ax === 'y') P.door.rotation.y += (target - P.door.rotation.y) * 0.12;
+    else if (ax === 'x') P.door.rotation.x += (target - P.door.rotation.x) * 0.12;
+    else if (ax === 'z') P.door.rotation.z += (target - P.door.rotation.z) * 0.12;
+    else if (ax === 'slide' || ax === 'lift') { P.door.userData.y0 = P.door.userData.y0 ?? P.door.position.y; P.door.position.y += (P.door.userData.y0 + target - P.door.position.y) * 0.12; }
+    else if (ax === 'drawer') { P.door.userData.z0 = P.door.userData.z0 ?? P.door.position.z; P.door.position.z += (P.door.userData.z0 + target - P.door.position.z) * 0.12; }
+  }
+  if (P.sample && P.sample.visible) { const u = P.sample.userData; u.t = Math.min(1, (u.t || 0) + dt * 1.2); const e = 1 - Math.pow(1 - u.t, 3); P.sample.position.lerpVectors(u.from, u.home, e); }
+  if (P.fill && S.fillT > 0) { S.fillT = Math.min(1, S.fillT + dt * 0.6);
+    if (P.fill === 'drain') { P.liquid.scale.y = 1 - 0.5 * S.fillT; if (P.flaskLiq) P.flaskLiq.scale.y = 1 + S.fillT; }
+    else if (P.fill === 'evap') P.liquid.scale.set(1 - 0.6 * S.fillT, 1, 1 - 0.6 * S.fillT);
+    else if (P.fill === 'smear') P.liquid.scale.x = 0.05 + 0.95 * S.fillT; else P.liquid.scale.y = Math.max(0.02, S.fillT); }
+  const run = S.running > 0;
+  if (run) { S.running -= dt * 0.35; prog = Math.min(1, prog + dt * 0.12); Tutor.run(prog, CFG.runLabel); if (S.running <= 0) { S.running = 0; } }
+  else if (!S.done) prog = 0;
+  if (!run && !S.done) Tutor.run(null);
+  if (P.spin) P.spin.rotation.y += run ? (P.spinSlow ? dt * 0.8 : dt * 25) : 0;
+  if (P.shake) { P.shake.position.x = run ? Math.sin(S.t * 30) * 0.015 : P.shake.position.x * 0.8; P.shake.position.z = run ? Math.cos(S.t * 30) * 0.015 : P.shake.position.z * 0.8; }
+  if (P.probe) P.probe.position.y += ((run ? -0.08 : 0) + (P.probe.userData.y0 ?? (P.probe.userData.y0 = P.probe.position.y)) - P.probe.position.y) * 0.08;
+  if (P.glow) P.glow.forEach(m => m.emissive && m.emissive.setRGB(run ? 0.7 : (S.power ? 0.05 : 0), run ? 0.25 : 0.02, run ? 0.1 : 0.05));
+  if (P.lamp && run) P.lamp.emissive.setHex(Math.sin(S.t * 8) > 0 ? 0xf59e0b : 0x78350f);
+  [P.steam, P.bubbles, P.drops, P.frost, P.flow].forEach((grp, gi) => { if (!grp) return; grp.visible = run;
+    if (run) grp.children.forEach(pp => { pp.userData.t = (pp.userData.t + dt * (gi === 2 ? 0.9 : 0.4)) % 1; const a = pp.userData.a ?? (pp.userData.a = Math.random() * 6.28);
+      const rr = (P.bubbleR || 0.12) * (pp.userData.r ?? (pp.userData.r = Math.random()));
+      pp.position.set(Math.cos(a) * rr, gi === 2 ? -pp.userData.t * 0.4 : pp.userData.t * (gi === 0 ? 0.8 : 0.5), Math.sin(a) * rr); }); });
+  if (P.flame) { P.flame.scale.y = 1 + Math.sin(S.t * 20) * 0.05; if (P.hot) P.hot.emissive = P.hot.emissive || new THREE.Color(); if (P.hot && P.hot.emissive) P.hot.emissive.setRGB(S.flame && run ? 1 : 0, S.flame && run ? 0.2 : 0, 0); }
+  if (P.bands && run) { P.bands.visible = true; P.bands.children.forEach((b, k) => { if (P.bandsY) b.position.y = -0.02 - prog * (0.06 + (k % 3) * 0.06); else b.position.x = -0.25 + (k % 3) * 0.1 + prog * (0.15 + (k % 3) * 0.12); }); }
+  if (P.spots && run) { P.front.position.y = 0.05 + prog * 0.4; P.spots.forEach(s => s.position.y = 0.05 + prog * 0.4 * s.userData.rf); }
+  if (P.gauge) P.gauge.rotation.y = run ? prog * 2 : 0;
+  if (run && P.screen && Math.floor(S.t * 4) !== Math.floor((S.t - dt) * 4)) draw('RUN ' + Math.round(prog * 100) + '%', CFG.short, CFG.settings[0] ? CFG.settings[0].slice(0, 20) : '');
+  MachineSound.update(dt, {power: S.power, run, prog, flame: S.flame});   // realistic machine sound (core/labsound.py)
+  controls.update(); renderer.render(scene, camera);
+});
+
+</script>
+<script>setTimeout(()=>{if(!window.__lab3d_ok){const e=document.getElementById('err');e.style.display='flex';e.style.background='rgba(11,16,34,.92)';e.textContent='3D could not load (WebGL or internet blocked). The Use the machine and Tutorial tabs still work.';}},6000);</script>

@@ -1,0 +1,436 @@
+<meta charset="utf-8"><meta name="robots" content="noindex">
+<style>
+  html,body{margin:0;background:#0b1022;font-family:system-ui,sans-serif;color:#e2e8ff;overflow:hidden}
+  #wrap{position:relative;width:100%;height:580px}
+  canvas{display:block}
+  #ui{position:absolute;left:12px;top:12px;width:236px;max-height:calc(100% - 24px);overflow:auto;background:rgba(15,23,42,.9);
+      border:1px solid #2b3550;border-radius:12px;padding:10px 12px;font-size:13px;box-sizing:border-box}
+  #ui h4{margin:0 0 6px;color:#7dd3fc;font-size:14px}
+  #ui label{display:block;margin-top:8px}
+  #ui input[type=range]{width:100%}
+  #ui button,#tutor button{margin:4px 4px 0 0;padding:5px 9px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;
+      color:#e2e8ff;cursor:pointer;font-size:12px}
+  #ui button:hover{background:#1d3461}
+  #ui button.on{background:#38bdf8;color:#04111f}
+  #ui .row{display:flex;flex-wrap:wrap}
+  #msg{margin-top:8px;padding:6px 8px;border-radius:8px;background:#13203d;min-height:18px;font-size:12px}
+  #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;font-size:11px;color:#94a3b8;white-space:nowrap}
+  #view{position:absolute;right:12px;top:12px;width:150px;height:150px;border-radius:50%;border:6px solid #111;background:#fff}
+  #tutor{position:absolute;right:12px;bottom:26px;width:290px;max-height:330px;overflow:auto;background:rgba(15,23,42,.92);
+      border:1px solid #2b3550;border-radius:12px;padding:9px 11px;font-size:12.5px;box-sizing:border-box}
+  #tutor .th{display:flex;justify-content:space-between;align-items:center;color:#fbbf24}
+  #tutor .th button{margin:0 0 0 4px;padding:2px 6px;font-size:11px}
+  #tstep{margin-top:6px;font-weight:600;color:#e0f2fe}
+  #tfb{margin-top:6px;padding:6px 8px;border-radius:8px;background:#13203d;transition:background .3s}
+  #tfb.good{background:#064e3b}#tfb.bad{background:#7f1d1d}#tfb.warn{background:#78350f}#tfb.hint{background:#1e3a5f}
+  /* MOBILE_LAYOUT: small screens get a compact control panel on top and the tutor at the bottom */
+  @media (max-width: 640px) {
+    #ui{left:6px;right:6px;top:6px;width:auto;max-height:36%;font-size:12px;padding:8px 10px}
+    #tutor{left:6px;right:6px;bottom:22px;width:auto;max-height:30%;font-size:12px}
+    #view{width:84px;height:84px;top:auto;bottom:calc(30% + 30px);right:8px;border-width:4px}
+    #hint{display:none}
+  }
+  #tbar,#rbar{height:6px;border-radius:4px;background:#1e293b;margin-top:7px;overflow:hidden}
+  #tbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#a78bfa);transition:width .4s}
+  #rwrap{display:none;margin-top:7px;font-size:11.5px;color:#a7f3d0}
+  #rbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#22c55e,#facc15)}
+  #tutor summary{margin-top:6px;cursor:pointer;color:#94a3b8;font-size:11.5px}
+  #tlist{margin:4px 0 0;padding-left:18px;color:#94a3b8;font-size:11.5px}
+  #tlist li.done{color:#4ade80;text-decoration:line-through}
+  #tlist li.cur{color:#fde68a;font-weight:600}
+  .shake{animation:shk .35s}
+  @keyframes shk{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+  #bench{position:absolute;inset:0;z-index:4;overflow:auto;background:rgba(6,10,26,.96);padding:14px 314px 14px 16px;box-sizing:border-box;font-size:13px}
+  #bench h3{margin:0 0 6px;color:#7dd3fc}
+  #bench .bsub{margin:10px 0 6px;color:#fbbf24;font-weight:600}
+  #bench .bexp{display:flex;flex-wrap:wrap;gap:8px}
+  #bench .card{flex:1 1 170px;border:1px solid #2b3550;border-radius:10px;padding:8px;cursor:pointer;background:#111a33}
+  #bench .card span{display:block;color:#94a3b8;font-size:12px;margin-top:3px}
+  #bench .card.sel,#bench .chip.sel{border-color:#22c55e;background:#0f3d2a}
+  #bench .bcat{margin-top:8px}
+  #bench .chip{margin:4px 6px 0 0;padding:5px 9px;border:1px solid #2b3550;border-radius:999px;cursor:pointer;background:#111a33;font-size:12.5px}
+  #bench .row{display:flex;flex-wrap:wrap}
+  #bench button{margin:4px 6px 0 0;padding:6px 11px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;color:#e2e8ff;cursor:pointer}
+  #benchbtn{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:3;padding:5px 11px;border-radius:8px;border:1px solid #fbbf24;background:#2a1f05;color:#fde68a;cursor:pointer;font-size:12px}
+  #tutor{z-index:5}
+  #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;color:#fca5a5}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+            "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+
+<div id="wrap"><div id="ui"><h4>🧬 3D Gel Electrophoresis</h4>
+ <div class="row"><button id="buffer">Pour buffer</button><button id="lid">Close lid</button></div>
+ Click the wells (front of the gel) to load: well 1 = ladder, others = samples.
+ <div class="row"><button id="swap">Swap wires</button><button id="connect">Connect wires</button></div>
+ <label>Voltage: <b id="vv">60</b> V <input type="range" id="volt" min="50" max="150" step="5" value="60"></label>
+ <div class="row"><button id="start">▶ Run</button><button id="stop">■ Stop</button><button id="uv">💡 UV view</button></div>
+ <div id="msg"></div></div>
+ <div id="hint">Drag to rotate · Scroll to zoom · Click wells to load</div><div id="err"></div></div>
+<script type="module">
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+const wrap = document.getElementById('wrap');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+wrap.prepend(renderer.domElement);
+window.__lab3d_ok = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1022);
+const camera = new THREE.PerspectiveCamera(40, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(4, 6, 5); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(6, 48), new THREE.MeshStandardMaterial({color:0x111827}));
+floor.rotation.x = -Math.PI/2; scene.add(floor);
+const grid = new THREE.PolarGridHelper(6, 12, 6, 48, 0x1e3a5f, 0x1e3a5f); grid.position.y = 0.002; scene.add(grid);
+const mat = (c, m=0.3, r=0.5) => new THREE.MeshStandardMaterial({color:c, metalness:m, roughness:r});
+const glassMat = (c=0xe0f2fe, o=0.45) => new THREE.MeshStandardMaterial({color:c, transparent:true, opacity:o, roughness:0.1});
+const at = (m, x, y, z, rx=0, ry=0, rz=0) => { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; };
+const $ = id => document.getElementById(id);
+const msg = t => { const m = $('msg'); if (m) m.innerHTML = t; };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+let _lt = 0;
+const frameDt = t => { const d = _lt ? Math.min((t - _lt) / 1000, 0.1) : 1 / 60; _lt = t; return d; };
+window.addEventListener('resize', () => {
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+  camera.aspect = wrap.clientWidth / wrap.clientHeight; camera.updateProjectionMatrix();
+});
+
+// ---------- sound (Web Audio, starts after the first click) ----------
+const Sound = (() => {
+  let ctx = null, armed = false, on = true, motor = null, motorGain = null, noiseGain = null, noiseFilter = null, motor2 = null, motorLp = null;
+  addEventListener('pointerdown', () => { armed = true; ac(); ctx.resume(); }, {capture: true});
+  function ac() { return ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)()); }
+  function tone(f, d=0.12, type='sine', vol=0.07, when=0) {
+    if (!armed || !on) return; const c = ac(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime + when;
+    o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.03);
+  }
+  function sweep(f1, f2, d=0.3, vol=0.06) {
+    if (!armed || !on) return; const c = ac(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + d + 0.03);
+  }
+  function ensureLoops() {
+    const c = ac(); if (motor) return;
+    motor = c.createOscillator(); motor.type = 'sawtooth'; motorGain = c.createGain(); motorGain.gain.value = 0;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+    motor.connect(lp).connect(motorGain).connect(c.destination); motor.start();
+    // a motor also whines at a higher harmonic that rises with speed, like a real rotor
+    motor2 = c.createOscillator(); motor2.type = 'sine'; const m2g = c.createGain(); m2g.gain.value = 0.35; motor2.connect(m2g).connect(lp); motor2.start(); motorLp = lp;
+    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
+    noiseFilter = c.createBiquadFilter(); noiseFilter.type = 'bandpass'; noiseFilter.frequency.value = 3000; noiseFilter.Q.value = 0.7;
+    noiseGain = c.createGain(); noiseGain.gain.value = 0; src.connect(noiseFilter).connect(noiseGain).connect(c.destination); src.start();
+  }
+  let lastM = -1, lastH = -1;
+  return {
+    get on() { return on; }, set on(v) { on = v; if (!v) { this.motor(0); this.hiss(0); } },
+    click: () => tone(1500, 0.035, 'square', 0.025),
+    ok: () => { tone(660, 0.12); tone(990, 0.2, 'sine', 0.07, 0.12); },
+    err: () => { tone(190, 0.22, 'sawtooth', 0.05); tone(150, 0.3, 'sawtooth', 0.05, 0.2); },
+    done: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.2, 'triangle', 0.07, i * 0.13)),
+    alarm: () => { for (let i = 0; i < 4; i++) tone(i % 2 ? 700 : 950, 0.15, 'square', 0.04, i * 0.17); },
+    up: () => sweep(300, 900, 0.35), down: () => sweep(900, 300, 0.3), pop: () => sweep(900, 120, 0.12, 0.08),
+    beep: (f=880) => tone(f, 0.12, 'sine', 0.06),
+    motor(level) {   // continuous hum, level 0..1
+      if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastM) < 0.01) return; lastM = level;
+      ensureLoops(); const t = ac().currentTime;
+      motor.frequency.setTargetAtTime(45 + level * 300, t, 0.15); motorGain.gain.setTargetAtTime(level > 0.005 ? 0.02 + level * 0.05 : 0, t, 0.15);
+      motor2.frequency.setTargetAtTime((45 + level * 300) * 6, t, 0.15); motorLp.frequency.setTargetAtTime(600 + level * 2600, t, 0.2);
+    },
+    hiss(level, freq=3000) {   // steam / fan / bubbling noise, level 0..1
+      if (!armed) return; level = on ? level : 0; if (Math.abs(level - lastH) < 0.01) return; lastH = level;
+      ensureLoops(); const t = ac().currentTime; noiseFilter.frequency.setTargetAtTime(freq, t, 0.1);
+      noiseGain.gain.setTargetAtTime(level * 0.08, t, 0.15);
+    },
+  };
+})();
+
+// ---------- tutor: step-by-step guidance with text, voice and feedback ----------
+const Tutor = (() => {
+  const el = document.createElement('div'); el.id = 'tutor';
+  el.innerHTML = '<div class="th"><b>🧑‍🏫 Lab tutor</b><span><button id="tvoice">🔊 Voice</button><button id="tsound">🎵 Sound</button></span></div>'
+    + '<div id="tstep"></div><div id="tfb"></div><div id="tbar"><i></i></div>'
+    + '<div id="rwrap"><span id="rlabel"></span><div id="rbar"><i></i></div></div><details><summary>All steps</summary><ol id="tlist"></ol></details>';
+  wrap.appendChild(el);
+  setInterval(() => { if (steps.length) api.check(undefined, true); }, 600);
+  let steps = [], i = 0, voice = true, idle = null, lastSaid = '';
+  const vbtn = $('tvoice'), sbtn = $('tsound');
+  vbtn.onclick = () => { voice = !voice; vbtn.textContent = voice ? '🔊 Voice' : '🔇 Voice'; if (!voice && window.speechSynthesis) speechSynthesis.cancel(); else speak(lastSaid); };
+  sbtn.onclick = () => { Sound.on = !Sound.on; sbtn.textContent = Sound.on ? '🎵 Sound' : '🔕 Sound'; };
+  function speak(t) {
+    lastSaid = t; if (!voice || !window.speechSynthesis || !t) return;
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{N}\s.,!?:;%°µ()\/+-]/gu, ' '));
+          u.lang = 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
+  }
+  function render() {
+    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${s.text}</li>`).join('');
+    $('tstep').textContent = i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.';
+    el.querySelector('#tbar i').style.width = (steps.length ? i / steps.length * 100 : 0) + '%';
+  }
+  function fb(t, kind) { const f = $('tfb'); f.textContent = t; f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
+  function resetIdle() {
+    clearTimeout(idle);
+    if (i < steps.length) idle = setTimeout(() => { const h = steps[i].hint || steps[i].text; fb('💡 Hint: ' + h, 'hint'); speak('Hint. ' + h); }, 25000);
+  }
+  const api = {
+    // steps: [{text, hint, ok: () => bool}]
+    set(list, intro) { steps = list; i = 0; render(); fb('👋 ' + intro, 'hint'); lastSaid = intro + ' Step 1. ' + steps[0].text; resetIdle(); },
+    // call after every action: moves forward through every step that is now complete
+    check(praise, auto) {
+      const start = i;
+      while (i < steps.length && steps[i].ok()) i++;
+      if (i === start) { if (!auto) resetIdle(); return false; }
+      render(); const nxt = steps[i];
+      const t = (praise || ['Correct!', 'Well done!', 'Good job!', 'Perfect!'][start % 4]) + (nxt ? ' Next: ' + nxt.text : ' You completed every step. Excellent work!');
+      fb('✅ ' + t, 'good'); speak(t); nxt ? Sound.ok() : Sound.done(); resetIdle(); return true;
+    },
+    wrong(t) { fb('❌ ' + t, 'bad'); speak(t); Sound.err(); resetIdle(); },
+    warn(t) { fb('⚠️ ' + t, 'warn'); speak(t); Sound.beep(520); resetIdle(); },
+    tip(t, quiet) { fb('💡 ' + t, 'hint'); if (!quiet) speak(t); resetIdle(); },
+    run(frac, label) {   // running progress bar; frac null hides it
+      $('rwrap').style.display = frac == null ? 'none' : 'block';
+      if (frac != null) { $('rlabel').textContent = label || ''; el.querySelector('#rbar i').style.width = clamp(frac, 0, 1) * 100 + '%'; }
+    },
+    get step() { return i; },
+  };
+  return api;
+})();
+
+// a small LCD screen drawn on a canvas texture
+function makeScreen(w, h, color=0x4ade80) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+  const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: tex}));
+  const col = '#' + color.toString(16).padStart(6, '0');
+  mesh.userData.draw = (big, small='', small2='') => {
+    g.fillStyle = '#04150c'; g.fillRect(0, 0, 256, 128); g.fillStyle = col;
+    g.font = 'bold 40px monospace'; g.fillText(big, 12, 52); g.font = '20px monospace'; g.fillText(small, 12, 86); g.fillText(small2, 12, 114);
+    tex.needsUpdate = true;
+  };
+  return mesh;
+}
+
+// simple rising particles (steam, bubbles)
+function makeParticles(n, color, size=0.05) {
+  const grp = new THREE.Group(); const m = new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.6});
+  for (let k = 0; k < n; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), m); p.userData.t = Math.random(); grp.add(p); }
+  grp.visible = false; return grp;
+}
+
+// ---------- lab bench: choose the experiment, materials, reagents and safety gear ----------
+const PPE = {
+  coat: ['coat', '🥼 Lab coat', 'Protects your skin and clothes from spills.'],
+  gloves: ['gloves', '🧤 Nitrile gloves', 'Protect your hands from samples and chemicals.'],
+  goggles: ['goggles', '🥽 Safety goggles', 'Protect your eyes from splashes.'],
+  mask: ['mask', '😷 Face mask', 'Protects you from aerosols and the sample from you.'],
+  sandals: ['sandals', '🩴 Open sandals', 'Footwear.'],
+};
+const NO_SANDALS = 'Never wear open footwear in a lab. Spills and broken glass can hurt your feet. Wear closed shoes.';
+const Bench = (() => {
+  let cfg = null, exp = null, ready = false, cb = null, helpN = 0;
+  const picked = new Set();
+  const el = document.createElement('div'); el.id = 'bench'; wrap.appendChild(el);
+  const btn = document.createElement('button'); btn.id = 'benchbtn'; btn.textContent = '🧪 Lab bench'; btn.onclick = () => { el.style.display = 'block'; render(); }; wrap.appendChild(btn);
+  const all = () => cfg.cats.flatMap(c => c.items);
+  const find = id => all().find(x => x[0] === id) || [id, id, ''];
+  function render() {
+    el.innerHTML = `<h3>🧪 Lab bench: ${cfg.title}</h3><div class="bsub">1. Choose your experiment</div><div class="bexp">`
+      + cfg.exps.map(e => `<div class="card ${exp === e ? 'sel' : ''}" data-e="${e.id}"><b>${e.name}</b><span>${e.aim}</span></div>`).join('')
+      + `</div><div class="bsub">2. Take everything you need from the shelves (tap again to put it back)</div>`
+      + cfg.cats.map(c => `<div class="bcat"><b>${c.name}</b><div class="row">${c.items.map(([id, l]) => `<div class="chip ${picked.has(id) ? 'sel' : ''}" data-i="${id}">${l}</div>`).join('')}</div></div>`).join('')
+      + `<div class="row" style="margin-top:10px"><button id="bgo">✅ Start experiment</button><button id="bhelp">💡 What do I still need?</button>${ready ? '<button id="bclose">Close</button>' : ''}</div>`;
+    el.querySelectorAll('[data-e]').forEach(c => c.onclick = () => {
+      exp = cfg.exps.find(e => e.id === c.dataset.e); helpN = 0; Sound.click(); render();
+      Tutor.tip(`${exp.name}. ${exp.aim} Now pick the materials for it.`);
+    });
+    el.querySelectorAll('[data-i]').forEach(c => c.onclick = () => {
+      const id = c.dataset.i; Sound.click();
+      if (picked.has(id)) picked.delete(id); else { picked.add(id); Tutor.tip(`${find(id)[1]}: ${find(id)[2]}`, true); }
+      c.classList.toggle('sel', picked.has(id));
+    });
+    $('bgo').onclick = start; $('bhelp').onclick = help;
+    if (ready) $('bclose').onclick = () => { el.style.display = 'none'; };
+  }
+  function check() {
+    if (!exp) return {msg: 'First choose an experiment at the top.'};
+    const need = new Set(exp.need), ok = new Set(exp.ok || []);
+    const extra = [...picked].filter(x => !need.has(x) && !ok.has(x));
+    if (extra.length) { const x = extra[0]; return {msg: `Put back ${find(x)[1]}. ${(cfg.no || {})[x] || 'It is not used in this experiment.'}`}; }
+    const missing = [...need].filter(x => !picked.has(x));
+    if (missing.length) return {msg: `Not ready yet: ${missing.length} needed item${missing.length > 1 ? 's are' : ' is'} missing. ` + (missing.length <= 2 ? 'You still need ' + missing.map(m => find(m)[1]).join(' and ') + '.' : 'Tap "What do I still need?" for a hint.'), missing};
+    return null;
+  }
+  function help() {
+    if (!exp) return Tutor.tip('First choose an experiment at the top.');
+    const r = check();
+    if (!r) return Tutor.tip('You have everything. Press Start experiment!');
+    if (!r.missing) return Tutor.warn(r.msg);
+    const m = find(r.missing[helpN++ % r.missing.length]); Tutor.tip(`You need ${m[1]}. ${m[2]}`);
+  }
+  function start() {
+    const r = check(); if (r) return Tutor.wrong(r.msg);
+    ready = true; el.style.display = 'none'; Sound.done(); cb(exp);
+  }
+  return {
+    setup(c, onReady) {
+      cfg = c; cb = onReady; render();
+      Tutor.set([{text: 'Prepare your lab bench: choose the experiment, then take the right specimen, instruments, reagents and safety gear.', hint: 'Use "What do I still need?" if you are stuck.', ok: () => ready}],
+        `Welcome to the virtual ${c.title} lab! First, set up your bench.`);
+    },
+    get ready() { return ready; }, get exp() { return exp; },
+  };
+})();
+
+camera.position.set(-0.2, 4.8, 4.6); controls.target.set(-0.8, 0.2, 0.4);
+const L = 3.0, W = 1.6; // gel length (along x) and width
+const tank = new THREE.Mesh(new THREE.BoxGeometry(L + 1.2, 0.7, W + 0.5), glassMat(0xe0f2fe, 0.25)); tank.position.y = 0.35; scene.add(tank);
+const buffer = new THREE.Mesh(new THREE.BoxGeometry(L + 1.1, 0.5, W + 0.4), glassMat(0x7dd3fc, 0.35)); buffer.position.y = 0.0; buffer.scale.y = 0.01; scene.add(buffer);
+const gel = new THREE.Mesh(new THREE.BoxGeometry(L, 0.15, W), new THREE.MeshStandardMaterial({color:0xf1f5f9, transparent:true, opacity:0.8, roughness:0.2})); gel.position.y = 0.2; scene.add(gel);
+const X0 = -L / 2 + 0.25;  // well position
+const NW = 6, wells = [];
+for (let k = 0; k < NW; k++) {
+  const w = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.18), mat(0x334155)); w.position.set(X0, 0.24, -W / 2 + 0.2 + k * (W - 0.4) / (NW - 1)); w.userData.k = k; scene.add(w); wells.push(w);
+}
+const elBlack = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, W + 0.3, 8), mat(0x111827)); elBlack.rotation.x = Math.PI / 2; elBlack.position.set(-L / 2 - 0.4, 0.15, 0); scene.add(elBlack);
+const elRed = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, W + 0.3, 8), mat(0xdc2626)); elRed.rotation.x = Math.PI / 2; elRed.position.set(L / 2 + 0.4, 0.15, 0); scene.add(elRed);
+const lid = new THREE.Mesh(new THREE.BoxGeometry(L + 1.25, 0.06, W + 0.55), glassMat(0x93c5fd, 0.3)); lid.position.y = 2.2; lid.visible = false; scene.add(lid);
+const psu = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 0.9), mat(0x1e293b)); psu.position.set(0, 0.4, -2.0); scene.add(psu);
+const screen = makeScreen(1.0, 0.45, 0x60a5fa); screen.position.set(0, 0.5, -1.54); scene.add(screen);
+const wireMat = [mat(0x111827), mat(0xdc2626)];
+const wires = [0, 1].map(k => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(k ? 0.3 : -0.3, 0.6, -1.6), new THREE.Vector3(0, 1.6, -1.5), new THREE.Vector3(1, 0.5, 0)]), 20, 0.025, 6), wireMat[k]); m.visible = false; scene.add(m); return m; });
+function wireTo(m, x0, x1) { m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(x0, 0.6, -1.6), new THREE.Vector3((x0 + x1) / 2, 1.5, -1.3), new THREE.Vector3(x1, 0.4, -W / 2 - 0.25)]), 24, 0.025, 6); }
+const bubblesA = makeParticles(14, 0xffffff, 0.025), bubblesB = makeParticles(24, 0xffffff, 0.025); scene.add(bubblesA, bubblesB);
+// DNA bands
+const LADDER = [3000, 1500, 1000, 700, 500, 300, 100];
+const SAMPLES = [[1200, 400], [800], [1500, 600, 250], [500, 300], [1000]];
+const mob = s => (Math.log10(4000) - Math.log10(s)) / (Math.log10(4000) - Math.log10(60));
+const bandMat = new THREE.MeshStandardMaterial({color:0x1e3a8a, transparent:true, opacity:0, emissive:0xff7a00, emissiveIntensity:0});
+const lanes = wells.map((w, k) => { const g = new THREE.Group(); g.visible = false; scene.add(g);
+  (k === 0 ? LADDER : SAMPLES[k - 1]).forEach(s => { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.16), bandMat); b.userData.m = mob(s); g.add(b); });
+  const dye = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.025, 0.17), mat(0x2563eb)); dye.userData.m = 0.95; dye.userData.dye = true; g.add(dye);
+  return g; });
+window.__lab3d = {camera, wells};
+let nearWarned = false, hasBuffer = false, lidOn = false, swapped = true, connected = false, running = false, prog = 0, stopped = false, uv = false, ranOff = false;
+const loaded = new Set();
+wireTo(wires[0], -0.3, -L / 2 - 0.4); wireTo(wires[1], 0.3, L / 2 + 0.4);
+function wiresShow() {
+  const blackX = swapped ? L / 2 + 0.4 : -L / 2 - 0.4, redX = swapped ? -L / 2 - 0.4 : L / 2 + 0.4;
+  wireTo(wires[0], -0.3, blackX); wireTo(wires[1], 0.3, redX);
+  elBlack.material = swapped ? wireMat[1] : wireMat[0]; elRed.material = swapped ? wireMat[0] : wireMat[1];
+  wires.forEach(m => m.visible = connected);
+}
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+renderer.domElement.addEventListener('click', e => {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(wells)[0]; if (!hit) return;
+  const k = hit.object.userData.k;
+  if (lidOn) return Tutor.tip('Open the lid to load wells.');
+  if (!hasBuffer) return Tutor.wrong('Pour the buffer first. Without buffer the samples will not sink into the wells and the gel dries out.');
+  if (loaded.has(k)) return Tutor.tip('This well is already loaded. Use a new well for each sample.');
+  if (k !== 0 && !loaded.has(0)) Tutor.warn('Usually you load the DNA ladder (size marker) in well 1 first.');
+  loaded.add(k); lanes[k].visible = true; hit.object.material = mat(0x2563eb); Sound.down();
+  lanes[k].children.forEach(b => { b.position.set(X0, 0.29, hit.object.position.z); });
+  msg(`Loaded wells: ${[...loaded].map(x => x + 1).sort().join(', ')}`);
+  Tutor.check(k === 0 ? 'Ladder loaded. Its known sizes let you measure the other bands.' : 'Sample loaded. The blue loading dye makes it sink.');
+});
+$('buffer').onclick = () => { if (hasBuffer) return; hasBuffer = true; Sound.hiss(0.3, 800); setTimeout(() => Sound.hiss(0), 1200); Tutor.check('Buffer poured. It carries the current and keeps the gel wet.'); };
+$('lid').onclick = () => {
+  if (running) return Tutor.wrong('Never open the lid while the current is on. It is high voltage!');
+  lidOn = !lidOn; lid.visible = lidOn; $('lid').textContent = lidOn ? 'Open lid' : 'Close lid'; Sound.pop();
+  if (lidOn && loaded.size < 3) Tutor.warn('Load the ladder and at least two samples before closing the lid.'); else Tutor.check();
+};
+$('swap').onclick = () => { if (running) return Tutor.wrong('Stop the run before touching wires.'); swapped = !swapped; Sound.click(); wiresShow(); msg(swapped ? 'Red (+) is near the wells now.' : 'Black (−) is near the wells, red (+) at the far end.'); };
+$('connect').onclick = () => {
+  if (!lidOn) return Tutor.wrong('Close the lid before connecting the power. Safety first.');
+  connected = true; Sound.click(); wiresShow();
+  if (swapped) Tutor.warn('Check your wires! DNA is negative, so it runs to RED. Red must be at the FAR end, away from the wells. Remember: run to red.');
+  else Tutor.check('Wires correct: black near the wells, red at the far end. Run to red!');
+};
+$('volt').oninput = () => { $('vv').textContent = $('volt').value; Sound.click(); };
+$('volt').onchange = () => { if (+$('volt').value > 130) Tutor.warn('Very high voltage heats the gel and makes smiling, smeared bands. 80 to 120 V is best.'); else Tutor.check(); };
+$('start').onclick = () => {
+  if (!connected) return Tutor.wrong('Connect the wires first.');
+  if (!hasBuffer || loaded.size === 0) return Tutor.wrong('Pour buffer and load samples first.');
+  if (running) return;
+  running = true; stopped = false; Sound.beep(); Tutor.check(swapped ? undefined : 'Current on! See the bubbles at the electrodes? That shows it is running.');
+};
+$('stop').onclick = () => {
+  if (!running) return; running = false; stopped = true; Sound.beep(400); Tutor.run(null);
+  if (prog < 0.6 && !ranOff) Tutor.warn('Stopped early. The bands are still close together. You can run more.'); else Tutor.check('Run stopped at the right time.');
+};
+$('uv').onclick = () => {
+  if (running) return Tutor.wrong('Stop the run before viewing the gel.');
+  uv = !uv; $('uv').classList.toggle('on', uv); Sound.click();
+  scene.background.set(uv ? 0x05020f : 0x0b1022); gel.material.color.set(uv ? 0x1e1b4b : 0xf1f5f9);
+  bandMat.color.set(uv ? 0xffb347 : 0x1e3a8a); bandMat.emissiveIntensity = uv ? 2.5 : 0; bandMat.opacity = uv ? 1 : (prog > 0.05 ? 0.15 : 0);
+  buffer.material.opacity = uv ? 0.08 : 0.35; lid.material.opacity = uv ? 0.05 : 0.3; tank.material.opacity = uv ? 0.08 : 0.25;
+  lanes.forEach(g => g.children.forEach(b => { if (b.userData.dye) b.visible = !uv; }));
+  if (uv) Tutor.check('Under UV the DNA glows. Smaller pieces moved further. Compare each band with the ladder to read its size.');
+};
+const BENCH = {title: 'gel electrophoresis',
+ no: {sandals: NO_SANDALS, blood: 'Blood is not DNA. You must extract the DNA first.', saline: 'Use TAE buffer: it keeps the pH stable so DNA stays negative.',
+      leishman: 'Leishman stains blood cells, not DNA in a gel.'},
+ exps: [
+  {id: 'pcr', name: '🧬 Check a PCR product', aim: 'See if your PCR made one band of the right size.', need: ['pcrprod', 'gelx', 'tae', 'ladder', 'dye', 'stain', 'pipette', 'shield', 'gloves', 'coat', 'p_uv', 'p_power'], ok: ['goggles']},
+  {id: 'plasmid', name: '🧬 Check a plasmid prep', aim: 'See if your plasmid DNA is clean and intact.', need: ['plasmid', 'gelx', 'tae', 'ladder', 'dye', 'stain', 'pipette', 'shield', 'gloves', 'coat', 'p_uv', 'p_power'], ok: ['goggles']},
+ ],
+ cats: [
+  {name: '🧫 Samples', items: [['pcrprod', 'PCR product', 'DNA copied by PCR.'], ['plasmid', 'Plasmid DNA', 'Small circular DNA from bacteria.'], ['blood', 'Blood sample', 'Whole blood.']]},
+  {name: '🧪 Gel and solutions', items: [['gelx', '1% agarose gel', 'A jelly with tiny pores that sieve DNA by size.'], ['tae', 'TAE running buffer', 'Carries the current and keeps pH steady.'],
+    ['ladder', 'DNA ladder', 'Pieces of known size to compare with.'], ['dye', '6x loading dye', 'Makes samples heavy and blue so you can see them.'],
+    ['stain', 'SYBR Safe DNA stain', 'Makes DNA glow under blue or UV light.'], ['saline', 'Saline', 'Salt water.'], ['leishman', 'Leishman stain', 'A blood stain.']]},
+  {name: '🔧 Instruments', items: [['pipette', 'Micropipette and tips', 'Loads tiny volumes into wells.']]},
+  {name: '🛡️ Safety gear', items: [['shield', '🛡️ UV face shield', 'UV light burns eyes and skin.'], PPE.gloves, PPE.coat, PPE.goggles, PPE.sandals]},
+  {name: '⚠️ Precautions', items: [['p_uv', 'Never look at UV light without a shield', 'UV can burn your eyes within seconds.'], ['p_power', 'Switch off the power before opening the lid', 'The buffer carries high voltage.']]},
+ ]};
+Bench.setup(BENCH, exp => {
+  
+  const steps = [
+  {text: 'Pour the running buffer to cover the gel.', ok: () => hasBuffer},
+  {text: 'Click well 1 to load the DNA ladder.', hint: 'Wells are the small dark slots at the left edge of the gel.', ok: () => loaded.has(0)},
+  {text: 'Click two or more other wells to load your samples.', ok: () => loaded.size >= 3},
+  {text: 'Close the lid.', ok: () => lidOn},
+  {text: 'Connect the wires so DNA runs to RED (red at the far end).', hint: 'Use Swap wires until black is near the wells, then Connect.', ok: () => connected && !swapped},
+  {text: 'Set about 100 V and press Run.', ok: () => running && !swapped},
+  {text: 'Stop when the blue dye is about 3/4 down the gel.', ok: () => stopped && prog >= 0.6},
+  {text: 'Turn on the UV view to see the DNA bands.', ok: () => uv},
+  ];
+  Tutor.set(steps, 'Bench ready: ' + exp.name + '. Now use the machine.');
+});
+wiresShow(); msg('Wires start the WRONG way round. Can you fix them?');
+let lastDraw = 0;
+renderer.setAnimationLoop(t => {
+  const dt = frameDt(t);
+  buffer.scale.y += ((hasBuffer ? 1 : 0.01) - buffer.scale.y) * 0.04; buffer.position.y = 0.25 * buffer.scale.y;
+  lid.position.y += ((lidOn ? 0.72 : 2.2) - lid.position.y) * 0.1;
+  const v = +$('volt').value;
+  if (running) {
+    const dir = swapped ? -1 : 1; prog += dir * v / 100 * dt / 14;
+    Tutor.run(Math.abs(prog), `Running at ${v} V… dye front ${Math.round(Math.max(prog, 0) * 100)}% down the gel`);
+    if (prog < -0.06 && !ranOff) { ranOff = true; running = false; Sound.alarm(); lanes.forEach(g => g.visible = false); Tutor.run(null);
+      Tutor.wrong('Your DNA ran backwards out of the wells into the buffer! DNA is negative and moves toward the red electrode. Swap the wires and reload.'); }
+    if (prog > 1.02) { running = false; stopped = true; Sound.alarm(); Tutor.run(null); Tutor.wrong('You ran too long. The dye and the smallest bands ran off the end of the gel!'); }
+    if (prog > 0.85 && !nearWarned) { nearWarned = true; Tutor.warn('The dye is near the end. Stop now!'); }
+  }
+  [bubblesA, bubblesB].forEach((bb, k) => { bb.visible = running; if (running) bb.children.forEach(p => { p.userData.t = (p.userData.t + 0.02 * (k ? 1.6 : 1)) % 1;
+      const x = (k ? elRed : elBlack).position.x; p.position.set(x + Math.sin(p.id) * 0.04, 0.15 + p.userData.t * 0.35, -W / 2 + ((p.id * 37) % 100) / 100 * W); }); });
+  Sound.hiss(running ? 0.12 : 0, 5000); Sound.motor(running ? 0.03 : 0);
+  if (ranOff && loaded.size) { loaded.clear(); wells.forEach(w => w.material = mat(0x334155)); }
+  const p = Math.max(prog, 0);
+  lanes.forEach(g => g.children.forEach(b => { b.position.x = X0 + p * (L - 0.4) * b.userData.m; }));
+  if (!uv) bandMat.opacity = p > 0.05 ? 0.15 : 0;
+  if (t - lastDraw > 200) { lastDraw = t; screen.userData.draw(running ? `${v} V` : '0 V', running ? `${(v / 2.2).toFixed(0)} mA` : 'OUTPUT OFF', running ? 'RUN' : 'STOP'); }
+  controls.update(); renderer.render(scene, camera);
+});
+</script>
+<script>setTimeout(()=>{if(!window.__lab3d_ok){const e=document.getElementById('err');e.style.display='flex';e.style.background='rgba(11,16,34,.92)';e.textContent='3D could not load (WebGL or internet blocked). Please check your connection and reload the page.';}},6000);</script>

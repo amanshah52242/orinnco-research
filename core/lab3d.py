@@ -1511,8 +1511,14 @@ def machine_page(name, height=HEIGHT):
 
 def render_machine(name, height=HEIGHT):
     """Show a 3D machine with its tutor. If WebGL or the CDN is blocked, a message is shown instead."""
-    page = machine_page(name, height)
     st.caption("🧑‍🏫 The tutor (bottom right) guides you step by step. Click 🔊 Voice to hear it, 🎵 Sound for machine sounds.")
+    if height == HEIGHT and hasattr(st, "iframe"):  # COST: the page comes from orinnco.com, not this server
+        from core.static_lab import sim_url
+        url = sim_url(name, lambda: machine_page(name, height))
+        if url:
+            st.iframe(url, height=height + 4)
+            return
+    page = machine_page(name, height)
     if hasattr(st, "iframe"):
         st.iframe(page, height=height + 4)
     else:

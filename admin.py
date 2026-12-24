@@ -159,21 +159,87 @@ admin_sections = [
     "🛟 Support tickets", "🏫 College enquiries", "🧪 Equipment enquiries",
     "💳 Payments & certificates", "⚙️ System & controls"
 ]
+# The same left drawer as the main ☰ menu, with the sections in groups.
+ADMIN_MENU = [
+    ("📊 OVERVIEW", ["📊 Overview"]),
+    ("👥 PEOPLE & PREMIUM", ["👥 Users & Premium", "🛟 Support tickets", "💬 Feedback", "💡 Ideas"]),
+    ("📨 ENQUIRIES", ["🏫 College enquiries", "🧪 Equipment enquiries"]),
+    ("💳 MONEY", ["💳 Payments & certificates"]),
+    ("⚙️ SYSTEM", ["⚙️ System & controls"]),
+]
+ADMIN_COUNTS = {"🛟 Support tickets": len(support_tickets), "💬 Feedback": len(feedback_items),
+                "💡 Ideas": len(ideas), "🏫 College enquiries": len(enquiries)}
+if st.session_state.get("admin_section_nav") not in admin_sections:
+    st.session_state["admin_section_nav"] = admin_sections[0]
+admin_section = st.session_state["admin_section_nav"]
+
 st.markdown("""
 <style>
-div[data-testid="stPopover"] > button {
-    width:100%; justify-content:flex-start; border-radius:12px;
-    min-height:46px; font-weight:750; border:1px solid rgba(129,140,248,.38);
-    background:linear-gradient(110deg,rgba(37,99,235,.18),rgba(124,58,237,.16));
+/* Admin bar under the ORINNCO header, styled like the main bar */
+.st-key-admin_bar {
+    background: linear-gradient(90deg, rgba(15,20,36,.97), rgba(18,15,38,.97));
+    border: 1px solid #2b3550; border-radius: 14px; padding: 8px 12px; margin-bottom: 10px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.25); position: relative;
 }
-.admin-nav-caption {font-size:11px;color:#94a3b8;letter-spacing:1.2px;font-weight:800;margin:4px 0 8px;}
+.st-key-admin_bar::after {
+    content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 1px;
+    background: linear-gradient(90deg, transparent, #38bdf8 30%, #a78bfa 70%, transparent); opacity: .55;
+}
+.st-key-admin_bar > div { width: auto !important; flex: 0 0 auto; }
+.st-key-admin_menu_btn button {
+    min-height: 38px !important; border-radius: 10px !important; white-space: nowrap !important;
+    color: #e2e8ff !important; background: rgba(255,255,255,0.04) !important;
+    border: 1px solid rgba(255,255,255,0.18) !important; font-weight: 700 !important;
+}
+.st-key-admin_menu_btn button:hover { border-color: #7dd3fc !important; }
+.admin-bar-kicker { color: #7dd3fc; font-size: 10px; font-weight: 800; letter-spacing: 3px; line-height: 1.1; }
+.admin-bar-title { color: #e2e8ff; font-size: 17px; font-weight: 800; line-height: 1.3; }
+/* Drawer: same look as the main ☰ menu */
+[role="dialog"]:has(.st-key-admin_menu_panel) {
+    position: fixed !important; left: 0 !important; top: 0 !important;
+    margin: 0 !important; height: 100vh !important; max-height: 100vh !important;
+    width: 360px !important; max-width: 92vw !important;
+    border-radius: 0 18px 18px 0 !important;
+    background: linear-gradient(180deg, #0f1424, #120f26) !important; overflow-y: auto !important;
+}
+[role="dialog"]:has(.st-key-admin_menu_panel) h2 { color: #7dd3fc !important; letter-spacing: 2px; }
+.st-key-admin_menu_panel [data-testid="stCaptionContainer"] { color: #7dd3fc !important; letter-spacing: 2px; font-weight: 700; }
+.st-key-admin_menu_panel button {
+    justify-content: flex-start !important; padding: 8px 14px !important; border-radius: 12px !important;
+    background: rgba(255,255,255,0.04) !important; border: 1px solid #2b3550 !important; color: #e2e8ff !important;
+}
+.st-key-admin_menu_panel button > div, .st-key-admin_menu_panel button p {
+    justify-content: flex-start !important; text-align: left !important; width: 100%; }
+.st-key-admin_menu_panel button:hover { border-color: #7dd3fc !important; background: rgba(56,189,248,0.08) !important; }
+.st-key-admin_menu_panel button[kind="primary"] {
+    background: linear-gradient(90deg, #1769aa, #7045b5) !important; border: none !important; color: #fff !important; }
+.st-key-admin_menu_panel p { color: #e2e8ff; }
 </style>
-<div class="admin-nav-caption">ADMINISTRATION MENU</div>
 """, unsafe_allow_html=True)
-with st.popover("☰  Open Admin Menu", use_container_width=True):
-    st.markdown("**ORINNCO • COMMAND CENTRE**")
-    st.caption("Choose a section to manage")
-    admin_section = st.radio("Admin sections", admin_sections, key="admin_section_nav", label_visibility="collapsed")
+
+
+@st.dialog("ORINNCO · ADMIN")
+def admin_menu():
+    """Left drawer with every admin section, like the main ☰ menu."""
+    with st.container(key="admin_menu_panel"):
+        for group, names in ADMIN_MENU:
+            st.caption(group)
+            for name in names:
+                count = ADMIN_COUNTS.get(name)
+                label = name + (f"  ·  {count}" if count else "")
+                active = name == st.session_state.get("admin_section_nav")
+                if st.button(label, key="admin_nav_" + str(admin_sections.index(name)), width="stretch",
+                             type="primary" if active else "secondary"):
+                    st.session_state["admin_section_nav"] = name
+                    st.rerun()
+        st.caption("ORINNCO · COMMAND CENTRE")
+
+
+with st.container(key="admin_bar", horizontal=True, vertical_alignment="center", gap="medium"):
+    if st.button("☰  Admin menu", key="admin_menu_btn", help="All admin sections"):
+        admin_menu()
+    st.markdown(f'<div class="admin-bar-kicker">ADMIN · COMMAND CENTRE</div>'
+                f'<div class="admin-bar-title">{admin_section}</div>', unsafe_allow_html=True)
 
 
 # ---------------- Overview ----------------

@@ -1354,12 +1354,12 @@ class Glass(Kind):
                     "temp": "Boiling agar makes condensation; set agar cannot be poured.", "lid": "An open lid lets contaminants fall in.",
                     "paper": "Flat paper leaks around the edge.", "level": "Liquid flows past the paper without filtering.", "vent": "Pressure builds up and the stopper can fly out.",
                     "stopper": "Without air coming in, the liquid will not drain.", "type": "Light breaks down silver nitrate; unlabelled bottles are dangerous.",
-                    "heat": "Strong heat makes the salt spit and crack the glass.", "how": "Hitting the beaker can crack it.", "hold": "Fingerprints on the clear sides absorb light.",
+                    "heat": "Strong heat makes the salt spit and crack the glass.", "how": "Hitting the beaker can crack it.", "hold_read": "Fingerprints on the clear sides absorb light.",
                     "bub": "Bubbles scatter light.", "cap": "Open caps leak and make aerosols.", "bal": "Unbalanced tubes shake the centrifuge.",
                     "rate": "Fast freezing forms ice crystals that burst cells.", "thin": "Thick smears do not stain well.", "fix": "Unfixed cells wash off.",
                     "angle": "Dropping the coverslip traps air bubbles.", "clean": "A dirty spatula contaminates the chemical.", "back": "Returning chemicals contaminates the stock.",
                     "flame": "An unflamed needle can carry contaminants.", "depth": "Zigzag stabs break the agar."}
-            notes = [msgs.get(p["key"], p["label"]) for p in wrong]
+            notes = [msgs.get(f"{p['key']}_{t}", msgs.get(p["key"], p["label"])) for p in wrong]
             if t == "pour" and ok and not (15 <= v.get("vol", 20) <= 25):
                 notes.append("Use 15 to 25 mL per 90 mm plate.")
             return result("Done correctly ✅" if ok else "Technique error ❌", ("good", "Good technique!") if ok else ("bad", "Fix the technique and try again."),

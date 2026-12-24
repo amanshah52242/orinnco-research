@@ -431,7 +431,15 @@ def _exam_tab(m, prefix):
                 while t in steps:
                     t += " (again)"
                 steps.append(t)
-            sample = rng.choice(setup["samples"]) if setup["samples"] else ""
+            fair = []  # only samples this machine can handle correctly, so full marks are always possible
+            try:
+                from core.labtools_hands import hands_data
+                tg = hands_data(m["id"], 0)["targets"]
+                fair = [x for x in setup["samples"] if x in tg and sim.run_test(vm, x, tg[x], 1)["verdict"][0] == "good"]
+            except Exception:
+                pass
+            pool = fair or setup["samples"]
+            sample = rng.choice(pool) if pool else ""
             pr = practical(vm, setup, sample)
             decoys = [p for p in ("Lab coat (buttoned)", "Nitrile gloves", "Safety goggles", "Heat-resistant gloves",
                                   "Cryo gloves and face shield", "UV face shield", "Lead apron", "Ear defenders", "Welding mask",

@@ -93,6 +93,25 @@ def _descend(vm, params, sample, vals, best, passes=2):
     return vals, best
 
 
+def _refine(vm, params, sample, vals, best):
+    """Zoom in on each slider around its best value: the coarse grid can miss a narrow peak (e.g. lambda max 664 nm)."""
+    for p in params:
+        if p["type"] == "select":
+            continue
+        span = (p["hi"] - p["lo"]) / 12
+        for _ in range(3):
+            v0 = float(vals[p["key"]])
+            for v in sorted({_snap(x, p) for x in np.linspace(max(p["lo"], v0 - span), min(p["hi"], v0 + span), 25)}, key=float):
+                if v == vals[p["key"]]:
+                    continue
+                trial = dict(vals, **{p["key"]: v})
+                sc = _score(sim.run_test(vm, sample, trial, 1))
+                if sc > best + 1e-9:
+                    best, vals = sc, trial
+            span /= 6
+    return vals, best
+
+
 def _target(vm, params, sample):
     """Settings that give the best result for this sample.
 
@@ -114,6 +133,8 @@ def _target(vm, params, sample):
             if sc > best + 1e-9:
                 best, vals = sc, trial
         vals, best = _descend(vm, params, sample, vals, best, passes=1)
+    if best < 2:
+        vals, best = _refine(vm, params, sample, vals, best)
     return vals
 
 

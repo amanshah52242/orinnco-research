@@ -1,0 +1,10 @@
+# Backup host for the orinnco.com website itself (the docs/ folder), used only if
+# GitHub Pages ever stops: run setup with SERVE_SITE=1, then point orinnco.com's DNS
+# A record at this server. ORINNCO_SITE_DOMAINS comes from /etc/orinnco/caddy.env.
+
+{$ORINNCO_SITE_DOMAINS} {
+	root * /opt/orinnco/app/docs
+	encode zstd gzip
+	try_files {path} {path}/index.html
+	file_server
+}

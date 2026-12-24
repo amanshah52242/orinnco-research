@@ -1,0 +1,9 @@
+# Pulls new commits from GitHub main and restarts the app one copy at a time (rolls back if the new code fails).
+[Unit]
+Description=ORINNCO update from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/orinnco/app/deploy/update.sh

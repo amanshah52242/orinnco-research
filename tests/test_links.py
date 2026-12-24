@@ -17,10 +17,13 @@ def test_every_link_page_is_built():
         assert 'name="robots" content="noindex"' in html
 
 
-def test_app_address_is_in_one_place():
+def test_app_servers_are_listed_in_go_js():
     js = (DOCS / "go.js").read_text(encoding="utf-8")
-    assert re.findall(r'var APP = "([^"]+)"', js) == [APP]
-    assert links.APP == APP
+    block = js.split("var APPS = [", 1)[1].split("];", 1)[0]
+    servers = re.findall(r'"(https://[^"]+)"', block)
+    assert servers == ["https://app.orinnco.com", APP]   # own server first, Streamlit backup last
+    assert "/orinnco-health" in js
+    assert links.APP == APP          # no-JavaScript fallback links go to the backup
     assert billing.app_url() == APP
 
 

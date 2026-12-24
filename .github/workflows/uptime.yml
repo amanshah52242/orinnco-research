@@ -1,0 +1,58 @@
+# Checks every 30 minutes that orinnco.com and the own app server (app.orinnco.com) answer.
+# If one is down twice in a row, it opens a GitHub issue, and GitHub emails the repo owner.
+# The issue closes by itself when everything is back. The app server is only checked once
+# its DNS record exists, so nothing is reported before the server is set up.
+name: Uptime check
+
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the website and app server
+        id: check
+        run: |
+          check() {  # check NAME URL TEXT: passes if the page contains TEXT (tries twice, 60 s apart)
+            for attempt in 1 2; do
+              if curl -fsSL --max-time 25 "$2" 2>/dev/null | grep -q "$3"; then return 0; fi
+              [ $attempt = 1 ] && sleep 60
+            done
+            echo "- **$1** is not answering: $2" >> down.md
+          }
+          : > down.md
+          check "Website (GitHub Pages)" "https://orinnco.com/" "ORINNCO"
+          if getent hosts app.orinnco.com > /dev/null; then
+            check "App server (app.orinnco.com)" "https://app.orinnco.com/orinnco-health" "ok"
+          fi
+          cat down.md
+          if [ -s down.md ]; then echo "down=1" >> "$GITHUB_OUTPUT"; else echo "down=0" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Open or close the alert issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DOWN: ${{ steps.check.outputs.down }}
+        run: |
+          title="ORINNCO is down"
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ "$DOWN" = 1 ]; then
+            {
+              cat down.md
+              echo
+              echo "People are sent to the backup app (orinnco-research.streamlit.app) automatically while the own server is down."
+              echo
+              echo "If the own server is stopped: Oracle Cloud -> Compute -> Instances -> start it. Then on the server: \`sudo orinnco status\`."
+            } > body.md
+            if [ -z "$open" ]; then gh issue create --title "$title" --body-file body.md; else gh issue comment "$open" --body-file body.md; fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "Everything answers again."
+          fi

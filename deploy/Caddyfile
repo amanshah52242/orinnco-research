@@ -1,0 +1,33 @@
+# ORINNCO app server, read by Caddy through /etc/caddy/Caddyfile (written by deploy/setup.sh).
+# Values come from /etc/orinnco/caddy.env:
+#   ORINNCO_DOMAIN     app.orinnco.com
+#   ORINNCO_UPSTREAMS  127.0.0.1:8501 127.0.0.1:8502   (one Streamlit copy per CPU core)
+# Caddy gets and renews the free HTTPS certificate by itself.
+
+{$ORINNCO_DOMAIN} {
+	encode zstd gzip
+
+	# orinnco.com/go.js asks this before sending people here. "ok" = at least one copy is running.
+	handle /orinnco-health {
+		rewrite * /_stcore/health
+		reverse_proxy {$ORINNCO_UPSTREAMS} {
+			lb_policy first
+			lb_try_duration 2s
+			health_uri /_stcore/health
+			health_interval 10s
+			header_down Access-Control-Allow-Origin "*"
+			header_down Cache-Control "no-store"
+		}
+	}
+
+	handle {
+		# The same person always reaches the same copy (Streamlit keeps each session in one process).
+		reverse_proxy {$ORINNCO_UPSTREAMS} {
+			lb_policy cookie orinnco_srv
+			lb_try_duration 5s
+			health_uri /_stcore/health
+			health_interval 10s
+			health_timeout 5s
+		}
+	}
+}

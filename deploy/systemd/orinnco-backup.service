@@ -1,0 +1,9 @@
+# Daily copy of the Supabase database to this server (only if /etc/orinnco/backup.env has SUPABASE_DB_URL).
+[Unit]
+Description=ORINNCO database backup
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/orinnco/app/deploy/backup.sh

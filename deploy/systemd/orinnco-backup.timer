@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the ORINNCO database every night
+
+[Timer]
+OnCalendar=*-*-* 21:30:00 UTC
+Persistent=true
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,21 @@
+# One copy of the ORINNCO app; %i is its port (8501, 8502, ...). Started by deploy/setup.sh.
+[Unit]
+Description=ORINNCO app on port %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=orinnco
+Group=orinnco
+WorkingDirectory=/opt/orinnco/app
+EnvironmentFile=-/etc/orinnco/app.env
+ExecStart=/opt/orinnco/venv/bin/streamlit run app.py --server.port %i --server.address 127.0.0.1 --server.headless true --server.fileWatcherType none --browser.gatherUsageStats false
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

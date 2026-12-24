@@ -55,6 +55,12 @@ college_page = st.Page("college_portal.py", title="College portal", icon="🏫",
 # Every tool, Laboratory Tools included, needs an account.
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
+    # Paid on Razorpay but never came back? Ask Razorpay once per sign-in and switch the plan on.
+    try:
+        if billing.auto_check_pending_payments():
+            st.toast("🎉 Your payment is verified and your ORINNCO plan is now active.")
+    except Exception:
+        pass
     nav_pages = [
         student_hub, idea_page, education, feedback_page, profile_page,
         legal_page, pricing_page,

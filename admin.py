@@ -594,6 +594,19 @@ if admin_section == admin_sections[7]:
     m[0].metric("Paid payments", total_paid_count)
     m[1].metric("Revenue by currency", total_revenue)
     m[2].metric("Certificates", at.count_rows("certificates") or 0)
+    if billing.payment_option_added():
+        st.caption("Paid but not switched on? This asks Razorpay about every unpaid link and college order from the "
+                   "last 30 days and switches on the paid ones. (Students' own links are also re-checked when they sign in.)")
+        if st.button("🔄 Re-check all pending payments with Razorpay", key="admin_recheck_pending"):
+            with st.spinner("Asking Razorpay..."):
+                try:
+                    r = billing.recheck_all_pending(days=30)
+                    st.success(f"Checked {r['checked']} · plans switched on: {r['plans_activated']} · colleges "
+                               f"activated: {r['colleges_activated']} · colleges that need you: {r['colleges_need_admin']}"
+                               + (f" · errors: {r['errors']}" if r["errors"] else ""))
+                except Exception as exc:
+                    st.error("Could not re-check payments right now.")
+                    st.caption(f"{type(exc).__name__}: {str(exc)[:180]}")
     if pays:
         st.dataframe(pd.DataFrame([{"Date": _d(p.get("created_at")), "Email": p.get("email"),
                                     "Plan": billing.PLANS.get(p.get("plan_id"), {}).get("name", p.get("plan_id")),
@@ -623,8 +636,12 @@ if admin_section == admin_sections[7]:
                 if st.button("Verify Razorpay payment", key=f"verify_college_order_{order['id']}"):
                     try:
                         status = billing.confirm_college_payment_link(order["payment_link_id"])
-                        if status in ("paid", "already"):
-                            st.success("Razorpay payment verified. This order is ready for activation.")
+                        if status == "activated":
+                            st.success("Razorpay payment verified and the college is active.")
+                            st.rerun()
+                        elif status == "paid":
+                            st.warning("Razorpay payment verified, but automatic activation failed. Press Activate below "
+                                       "to see the reason.")
                             st.rerun()
                         else:
                             st.info(f"Razorpay payment status: {status}")

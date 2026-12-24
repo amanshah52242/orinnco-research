@@ -16,7 +16,7 @@ from collections import Counter
 import pandas as pd
 import streamlit as st
 
-from core import college as C, country_pricing
+from core import billing, college as C, country_pricing
 from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, SECOND_ADMIN_ROLES, TIERS, CollegeError
 
 LAB_PAGE = "lab_tools.py"
@@ -171,7 +171,7 @@ def render_page():
 # ------------------------------------------------------------------ visitors
 def _visitor_info():
     context = country_pricing.pricing_context()
-    seat_price = country_pricing.plan_price(99, context)
+    seat_price = billing.college_seat_price(context)
     seat_label = country_pricing.format_price(seat_price, context["currency"])
     st.markdown(
         "Colleges can choose exactly how many student seats they need. College Premium is priced at "
@@ -249,7 +249,7 @@ def _college_preview_section():
 def _college_plans_hub():
     """Custom seat pricing and activation details inside the College Hub."""
     context = country_pricing.pricing_context()
-    seat_price = country_pricing.plan_price(99, context)
+    seat_price = billing.college_seat_price(context)
     seat_label = country_pricing.format_price(seat_price, context["currency"])
     example_50 = country_pricing.format_price(seat_price * 50, context["currency"])
     example_120 = country_pricing.format_price(seat_price * 120, context["currency"])

@@ -6,6 +6,9 @@ India prices remain exactly as configured in PLANS.
 """
 import ipaddress
 import math
+import os
+import time
+
 import requests
 import streamlit as st
 
@@ -141,8 +144,39 @@ def _country_for_ip(ip):
     except Exception:
         return "IN", "INR"
 
+# If Razorpay refuses a foreign currency (international payments not activated on the
+# account), checkout falls back to INR and every price is shown in INR for a few hours.
+FOREIGN_CURRENCY_PAUSE_SECONDS = 6 * 3600
+INDIA = {"country": "IN", "currency": "INR", "rate": 1.0}
+
+
+@st.cache_resource(show_spinner=False)
+def _foreign_currency_state():
+    return {"paused_until": 0.0}
+
+
+def pause_foreign_currency():
+    """Called after Razorpay refused a non-INR payment link: show and charge INR for a while."""
+    _foreign_currency_state()["paused_until"] = time.time() + FOREIGN_CURRENCY_PAUSE_SECONDS
+
+
+def foreign_currency_enabled():
+    """Owner switch INTERNATIONAL_PRICING (secret): "false" keeps everyone on INR."""
+    value = os.environ.get("INTERNATIONAL_PRICING", "").strip()
+    if not value:
+        try:
+            value = str(st.secrets.get("INTERNATIONAL_PRICING", "")).strip()
+        except Exception:
+            value = ""
+    if value.lower() in ("false", "0", "no", "off"):
+        return False
+    return time.time() >= _foreign_currency_state()["paused_until"]
+
+
 def pricing_context():
     """Resolve country/currency on the server; safe INR fallback if lookup or FX fails."""
+    if not foreign_currency_enabled():
+        return dict(INDIA)
     ip = _client_ip()
     country_hint = st.session_state.get("pricing_country_hint")
     if country_hint:
@@ -162,13 +196,16 @@ def pricing_context():
             country, currency, rate = "IN", "INR", 1.0
     return {"country": country, "currency": currency, "rate": rate}
 
-def _rounded_local_price(base_inr, country, currency, rate):
+def _rounded_local_price(base_inr, country, currency, rate, kind=None):
     if country == "IN" or currency == "INR":
         return int(base_inr)
     # Fixed local market prices for the countries where ORINNCO has selected a launch price.
-    if base_inr == 99 and country in LOCAL_STUDENT_PRICES:
+    # kind = "student" (also the college seat price) or "researcher"; without it, the INR amount decides.
+    if kind is None:
+        kind = {99: "student", 149: "researcher"}.get(base_inr)
+    if kind == "student" and country in LOCAL_STUDENT_PRICES:
         return LOCAL_STUDENT_PRICES[country]
-    if base_inr == 149 and country in LOCAL_RESEARCHER_PRICES:
+    if kind == "researcher" and country in LOCAL_RESEARCHER_PRICES:
         return LOCAL_RESEARCHER_PRICES[country]
     # 18% buffer helps cover FX movement, international gateway costs and rounding.
     raw = float(base_inr) * rate * 1.18
@@ -180,9 +217,9 @@ def _rounded_local_price(base_inr, country, currency, rate):
     step = 1 if raw < 100 else (5 if raw < 500 else 10)
     return max(1, int(math.ceil(raw / step) * step))
 
-def plan_price(base_inr, context=None):
+def plan_price(base_inr, context=None, kind=None):
     context = context or pricing_context()
-    return _rounded_local_price(base_inr, context["country"], context["currency"], context["rate"])
+    return _rounded_local_price(base_inr, context["country"], context["currency"], context["rate"], kind)
 
 def minor_units(amount, currency):
     exponent = 0 if currency in ZERO_DECIMAL else 3 if currency in THREE_DECIMAL else 2

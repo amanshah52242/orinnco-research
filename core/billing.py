@@ -19,6 +19,7 @@ The service key and the Razorpay secret stay on the server. Never put them in co
 import datetime as dt
 import hashlib
 import hmac
+import logging
 import os
 import re
 import time
@@ -37,9 +38,10 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 # ------------------------------------------------------------------
 # Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {
-    "student_year": {"name": "Student · 1 year", "price": 99, "days": 365, "plan": "pro",
+    "student_year": {"name": "Student · 1 year", "price": 99, "days": 365, "plan": "pro", "kind": "student",
                      "note": "All 182 lab machines without limits, every 3D lab and certificates"},
     "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 149, "days": 365, "plan": "researcher",
+                        "kind": "researcher",
                         "note": "Everything in ORINNCO: all labs plus every research and bioinformatics tool"},
 }
 # Older plan ids, never sold now; kept only so an old payment link can still be checked.
@@ -53,7 +55,9 @@ LEGACY_PLANS = {
 FREE_LAB_CREDITS = 15
 
 # College Premium is fully custom: institutions choose their exact seat count.
+# One seat costs the same as the Student plan (one student, one year).
 COLLEGE_PLANS = []
+COLLEGE_SEAT_PLAN = "student_year"
 
 # OWNER: launch switch.
 #   True  = everything is FREE for everyone (all 3D labs and certificates). No payment buttons.
@@ -159,6 +163,17 @@ def payments_ready():
 def plan_info(plan_id):
     """A plan (current or older) by id, or None."""
     return PLANS.get(plan_id) or LEGACY_PLANS.get(plan_id)
+
+
+def local_plan_price(plan_id, context=None):
+    """The price of a plan in the visitor's currency (the same number checkout charges)."""
+    plan = PLANS[plan_id]
+    return country_pricing.plan_price(plan["price"], context, plan.get("kind"))
+
+
+def college_seat_price(context=None):
+    """Price of one college seat for one year, in the visitor's currency."""
+    return local_plan_price(COLLEGE_SEAT_PLAN, context)
 
 
 def is_test_mode():
@@ -430,7 +445,7 @@ def lock_label(name, fn):
 def render_locked(title="This lab"):
     st.info(f"🔒 **{title}** is part of the **Student plan**. The 3D microscope and all calculators stay free.")
     context = country_pricing.pricing_context()
-    amount = country_pricing.plan_price(PLANS["student_year"]["price"], context)
+    amount = local_plan_price("student_year", context)
     label = country_pricing.format_price(amount, context["currency"])
     st.markdown("The Student plan unlocks every 3D lab machine with the tutor, unlimited Laboratory Tools tests and "
                 f"completion certificates, for **{label}/year**.")
@@ -445,7 +460,7 @@ def require_researcher(title):
     if is_researcher():
         return
     context = country_pricing.pricing_context()
-    amount = country_pricing.plan_price(PLANS["researcher_year"]["price"], context)
+    amount = local_plan_price("researcher_year", context)
     label = country_pricing.format_price(amount, context["currency"])
     st.info(f"🔒 **{title}** is part of the **Researcher / PhD plan** "
             f"({label}/year): every research and bioinformatics tool, plus all labs.")
@@ -460,34 +475,67 @@ def require_researcher(title):
 # ------------------------------------------------------------------
 # Payments
 # ------------------------------------------------------------------
+log = logging.getLogger("orinnco.billing")
+EMAIL_RE = r"[^@\s]+@[^@\s]+\.[^@\s]+"
+INDIA_CONTEXT = {"country": "IN", "currency": "INR", "rate": 1.0}
+
+
+def _new_payment_link(payload, price_for, context):
+    """Create a Razorpay Payment Link in the visitor's currency.
+
+    price_for(context) gives the amount in major units. If Razorpay refuses a foreign currency
+    (for example, international payments are not activated on the account), the link is made in INR
+    instead and foreign prices are paused for a few hours, so the page and the charge stay the same.
+    Returns (link, context, amount, amount_minor)."""
+    tried_inr, fell_back = context["currency"] == "INR", False
+    while True:
+        amount = price_for(context)
+        amount_minor = country_pricing.minor_units(amount, context["currency"])
+        body = dict(payload, amount=amount_minor, currency=context["currency"])
+        body["notes"] = dict(payload.get("notes") or {}, country=context["country"],
+                             currency=context["currency"], amount_minor=str(amount_minor))
+        try:
+            link = _razorpay("POST", "/payment_links", json=body)
+        except requests.HTTPError as exc:
+            status = getattr(exc.response, "status_code", 0) or 0
+            if tried_inr or status not in (400, 422):
+                raise
+            log.warning("Razorpay refused a %s payment link (%s): %s", context["currency"], status,
+                        (getattr(exc.response, "text", "") or "")[:300])
+            context, tried_inr, fell_back = dict(INDIA_CONTEXT), True, True
+            continue
+        if fell_back:  # INR worked where the foreign currency did not: show INR prices for a while
+            country_pricing.pause_foreign_currency()
+            st.session_state["checkout_currency_note"] = (
+                "Payment in your local currency is not available right now, so this payment page is in INR.")
+        return link, context, amount, amount_minor
+
+
 def create_checkout(plan_id):
     """Create a country-priced Razorpay Payment Link; price and currency are recalculated server-side."""
     user = st.session_state.get("sb_user")
     if not user:
         raise RuntimeError("Please sign in first.")
     plan = PLANS[plan_id]
+    st.session_state.pop("checkout_currency_note", None)
     context = country_pricing.pricing_context()
-    currency = context["currency"]
-    local_price = country_pricing.plan_price(plan["price"], context)
-    amount_minor = country_pricing.minor_units(local_price, currency)
     reference = "orn_" + uuid.uuid4().hex[:24]
-    link = _razorpay("POST", "/payment_links", json={
-        "amount": amount_minor,
-        "currency": currency,
+    payload = {
         "accept_partial": False,
-        "description": f"ORINNCO {plan['name']} · {context['country']}",
+        "description": f"ORINNCO {plan['name']}",
         "reference_id": reference,
         "customer": {"email": user.get("email", "")},
         "notify": {"sms": False, "email": False},
         "reminder_enable": False,
-        "notes": {"user_id": user["id"], "plan_id": plan_id, "country": context["country"],
-                  "currency": currency, "amount_minor": str(amount_minor)},
+        "notes": {"user_id": user["id"], "plan_id": plan_id},
         "callback_url": app_url() + "/pricing",
         "callback_method": "get",
-    })
+    }
+    link, context, _amount, amount_minor = _new_payment_link(
+        payload, lambda ctx: local_plan_price(plan_id, ctx), context)
     service_client().table("payments").insert({
         "user_id": user["id"], "email": user.get("email"), "plan_id": plan_id,
-        "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": currency,
+        "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": context["currency"],
         "country": context["country"], "payment_link_id": link["id"],
         "reference_id": reference, "short_url": link.get("short_url"), "status": "created",
     }).execute()
@@ -495,45 +543,41 @@ def create_checkout(plan_id):
 
 
 def create_college_checkout(data):
-    """Create a custom-seat Razorpay link. Server-calculated price: ₹99 per seat/year."""
+    """Create a custom-seat Razorpay link. Server-calculated price: one Student plan per seat per year."""
     if not payment_option_added():
         raise RuntimeError("Online payments are not configured yet.")
     seats = int(data.get("students") or 0)
     if seats < 1 or seats > 100000:
         raise ValueError("Choose between 1 and 100000 student seats.")
-    context = country_pricing.pricing_context()
-    currency = context["currency"]
-    seat_price = country_pricing.plan_price(99, context)
-    amount = seats * seat_price
-    amount_minor = country_pricing.minor_units(amount, currency)
     institution = (data.get("institution_name") or "").strip()
     buyer = (data.get("buyer_name") or "").strip()
     buyer_email = (data.get("buyer_email") or "").strip().lower()
     dean_email = (data.get("dean_email") or "").strip().lower()
     if len(institution) < 2 or len(buyer) < 2:
         raise ValueError("Enter the institution name and your name.")
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", buyer_email):
+    if not re.fullmatch(EMAIL_RE, buyer_email):
         raise ValueError("Enter a valid billing email.")
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", dean_email):
+    if not re.fullmatch(EMAIL_RE, dean_email):
         raise ValueError("Enter a valid Dean / college admin email.")
     second_email = (data.get("second_admin_email") or "").strip().lower()
-    if second_email and (not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", second_email) or second_email == dean_email):
+    if second_email and (not re.fullmatch(EMAIL_RE, second_email) or second_email == dean_email):
         raise ValueError("Enter a different valid HOD / lab instructor email.")
+    st.session_state.pop("checkout_currency_note", None)
     reference = "ornc_" + uuid.uuid4().hex[:20]
-    description = f"ORINNCO Custom College Premium · {seats} seats · {institution[:80]}"
     customer = {"name": buyer[:100], "email": buyer_email}
-    if data.get("phone"):
-        customer["contact"] = str(data.get("phone"))[:20]
-    link = _razorpay("POST", "/payment_links", json={
-        "amount": amount_minor, "currency": currency, "accept_partial": False,
-        "description": description, "reference_id": reference,
+    phone = re.sub(r"[^0-9+]", "", str(data.get("phone") or ""))[:20]
+    if len(re.sub(r"\D", "", phone)) >= 8:
+        customer["contact"] = phone
+    payload = {
+        "accept_partial": False, "reference_id": reference,
+        "description": f"ORINNCO Custom College Premium · {seats} seats · {institution[:80]}",
         "customer": customer,
         "notify": {"sms": False, "email": False}, "reminder_enable": False,
-        "notes": {"reference_id": reference, "product": "college_plan", "plan": "Custom",
-                  "seats": str(seats), "country": context["country"], "currency": currency,
-                  "amount_minor": str(amount_minor)},
+        "notes": {"reference_id": reference, "product": "college_plan", "plan": "Custom", "seats": str(seats)},
         "callback_url": app_url() + "/pricing", "callback_method": "get",
-    })
+    }
+    link, context, amount, amount_minor = _new_payment_link(
+        payload, lambda ctx: seats * college_seat_price(ctx), country_pricing.pricing_context())
     order = {
         "reference_id": reference, "payment_link_id": link["id"],
         "institution_name": institution[:150], "buyer_name": buyer[:100], "buyer_email": buyer_email,
@@ -544,24 +588,50 @@ def create_college_checkout(data):
         "second_admin_email": second_email or None,
         "second_admin_name": (data.get("second_admin_name") or "").strip()[:120] or None,
         "second_admin_role": data.get("second_admin_role") if data.get("second_admin_role") in ("hod", "lab_instructor") else "hod",
-        "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": currency,
+        "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": context["currency"],
         "country": context["country"], "status": "pending",
     }
     service_client().table("college_plan_orders").insert(order).execute()
-    return link["short_url"], reference, amount, currency
+    return link["short_url"], reference, amount, context["currency"]
 
 
-def confirm_college_payment_link(link_id):
-    """Verify a college order directly with Razorpay; never trust the browser redirect alone."""
+def _money_text(row):
+    currency = (row.get("currency") or "INR").upper()
+    exponent = country_pricing.currency_exponent(currency)
+    minor = row.get("amount_minor") or row.get("amount_paise") or 0
+    return f"{currency} {int(minor) / (10 ** exponent):,.{exponent}f}"
+
+
+def _activate_paid_order(order):
+    """Switch on a verified college order. Returns "activated", or "paid" if it needs the owner."""
+    try:
+        activate_college_order(order["id"])
+        return "activated", ""
+    except Exception as exc:
+        log.exception("College order %s is paid but could not be activated", order.get("reference_id"))
+        return "paid", f"{type(exc).__name__}: {str(exc)[:300]}"
+
+
+def confirm_college_payment_link(link_id, activate=True, _again=False):
+    """Verify a college order directly with Razorpay (never trust the browser redirect alone), then
+    switch the college on straight away. Returns "activated", "paid" (verified, activation needs the
+    owner), "unknown", "currency_mismatch", "partially_paid", "cancelled", or Razorpay's link status."""
     db = service_client()
     rows = db.table("college_plan_orders").select("*").eq("payment_link_id", link_id).limit(1).execute().data or []
     if not rows:
         return "unknown"
     order = rows[0]
-    if order.get("status") in ("paid", "activated"):
-        return "already"
+    if order.get("status") == "activated":
+        return "activated"
+    if order.get("status") == "cancelled":
+        return "cancelled"
+    if order.get("status") == "paid":  # verified before; activation did not finish then
+        return _activate_paid_order(order)[0] if activate else "paid"
     link = _razorpay("GET", f"/payment_links/{link_id}")
     if link.get("status") != "paid":
+        if link.get("status") in ("cancelled", "expired"):
+            (db.table("college_plan_orders").update({"status": "cancelled"})
+             .eq("id", order["id"]).eq("status", "pending").execute())
         return link.get("status", "unknown")
     expected_amount = int(order.get("amount_minor") or order["amount_paise"])
     expected_currency = order.get("currency") or "INR"
@@ -572,7 +642,24 @@ def confirm_college_payment_link(link_id):
     changed = (db.table("college_plan_orders").update({
         "status": "paid", "paid_at": _now().isoformat()
     }).eq("id", order["id"]).eq("status", "pending").execute().data or [])
-    return "paid" if changed else "already"
+    if not changed:  # another tab or the admin verified it at the same moment
+        return "paid" if _again else confirm_college_payment_link(link_id, activate, _again=True)
+    if not activate:
+        return "paid"
+    result, problem = _activate_paid_order(order)
+    _notify_owner(
+        f"College payment {'activated' if result == 'activated' else 'NEEDS ACTIVATION'}: "
+        f"{order.get('institution_name')} ({order.get('seat_limit')} seats)",
+        f"Institution: {order.get('institution_name')}\nSeats: {order.get('seat_limit')}\n"
+        f"Amount: {_money_text(order)}\nOrder: {order.get('reference_id')}\n"
+        f"Billing contact: {order.get('buyer_name')} <{order.get('buyer_email')}> {order.get('phone') or ''}\n"
+        f"Dean / admin: {order.get('dean_name') or '-'} <{order.get('dean_email')}>\n"
+        f"Second admin: {order.get('second_admin_name') or '-'} <{order.get('second_admin_email') or '-'}>\n\n"
+        + ("The college workspace is active. The admins can sign in with these emails and open the College portal."
+           if result == "activated" else
+           "The payment is verified, but the college could not be switched on automatically:\n" + problem +
+           "\n\nOpen Admin > Payments > College plan orders and press Activate after fixing it."))
+    return result
 
 
 def activate_college_order(order_id, by="ORINNCO Admin"):
@@ -585,6 +672,11 @@ def activate_college_order(order_id, by="ORINNCO Admin"):
         result = result.get("orinnco_activate_college_order") or result.get("result")
     if not result:
         raise RuntimeError("College activation did not return a college ID.")
+    try:
+        from core.college import clear_caches
+        clear_caches()
+    except Exception:
+        pass
     return str(result)
 
 
@@ -599,52 +691,95 @@ def signature_ok(params):
         return False
 
 
-def _send_branded_invoice_email(db, payment):
-    """Send a verified invoice from ORINNCO's Zoho mailbox."""
-    if payment.get("invoice_email_sent_at"):
-        return True
-    recipient = (payment.get("email") or "").strip()
+def _smtp_ready():
+    return bool(_secret("SMTP_PASSWORD"))
+
+
+def _smtp_send(msg):
+    """Send one message from ORINNCO's Zoho mailbox (SMTP secrets). Raises on failure."""
+    import smtplib
+    import ssl
     host = _secret("SMTP_HOST", "smtp.zoho.in")
     port = int(_secret("SMTP_PORT", "465") or 465)
     username = _secret("SMTP_USERNAME", "orinnco@zohomail.in")
     password = _secret("SMTP_PASSWORD")
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=20) as smtp:
+            smtp.login(username, password)
+            smtp.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=20) as smtp:
+            smtp.ehlo()
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(username, password)
+            smtp.send_message(msg)
+
+
+def _sender():
     sender = _secret("SMTP_FROM_EMAIL", "orinnco@zohomail.in")
-    sender_name = _secret("SMTP_FROM_NAME", "ORINNCO Research")
-    if not (recipient and password and username and sender):
+    return f"{_secret('SMTP_FROM_NAME', 'ORINNCO Research')} <{sender}>"
+
+
+def _notify_owner(subject, body):
+    """Tell the owner about something that needs them (sent to SUPPORT_EMAIL). Never raises."""
+    if not _smtp_ready():
+        log.warning("Owner notice not emailed (no SMTP_PASSWORD): %s", subject)
         return False
     try:
-        import smtplib, ssl
         from email.message import EmailMessage
+        msg = EmailMessage()
+        msg["Subject"] = "[ORINNCO] " + subject[:180]
+        msg["From"] = _sender()
+        msg["To"] = support_email()
+        msg.set_content(body)
+        _smtp_send(msg)
+        return True
+    except Exception:
+        log.exception("ORINNCO owner notice email failed")
+        return False
+
+
+def _send_branded_invoice_email(db, payment, force=False):
+    """Send a verified invoice from ORINNCO's Zoho mailbox. force=True sends it again (user asked)."""
+    if payment.get("invoice_email_sent_at") and not force:
+        return True
+    recipient = (payment.get("email") or "").strip()
+    if not (recipient and _smtp_ready()):
+        return False
+    try:
+        from email.message import EmailMessage
+        from html import escape
         from core.invoices import payment_invoice_pdf
         pdf = payment_invoice_pdf(payment, "", app_url())
         plan = plan_info(payment.get("plan_id")) or {"name": payment.get("plan_id", "ORINNCO plan")}
-        currency = (payment.get("currency") or "INR").upper()
-        exponent = country_pricing.currency_exponent(currency)
-        minor = payment.get("amount_minor") or payment.get("amount_paise") or 0
-        amount = f"{currency} {int(minor) / (10 ** exponent):,.{exponent}f}"
+        amount = _money_text(payment)
         plan_name = plan.get("name", payment.get("plan_id"))
+        mail = support_email()
         msg = EmailMessage()
         msg["Subject"] = "Your ORINNCO payment invoice"
-        msg["From"] = f"{sender_name} <{sender}>"
+        msg["From"] = _sender()
         msg["To"] = recipient
-        msg.set_content("Thank you for choosing ORINNCO Research. Your payment of " + amount + " for " + plan_name + " is verified. Your premium PDF invoice is attached.\n\nQuestions or refunds: orinnco@zohomail.in")
-        msg.add_alternative("<html><body style='background:#080d1f;color:#f5f8ff;font-family:Arial;padding:32px'><div style='max-width:600px;margin:auto;background:#111a36;border:1px solid #2d89ff;border-radius:18px;padding:30px'><h1 style='color:#6fdcff'>ORINNCO RESEARCH</h1><h2>Payment verified.</h2><h1 style='color:#6fdcff'>" + amount + "</h1><p>" + plan_name + "</p><p>Your premium PDF invoice is attached.</p><p>Questions or refunds: orinnco@zohomail.in</p><p>Research Beyond Boundaries</p></div></body></html>", subtype="html")
+        msg.set_content("Thank you for choosing ORINNCO Research. Your payment of " + amount + " for " + plan_name
+                        + " is verified. Your premium PDF invoice is attached.\n\nQuestions or refunds: " + mail)
+        msg.add_alternative("<html><body style='background:#080d1f;color:#f5f8ff;font-family:Arial;padding:32px'><div style='max-width:600px;margin:auto;background:#111a36;border:1px solid #2d89ff;border-radius:18px;padding:30px'><h1 style='color:#6fdcff'>ORINNCO RESEARCH</h1><h2>Payment verified.</h2><h1 style='color:#6fdcff'>" + escape(amount) + "</h1><p>" + escape(plan_name) + "</p><p>Your premium PDF invoice is attached.</p><p>Questions or refunds: " + escape(mail) + "</p><p>Research Beyond Boundaries</p></div></body></html>", subtype="html")
         msg.add_attachment(pdf, maintype="application", subtype="pdf", filename="ORINNCO_Payment_Invoice.pdf")
-        if port == 465:
-            with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=20) as smtp:
-                smtp.login(username, password)
-                smtp.send_message(msg)
-        else:
-            with smtplib.SMTP(host, port, timeout=20) as smtp:
-                smtp.ehlo()
-                smtp.starttls(context=ssl.create_default_context())
-                smtp.login(username, password)
-                smtp.send_message(msg)
-        db.table("payments").update({"invoice_email_sent_at": _now().isoformat()}).eq("id", payment["id"]).is_("invoice_email_sent_at", "null").execute()
+        if force:
+            _smtp_send(msg)
+            db.table("payments").update({"invoice_email_sent_at": _now().isoformat()}).eq("id", payment["id"]).execute()
+            return True
+        # Claim the row first so two tabs confirming at once cannot send the invoice twice.
+        claimed = (db.table("payments").update({"invoice_email_sent_at": _now().isoformat()})
+                   .eq("id", payment["id"]).is_("invoice_email_sent_at", "null").execute().data or [])
+        if not claimed:
+            return True
+        try:
+            _smtp_send(msg)
+        except Exception:
+            db.table("payments").update({"invoice_email_sent_at": None}).eq("id", payment["id"]).execute()
+            raise
         return True
     except Exception:
-        import logging
-        logging.exception("ORINNCO branded payment invoice email failed")
+        log.exception("ORINNCO branded payment invoice email failed")
         return False
 
 
@@ -658,27 +793,45 @@ def email_my_paid_invoice(payment_id):
             .eq("user_id", user["id"]).eq("status", "paid").limit(1).execute().data or [])
     if not rows:
         return False
-    return _send_branded_invoice_email(db, rows[0])
+    last = st.session_state.get("invoice_resent_at", 0)
+    if time.time() - last < 60:  # one resend a minute is enough
+        return True
+    sent = _send_branded_invoice_email(db, rows[0], force=True)
+    if sent:
+        st.session_state["invoice_resent_at"] = time.time()
+    return sent
+
+
+def _paid_payment_id(link):
+    """The captured payment on a paid link (a link can also list failed attempts)."""
+    payments = [p or {} for p in (link.get("payments") or [])]
+    for p in reversed(payments):
+        if p.get("status") in ("captured", "paid"):
+            return p.get("payment_id")
+    return (payments[-1] if payments else {}).get("payment_id")
 
 
 def confirm_payment_link(link_id):
     """Ask Razorpay if a link is paid. If yes (and not counted before), extend the plan.
-    Returns "paid", "already", or Razorpay's status such as "created"/"expired"."""
-    link = _razorpay("GET", f"/payment_links/{link_id}")
-    if link.get("status") != "paid":
-        return link.get("status", "unknown")
+    Returns "paid", "already", "unknown" (not an individual payment), or Razorpay's status such as "created"."""
     db = service_client()
     rows = db.table("payments").select("*").eq("payment_link_id", link_id).limit(1).execute().data
     if not rows:
         return "unknown"
     pay = rows[0]
+    if pay.get("status") == "paid":
+        if not pay.get("invoice_email_sent_at"):
+            _send_branded_invoice_email(db, pay)
+        return "already"
+    link = _razorpay("GET", f"/payment_links/{link_id}")
+    if link.get("status") != "paid":
+        return link.get("status", "unknown")
     expected_amount = int(pay.get("amount_minor") or pay["amount_paise"])
     expected_currency = pay.get("currency") or "INR"
     if link.get("currency", "INR") != expected_currency:
         return "currency_mismatch"
     if int(link.get("amount_paid", 0)) < expected_amount:
         return "partially_paid"
-    payment_id = ((link.get("payments") or [{}])[-1] or {}).get("payment_id")
     # The SQL function locks the payment row and updates the subscription + payment
     # status in one transaction. A retry cannot double-extend a plan or strand a paid row.
     info = plan_info(pay["plan_id"]) or {"days": 365, "plan": "pro"}
@@ -686,7 +839,7 @@ def confirm_payment_link(link_id):
         "p_payment_link_id": link_id,
         "p_days": int(info["days"]),
         "p_bought_plan": info.get("plan", "pro"),
-        "p_razorpay_payment_id": payment_id,
+        "p_razorpay_payment_id": _paid_payment_id(link),
     }).execute().data
     if isinstance(activation, list):
         activation = activation[0] if activation else None
@@ -694,6 +847,7 @@ def confirm_payment_link(link_id):
         activation = activation.get("orinnco_activate_payment") or activation.get("result")
     if activation in ("paid", "already"):
         st.session_state.pop("plan_cache", None)
+        st.session_state.pop("checkout_url", None)
         fresh = db.table("payments").select("*").eq("payment_link_id", link_id).limit(1).execute().data or [pay]
         if fresh and not fresh[0].get("invoice_email_sent_at"):
             _send_branded_invoice_email(db, fresh[0])
@@ -718,14 +872,78 @@ def _extend_plan(db, user_id, days, bought="pro"):
                                       "updated_at": _now().isoformat()}).execute()
 
 
-def check_my_pending_payments():
-    """Re-check every unpaid link of the signed-in user. Returns how many became paid."""
+def check_my_pending_payments(days=None, limit=5):
+    """Re-check the signed-in user's unpaid links with Razorpay. Returns how many became paid."""
     user = st.session_state.get("sb_user")
     if not user:
         return 0
-    rows = (service_client().table("payments").select("payment_link_id")
-            .eq("user_id", user["id"]).eq("status", "created").order("created_at", desc=True).limit(5).execute().data)
-    return sum(1 for r in rows if confirm_payment_link(r["payment_link_id"]) == "paid")
+    query = (service_client().table("payments").select("payment_link_id")
+             .eq("user_id", user["id"]).eq("status", "created"))
+    if days:
+        query = query.gte("created_at", (_now() - dt.timedelta(days=days)).isoformat())
+    rows = query.order("created_at", desc=True).limit(limit).execute().data or []
+    found = 0
+    for r in rows:
+        try:
+            found += confirm_payment_link(r["payment_link_id"]) == "paid"
+        except Exception:
+            log.exception("Could not re-check payment link %s", r.get("payment_link_id"))
+    if found:
+        st.session_state.pop("plan_cache", None)
+    return found
+
+
+def auto_check_pending_payments():
+    """Once per sign-in: if this user has an unpaid link from the last 14 days, ask Razorpay again.
+    This switches the plan on even when the student paid but never came back from Razorpay's page."""
+    user = st.session_state.get("sb_user")
+    if not user or not payment_option_added():
+        return 0
+    key = "pending_payments_checked"
+    if st.session_state.get(key) == user["id"]:
+        return 0
+    st.session_state[key] = user["id"]
+    try:
+        found = check_my_pending_payments(days=14, limit=3)
+    except Exception:
+        log.exception("Automatic pending payment check failed")
+        return 0
+    if found:
+        st.session_state["payment_auto_activated"] = found
+    return found
+
+
+def recheck_all_pending(days=30):
+    """Owner: ask Razorpay about every unpaid individual link and college order from the last days.
+    Paid ones are switched on. Returns counts."""
+    db = service_client()
+    since = (_now() - dt.timedelta(days=days)).isoformat()
+    result = {"checked": 0, "plans_activated": 0, "colleges_activated": 0, "colleges_need_admin": 0, "errors": 0}
+    pays = (db.table("payments").select("payment_link_id").eq("status", "created").gte("created_at", since)
+            .order("created_at", desc=True).limit(100).execute().data or [])
+    for r in pays:
+        result["checked"] += 1
+        try:
+            result["plans_activated"] += confirm_payment_link(r["payment_link_id"]) == "paid"
+        except Exception:
+            result["errors"] += 1
+            log.exception("Re-check failed for %s", r.get("payment_link_id"))
+    orders = (db.table("college_plan_orders").select("payment_link_id,status").in_("status", ["pending", "paid"])
+              .gte("created_at", since).order("created_at", desc=True).limit(100).execute().data or [])
+    for o in orders:
+        if not o.get("payment_link_id"):
+            continue
+        result["checked"] += 1
+        try:
+            status = confirm_college_payment_link(o["payment_link_id"])
+            if status == "activated":
+                result["colleges_activated"] += 1
+            elif status == "paid":
+                result["colleges_need_admin"] += 1
+        except Exception:
+            result["errors"] += 1
+            log.exception("Re-check failed for college order %s", o.get("payment_link_id"))
+    return result
 
 
 def my_payments():

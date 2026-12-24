@@ -35,8 +35,9 @@ def _date(value):
 
 
 def _money(amount_minor, currency):
+    from core.country_pricing import currency_exponent
     currency = (currency or "INR").upper()
-    exponent = 0 if currency in {"JPY", "KRW", "VND"} else 3 if currency in {"BHD", "KWD", "OMR"} else 2
+    exponent = currency_exponent(currency)  # same exponents as checkout (CLP, ISK, JOD, TND ...)
     amount = int(amount_minor or 0) / (10 ** exponent)
     return f"{currency} {amount:,.{exponent}f}"
 

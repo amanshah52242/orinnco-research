@@ -223,16 +223,16 @@ elif section == "Subscription":
     with a:
         with st.container(border=True):
             st.markdown("**⭐ Upgrade or renew**")
-            st.caption("Buy 1, 6 or 12 months. Renewing early adds the days on top of your current plan.")
+            st.caption("Student and Researcher / PhD plans last 1 year. Renewing early adds the days on top of your current plan.")
             if st.button("See plans", key="sub_plans", type="primary", width="stretch"):
                 st.switch_page("pricing.py")
     with b:
         with st.container(border=True):
             st.markdown("**🔄 Paid but not active?**")
             st.caption("UPI can take a minute. Check again for any payment that is still pending.")
-            if st.button("Check my payment", key="sub_check", width="stretch", disabled=not billing.payments_ready()):
+            if st.button("Check my payment", key="sub_check", width="stretch", disabled=not billing.payment_option_added()):
                 try:
-                    n = billing.check_my_pending_payments()
+                    n = billing.check_my_pending_payments(limit=10)
                     billing.get_subscription(force=True)
                     if n:
                         st.success("Payment found. Your plan is now active. 🎉")

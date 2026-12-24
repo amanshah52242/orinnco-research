@@ -33,20 +33,30 @@ def handle_razorpay_return():
             result = billing.confirm_college_payment_link(link_id)
             college_order = result != "unknown"
     except Exception:
+        logging.exception("Could not confirm Razorpay return for %s", link_id)
         st.warning("We could not confirm the payment right now. Please refresh this page in a minute. "
-                   "Your payment will not be activated until Razorpay verifies it.")
+                   "If money was taken, your plan switches on by itself the next time you sign in.")
         return
-    if result in ("paid", "already"):
+    mail = billing.support_email()
+    if college_order and result == "activated":
         st.balloons()
-        if college_order:
-            st.success("🎉 College plan payment verified! ORINNCO has verified the payment. The college workspace is now queued for admin activation.")
-            st.info("Your order is recorded and waiting for ORINNCO admin activation. Please keep your Razorpay receipt for reference.")
-        else:
-            st.success("🎉 Payment successful. Your **ORINNCO** plan is active.")
-            if not user:
-                st.info("You can close this tab and go back to the ORINNCO tab, or sign in here with the Login button.")
+        st.success("🎉 Payment verified and your **college workspace is active**.")
+        st.info("The Dean / admin signs in to ORINNCO with the admin email given in the form (or signs up with it) "
+                "and opens **🏫 College portal** to add students and share the college join code.")
+    elif college_order and result == "paid":
+        st.success("🎉 Payment verified. ORINNCO is finishing your college workspace set-up and will contact the "
+                   f"billing email shortly. Questions: **{mail}**.")
+    elif result in ("paid", "already"):
+        st.balloons()
+        st.success("🎉 Payment successful. Your **ORINNCO** plan is active.")
+        if not user:
+            st.info("You can close this tab and go back to the ORINNCO tab, or sign in here with the Login button.")
     elif result == "partially_paid":
-        st.warning("Only part of the amount was received. Please contact ORINNCO support.")
+        st.warning(f"Only part of the amount was received. Please email **{mail}** with your Razorpay receipt.")
+    elif result == "currency_mismatch":
+        st.warning(f"This payment was made in a different currency than the order. Please email **{mail}** with your receipt.")
+    elif result == "unknown":
+        st.warning(f"We could not find this payment in ORINNCO. If money was taken, email **{mail}** with your receipt.")
     else:
         st.warning(f"Razorpay says this payment is **{result}**. If money was taken, wait a minute and refresh this page.")
     if college_order:
@@ -73,13 +83,13 @@ tab_plans, tab_mine, tab_college, tab_verify, tab_policy = st.tabs(
 # ---------------- Plans ----------------
 with tab_plans:
     free_now = billing.free_for_me()
-    student, researcher = billing.PLANS["student_year"], billing.PLANS["researcher_year"]
-    student_local = country_pricing.plan_price(student["price"], pricing_region)
-    researcher_local = country_pricing.plan_price(researcher["price"], pricing_region)
+    student_local = billing.local_plan_price("student_year", pricing_region)
+    researcher_local = billing.local_plan_price("researcher_year", pricing_region)
+    seat_local = billing.college_seat_price(pricing_region)
     currency = pricing_region["currency"]
     student_display = country_pricing.format_price(student_local, currency)
     researcher_display = country_pricing.format_price(researcher_local, currency)
-    college_seat_display = student_display
+    college_seat_display = country_pricing.format_price(seat_local, currency)
 
     st.session_state["selected_college_plan"] = "Custom"
     st.markdown("#### 🏫 Custom College Premium")
@@ -93,7 +103,7 @@ with tab_plans:
         city = c1.text_input("City and state", max_chars=100)
         students = c2.number_input("Number of student seats *", min_value=1, max_value=100000, value=50, step=1,
                                    help="Enter the exact number of students who need college access.")
-        st.caption(f"Estimated annual total: {country_pricing.format_price(int(students) * student_local, currency)} ({college_seat_display} × {int(students)} seats)")
+        st.caption(f"Estimated annual total: {country_pricing.format_price(int(students) * seat_local, currency)} ({college_seat_display} × {int(students)} seats)")
         st.markdown("**College account administrator**")
         d1, d2 = st.columns(2)
         dean_name = d1.text_input("Dean / primary admin name *", max_chars=120)
@@ -143,28 +153,36 @@ with tab_plans:
             f"Your {st.session_state['college_checkout_plan']} checkout is ready · "
             f"{country_pricing.format_price(st.session_state['college_checkout_amount'], st.session_state.get('college_checkout_currency', currency))} · Order {st.session_state['college_checkout_reference']}"
         )
+        if st.session_state.get("checkout_currency_note"):
+            st.info(st.session_state["checkout_currency_note"])
         st.link_button("💳 Pay college plan securely with Razorpay", st.session_state["college_checkout_url"],
                        type="primary", width="stretch")
-        st.caption("After payment, Razorpay returns here and ORINNCO verifies the payment before marking the order paid.")
+        st.caption("After payment, Razorpay returns here. ORINNCO checks the payment with Razorpay and switches the "
+                   "college workspace on straight away.")
+        if st.button("Start a new college order", key="college_checkout_reset"):
+            for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount",
+                        "college_checkout_currency", "college_checkout_plan"):
+                st.session_state.pop(key, None)
+            st.rerun()
 
     cards = st.columns(3)
     with cards[0].container(border=True):
         st.subheader("Free")
-        st.markdown("### ₹0")
-        st.markdown(f"- Literature Search and Research Library\\n- DNA & RNA, Protein Sequence and Amino Acid tools\\n"
-                    f"- **{billing.free_lab_credits()} lab credits every month** (1 credit = 1 machine test or 1 hands-on practical)\\n"
+        st.markdown(f"### {country_pricing.format_price(0, currency)}")
+        st.markdown(f"- Literature Search and Research Library\n- DNA & RNA, Protein Sequence and Amino Acid tools\n"
+                    f"- **{billing.free_lab_credits()} lab credits every month** (1 credit = 1 machine test or 1 hands-on practical)\n"
                     "- 🧊 3D Microscope, all calculators and quizzes")
         st.caption("Free forever. No card needed.")
     with cards[1].container(border=True):
         st.subheader("Student ⭐")
         st.markdown(f"### {student_display} / year")
-        st.markdown("- Everything in Free\\n- **All 182 lab machines without limits**: tests and hands-on practicals\\n"
-                    "- Every 3D lab with the tutor\\n- **Completion certificates (PDF)** with a verify ID")
+        st.markdown("- Everything in Free\n- **All 182 lab machines without limits**: tests and hands-on practicals\n"
+                    "- Every 3D lab with the tutor\n- **Completion certificates (PDF)** with a verify ID")
     with cards[2].container(border=True):
         st.subheader("Researcher / PhD 🔬")
         st.markdown(f"### {researcher_display} / year")
-        st.markdown("- **Everything in ORINNCO**\\n- Everything in Student\\n- Research Project Workspace and BLAST Explorer\\n"
-                    "- Protein 3D Structure, Structure Analysis and Active Site tools\\n- Biological Database Explorer")
+        st.markdown("- **Everything in ORINNCO**\n- Everything in Student\n- Research Project Workspace and BLAST Explorer\n"
+                    "- Protein 3D Structure, Structure Analysis and Active Site tools\n- Biological Database Explorer")
 
     st.markdown("---")
     st.subheader("🏫 College Premium · Custom seats")
@@ -179,7 +197,7 @@ with tab_plans:
         with col:
             with st.container(border=True):
                 st.markdown(f"**{plan['name']}**")
-                local_plan_price = country_pricing.plan_price(plan["price"], pricing_region)
+                local_plan_price = billing.local_plan_price(plan_id, pricing_region)
                 st.markdown(f"## {country_pricing.format_price(local_plan_price, currency)}")
                 st.caption(plan["note"])
                 if free_now:
@@ -195,7 +213,7 @@ with tab_plans:
                     except Exception as exc:
                         logging.exception("ORINNCO checkout creation failed for plan %s", plan_id)
                         # Show a useful, non-secret diagnostic to the signed-in user.
-                        detail = str(exc).replace("\\n", " ").strip()
+                        detail = str(exc).replace("\n", " ").strip()
                         if len(detail) > 350:
                             detail = detail[:350] + "..."
                         st.error("The payment page could not be opened.")
@@ -203,9 +221,11 @@ with tab_plans:
     if st.session_state.get("checkout_url"):
         st.success(f"Your payment page for **{st.session_state['checkout_plan']}** is ready. Pay with UPI, card, "
                    "net banking or a wallet on Razorpay's secure page.")
+        if st.session_state.get("checkout_currency_note"):
+            st.info(st.session_state["checkout_currency_note"])
         st.link_button("💳 Pay now on Razorpay", st.session_state["checkout_url"], type="primary")
-        st.caption("After paying, come back here and open **My plan & certificates → Check my payment** "
-                   "if your plan does not switch on by itself.")
+        st.caption("After paying, your plan switches on by itself. If it does not, open "
+                   "**My plan & certificates → Check my payment**.")
     if not user:
         st.info("Please use the **Login** button at the top to sign in or create a free account"
                 + (" to use everything for free." if billing.free_for_me() else " first."))
@@ -219,9 +239,9 @@ with tab_mine:
         st.info("Sign in to see your plan and certificates.")
     else:
         st.metric("Your plan", billing.plan_label())
-        if billing.payments_ready() and st.button("🔄 Check my payment"):
+        if billing.payment_option_added() and st.button("🔄 Check my payment"):
             try:
-                n = billing.check_my_pending_payments()
+                n = billing.check_my_pending_payments(limit=10)
                 billing.get_subscription(force=True)
                 if n:
                     st.success("Payment found. Your plan is now active. 🎉")

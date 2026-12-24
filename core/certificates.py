@@ -10,7 +10,7 @@ import unicodedata
 
 from fpdf import FPDF
 
-from core.billing import app_url, service_client
+from core.billing import service_client, site_url, verify_link
 
 PASS_MARK = 0.7
 
@@ -170,11 +170,11 @@ def certificate_pdf(cert):
     pdf.cell(120, 6, f"Issued on: {issued_on}")
     pdf.set_xy(24, 177)
     pdf.cell(120, 6, f"Certificate ID: {cert['id']}")
-    try:  # QR code: scan to open the verification on the ORINNCO Plans page
+    try:  # QR code: scan to check it at orinnco.com/verify
         import io
         import qrcode
         qr = qrcode.QRCode(box_size=4, border=1)
-        qr.add_data(f"{app_url()}/pricing?verify={cert['id']}")
+        qr.add_data(verify_link(cert['id']))
         qr.make(fit=True)
         buf = io.BytesIO()
         qr.make_image(fill_color="#0B1022", back_color="#FFFFFF").save(buf, format="PNG")
@@ -183,12 +183,12 @@ def certificate_pdf(cert):
         pdf.set_xy(193, 168)
         pdf.cell(52, 6, "Scan to verify", align="R")
         pdf.set_xy(153, 175)
-        pdf.cell(92, 6, _latin("or open " + app_url() + "/pricing"), align="R")
+        pdf.cell(92, 6, _latin("or open " + site_url().split("//")[-1] + "/verify"), align="R")
     except Exception:
         pdf.set_xy(153, 170)
         pdf.cell(120, 6, "Verify at:", align="R")
         pdf.set_xy(153, 177)
-        pdf.cell(120, 6, _latin(app_url() + "/pricing  (Verify certificate)"), align="R")
+        pdf.cell(120, 6, _latin(site_url().split("//")[-1] + "/verify  (enter the certificate ID)"), align="R")
     pdf.set_font("Helvetica", "I", 8)
     pdf.set_xy(0, 188)
     pdf.cell(297, 5, "Simulation-based learning certificate. It is not a university degree or a professional licence.", align="C")

@@ -3,7 +3,7 @@
 
 **An Integrated Scientific Research & Bioinformatics Platform**
 
-🌐 Live Platform: https://orinnco-research.streamlit.app/
+🌐 Live Platform: https://orinnco.com/app/ (forwards to https://orinnco-research.streamlit.app/)
 
 ORINNCO Research is a scientific research platform bringing bioinformatics tools, biological databases, sequence analysis and scientific literature exploration into one workspace.
 

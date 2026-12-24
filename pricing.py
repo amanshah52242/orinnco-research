@@ -91,8 +91,11 @@ if billing.payments_ready() and billing.is_test_mode():
     st.warning("TEST MODE: Razorpay test keys are in use. No real money is taken. "
                "Switch to live keys after your Razorpay account is activated.")
 
+# orinnco.com/verify/ with no ID opens straight on the Verify tab
+_open_verify = st.query_params.get("tab") == "verify"
 tab_plans, tab_mine, tab_college, tab_verify, tab_policy = st.tabs(
-    ["Plans", "My plan & certificates", "College", "Verify certificate", "Refund & policies"])
+    ["Plans", "My plan & certificates", "College", "Verify certificate", "Refund & policies"],
+    default="Verify certificate" if _open_verify else None)
 
 # ---------------- Plans ----------------
 with tab_plans:

@@ -6,7 +6,7 @@ import streamlit as st
 # Please have them reviewed by a lawyer before relying on them.
 # ------------------------------------------------------------------
 SITE_NAME = "ORINNCO Research"
-SITE_URL = "https://orinnco-research.streamlit.app"
+SITE_URL = "https://orinnco.com"
 CONTACT_EMAIL = "orinnco@zohomail.in"   # support / contact email shown on the policy pages
 GRIEVANCE_OFFICER = "Aman Shah"  # <-- required for Indian websites
 LAST_UPDATED = "17 December 2026"

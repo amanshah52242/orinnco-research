@@ -93,6 +93,21 @@ def app_url():
     return _secret("APP_URL", "https://orinnco-research.streamlit.app").rstrip("/")
 
 
+def site_url():
+    """ORINNCO's own domain. Links people keep (certificate QR codes, the college
+    portal link) use it, and orinnco.com forwards them to wherever the app runs."""
+    return _secret("SITE_URL", "https://orinnco.com").rstrip("/")
+
+
+def verify_link(cert_id):
+    return f"{site_url()}/verify/?id={cert_id}"
+
+
+def site_link(name):
+    """orinnco.com short link: app, login, signup, plans, college, legal."""
+    return f"{site_url()}/{name}/"
+
+
 def _truthy(value):
     value = str(value or "").strip().lower()
     if value in ("true", "1", "yes", "on"):

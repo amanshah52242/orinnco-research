@@ -793,7 +793,7 @@ def _students_tab(college, students, stats, by):
         with self_join:
             st.caption("Students can create/sign in to their own ORINNCO account and join using the college code and their roll number.")
             st.markdown(f"**College join code:** {college['join_code']}")
-            join_url = "https://orinnco-research.streamlit.app/college"
+            join_url = billing.site_link("college")
             st.markdown(f"[Open ORINNCO College portal]({join_url})")
             st.code(f"Portal: {join_url}\nCollege code: {college['join_code']}", language="text")
             st.info("Share both the portal link and college code with students. They must sign in first, then choose Join your college.")

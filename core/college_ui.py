@@ -363,11 +363,13 @@ def _visitor_view():
 
 # ------------------------------------------------------------------ owner
 def _owner_view():
-    t_all, t_add, t_act = st.tabs(["🏫 All colleges", "➕ Add a college", "📈 Activity across ORINNCO"])
+    t_all, t_rec, t_act = st.tabs(["🏫 All colleges", "📋 Records", "📈 Activity across ORINNCO"])
     with t_all:
+        st.caption("A college joins ORINNCO only by buying College Premium on the Pricing page. After Razorpay "
+                   "confirms the payment it is switched on by itself and appears here.")
         rows = C.college_overview_rows()
         if not rows:
-            st.info("No colleges yet. When a college buys the college plan, add it in **Add a college**.")
+            st.info("No colleges yet. They appear here as soon as a college buys College Premium.")
         else:
             st.dataframe(pd.DataFrame([{
                 "College": r["college"]["name"], "Plan": TIERS.get(r["college"]["tier"], ("",))[0],
@@ -381,42 +383,55 @@ def _owner_view():
             college = rows[i]["college"]
             _owner_controls(college)
             _dashboard(college, actor=None, owner=True)
-    with t_add:
-        _add_college_form()
+    with t_rec:
+        _records()
     with t_act:
         _all_activity()
 
 
-def _add_college_form():
-    st.caption("Add a college after it buys (or you give it) the college plan. Its students and admins get Premium until the date below.")
-    with st.form("cp_add_college", clear_on_submit=False):
-        name = st.text_input("College name *")
-        c1, c2, c3 = st.columns(3)
-        tier = c1.selectbox("Plan", list(TIERS), format_func=lambda t: TIERS[t][0])
-        seats = c2.number_input("Student seats", min_value=1, max_value=100000, value=100, step=10,
-                                help="Department plan: 100, Campus plan: 300.")
-        until = c3.date_input("Valid until", value=dt.date.today() + dt.timedelta(days=365))
-        city = st.text_input("City")
-        st.markdown("**Admin 1: Dean**")
-        d1, d2 = st.columns(2)
-        dean_email = d1.text_input("Dean's email *")
-        dean_name = d2.text_input("Dean's name")
-        st.markdown("**Admin 2: HOD or Lab instructor**")
-        s1, s2, s3 = st.columns([1, 2, 2])
-        second_role = s1.selectbox("Role", SECOND_ADMIN_ROLES, format_func=ROLE_LABELS.get)
-        second_email = s2.text_input("Email")
-        second_name = s3.text_input("Name")
-        note = st.text_area("Private note (only you see it)", height=70)
-        if st.form_submit_button("➕ Add college", type="primary"):
-            try:
-                college = C.create_college(name, tier, seats, until, dean_email, dean_name, second_email, second_name,
-                                           second_role, city=city, note=note, by=_me().get("email", ""))
-                st.success(f"{college['name']} added. College code for students: {college['join_code']}. "
-                           "The admins see their dashboard when they log in with these emails.")
-            except CollegeError as exc:
-                st.warning(str(exc))
-            except Exception as exc:
-                st.error(f"Could not add the college: {exc}")
+def _records():
+    """Owner: every college purchase, every join and every deletion, with CSV downloads."""
+    st.caption("A permanent record of who joined ORINNCO through a college. Colleges can only join by paying "
+               "for College Premium, and students can only join a college whose plan is active.")
+    try:
+        orders = (billing.service_client().table("college_plan_orders").select("*")
+                  .order("created_at", desc=True).limit(1000).execute().data or [])
+    except Exception:
+        orders = []
+    st.markdown("**💳 College purchases**")
+    if orders:
+        live = {c["id"] for c in C.list_colleges()}
+        from core.payment_reporting import format_payment
+        df = pd.DataFrame([{
+            "Ordered": C.ist(o.get("created_at"), "%d %b %Y"), "Paid": C.ist(o.get("paid_at"), "%d %b %Y") if o.get("paid_at") else "",
+            "College": o.get("institution_name"), "Seats": o.get("seat_limit"), "Amount": format_payment(o),
+            "Status": {"pending": "Not paid", "paid": "Paid · needs activation", "activated": "Paid · active",
+                       "cancelled": "Cancelled"}.get(o.get("status"), o.get("status")),
+            "Workspace": ("Live" if o.get("college_id") in live else "Deleted") if o.get("status") == "activated" else "",
+            "Dean / admin": o.get("dean_email"), "Billing email": o.get("buyer_email"), "Order": o.get("reference_id"),
+        } for o in orders])
+        st.dataframe(df, hide_index=True, width="stretch")
+        st.download_button("⬇️ Download purchases (CSV)", df.to_csv(index=False).encode(), "orinnco_college_purchases.csv",
+                           "text/csv", key="cp_rec_orders")
+    else:
+        st.caption("No college purchases yet.")
+    st.markdown("**🎓 Joins and deletions**")
+    try:
+        rows = (C._db().table("user_activity").select("*").in_("kind", ["joined_college", "college_deleted"])
+                .order("created_at", desc=True).limit(2000).execute().data or [])
+    except Exception:
+        rows = []
+    if rows:
+        emails = {u["id"]: e for e, u in C._users_by_email().items()}
+        df = pd.DataFrame([{
+            "When": C.ist(r.get("created_at")), "What": ACTIVITY_LABELS.get(r["kind"], r["kind"]),
+            "Who": emails.get(r.get("user_id"), (r.get("user_id") or "")[:8]), "College / detail": r.get("detail") or "",
+        } for r in rows])
+        st.dataframe(df, hide_index=True, width="stretch", height=380)
+        st.download_button("⬇️ Download joins (CSV)", df.to_csv(index=False).encode(), "orinnco_college_joins.csv",
+                           "text/csv", key="cp_rec_joins")
+    else:
+        st.caption("No joins recorded yet.")
 
 
 def _owner_controls(college):
@@ -452,6 +467,23 @@ def _owner_controls(college):
                     st.warning(str(exc))
         if college.get("note"):
             st.caption(f"Note: {college['note']}")
+        st.markdown("**🗑️ Delete this college**")
+        st.caption("Deletes the college with its members, homework, classwork and submissions. Premium that came "
+                   "from the college ends; plans people bought themselves stay. This cannot be undone. "
+                   "A record of the deletion stays in Records.")
+        with st.form(f"cp_delete_{college['id']}"):
+            typed = st.text_input(f"Type the college name to confirm: {college['name']}")
+            if st.form_submit_button("🗑️ Delete college", type="primary"):
+                if typed.strip() != college["name"].strip():
+                    st.warning("The name does not match, so nothing was deleted.")
+                else:
+                    try:
+                        C.delete_college(college, by=_me().get("email", ""))
+                        st.session_state.pop("cp_owner_pick", None)
+                        st.success(f"{college['name']} was deleted.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(f"Could not delete the college: {exc}")
 
 
 def _all_activity():

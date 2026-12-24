@@ -30,7 +30,7 @@ KIND_LABELS = {"homework": "Homework", "classwork": "Classwork"}
 ACTIVITY_LABELS = {
     "machine_open": "Opened a machine", "practical_open": "Opened the hands-on practical", "test_run": "Ran a test",
     "result_saved": "Saved a result", "submission": "Submitted work", "certificate": "Earned a certificate",
-    "joined_college": "Joined the college",
+    "joined_college": "Joined the college", "college_deleted": "Deleted a college",
 }
 MEMBER_CACHE = "college_member_cache"
 CACHE_SECONDS = 120
@@ -317,6 +317,22 @@ def update_college(college, **fields):
                 _remove_college_plan(m["user_id"])
     clear_caches()
     return new
+
+
+def delete_college(college, by=""):
+    """Owner: delete a college with its members, tasks and submissions. Premium that came from the
+    college ends; plans people bought themselves stay. A record of the deletion is kept."""
+    members = list_members(college["id"])
+    for m in members:
+        if m.get("user_id"):
+            _remove_college_plan(m["user_id"])
+    _db().table("colleges").delete().eq("id", college["id"]).execute()
+    user = _user()
+    if user:
+        students = sum(1 for m in members if m["role"] == "student")
+        _log(user["id"], None, "college_deleted", None,
+             f"{college['name']} · {students} students · {len(members) - students} admins"[:300])
+    clear_caches()
 
 
 def regenerate_join_code(college):

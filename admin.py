@@ -471,8 +471,9 @@ if admin_section == admin_sections[1]:
                 g1, g2, g3 = st.columns(3)
                 length = g1.selectbox("For how long", ["30 days", "6 months", "1 year", "Lifetime", "Custom days"])
                 custom = g2.number_input("Custom days", min_value=1, max_value=3650, value=90)
-                kind = g3.selectbox("Plan", ["pro", "researcher", "college"],
-                                    format_func={"pro": "Student", "researcher": "Researcher / PhD", "college": "College"}.get)
+                # College Premium comes only from a college's purchase, so it cannot be gifted here.
+                kind = g3.selectbox("Plan", ["pro", "researcher"],
+                                    format_func={"pro": "Student", "researcher": "Researcher / PhD"}.get)
                 note = st.text_input("Private note (only you see it)", placeholder="e.g. topper of BSc batch, beta tester")
                 tell = st.checkbox("Tell the user with a message in the app", value=True)
                 if st.form_submit_button("🎁 Give Premium", type="primary"):

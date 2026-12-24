@@ -110,6 +110,11 @@ def certificate_pdf(cert):
     issued = cert.get("issued_at") or dt.datetime.now(dt.timezone.utc).isoformat()
     issued_on = dt.datetime.fromisoformat(str(issued).replace("Z", "+00:00")).strftime("%d %B %Y")
     hours = next((c["hours"] for c in COURSES.values() if c["title"] == cert["course_title"]), None)
+    try:
+        from core.courses import extra_line
+        generated = extra_line(str(cert.get("course_id", "")))
+    except Exception:
+        generated = ""
 
     pdf = FPDF(orientation="L", unit="mm", format="A4")
     pdf.set_auto_page_break(False)
@@ -155,7 +160,7 @@ def certificate_pdf(cert):
     pdf.multi_cell(257, 9, _latin(cert["course_title"]), align="C")
     pdf.set_font("Helvetica", "", 12)
     pdf.set_xy(0, 146)
-    extra = f"  -  about {hours} hours of guided practice" if hours else ""
+    extra = f"  -  about {hours} hours of guided practice" if hours else (f"  -  {generated}" if generated else "")
     pdf.cell(297, 7, f"Exam score: {cert['score']}%  -  safety gear, order of steps, machine settings and time" if skill
              else f"Final assessment score: {cert['score']}%{extra}", align="C")
 

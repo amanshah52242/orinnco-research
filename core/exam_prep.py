@@ -590,14 +590,15 @@ def _weak_tab():
 
 
 def _certs_tab():
-    st.markdown("#### 🏅 My lab skill certificates")
+    st.markdown("#### 🏅 My certificates")
     user = st.session_state.get("sb_user") or {}
     try:
-        certs = my_skill_certificates(user["id"]) if user.get("id") else []
+        from core.certificates import my_certificates
+        certs = my_certificates(user["id"]) if user.get("id") else []
     except Exception:
         certs = []
     if not certs:
-        st.info(f"No lab skill certificate yet. Pass a machine's ⏱️ exam with {PASS}% or more to earn one.")
+        st.info(f"No certificate yet. Pass a 📜 certificate course, or a machine's ⏱️ exam with {PASS}% or more.")
         return
     from core.certificates import certificate_pdf
     for c in certs:
@@ -605,6 +606,175 @@ def _certs_tab():
         cc[0].markdown(f"**{c['course_title']}** · {c['score']}% · {str(c['issued_at'])[:10]} · ID `{c['id']}`")
         cc[1].download_button("⬇️ PDF", certificate_pdf(c), file_name=f"ORINNCO_{c['id']}.pdf", mime="application/pdf",
                               key=f"excerts_{c['id']}", use_container_width=True)
+
+
+# ---------------------------------------------------------------- certificate courses
+CSEL = "course_sel"
+
+
+def _open_course(cid):
+    st.session_state[CSEL] = cid
+
+
+def _courses_tab():
+    from core import courses as CO
+    n = {k: len(CO.by_kind(k)) for k in ("machine", "program", "track")}
+    st.markdown(f"#### 📜 Certificate courses · {len(CO.COURSES)} courses")
+    st.caption(f"{n['machine']} machine courses, {n['program']} professional programs and {n['track']} career tracks. Learn the "
+               f"modules, practise in 3D, then pass the final test with {CO.PASS}% or more to get a certificate with a QR code.")
+    c1, c2, c3 = st.columns([2, 2, 3])
+    kinds = {"machine": f"🔧 Machine courses ({n['machine']})", "program": f"🏛️ Professional programs ({n['program']})",
+             "track": f"🎯 Career tracks ({n['track']})"}
+    kind = c1.selectbox("Type", list(kinds), format_func=kinds.get, key="course_kind", label_visibility="collapsed")
+    cats = [""] + ([c for c, _ in CATEGORIES_LIST()] if kind != "track" else [])
+    cat = c2.selectbox("Category", cats, format_func=lambda c: c or "All categories", key="course_cat",
+                       label_visibility="collapsed", disabled=kind == "track")
+    q = c3.text_input("Search", key="course_q", placeholder="🔎 Search a course: centrifuge, HPLC, microbiology ...",
+                      label_visibility="collapsed")
+    found = CO.search(q, kind, cat or None)
+    limit = st.session_state.get("course_limit", 24)
+    st.caption(f"{len(found)} courses")
+    with st.container(key="exprep_popular_courses"):
+        cols = st.columns(3)
+        for i, c in enumerate(found[:limit]):
+            label = f"{c['icon']} {c['title']}" + ("" if c["kind"] == "machine" else f" · {len(c['machines'])} machines")
+            cols[i % 3].button(label, key=f"course_open_{c['id']}", on_click=_open_course, args=(c["id"],),
+                               use_container_width=True)
+    if len(found) > limit:
+        st.button(f"Show more ({len(found) - limit} more)", key="course_more",
+                  on_click=lambda: st.session_state.__setitem__("course_limit", limit + 48))
+
+
+def CATEGORIES_LIST():
+    from core.labdata import CATEGORIES
+    return CATEGORIES
+
+
+def _machine_modules(m):
+    from core import labtools_sim as sim
+    from core.labtools_practical import practical
+    from core.labtools_tests import tests_for
+    tests = tests_for(m)
+    label, vm = tests[0]
+    setup = sim.setup(vm)
+    pr = practical(vm, setup, None)
+    with st.expander("📘 Module 1 · What it is and how it works", expanded=True):
+        st.markdown(f"**Principle:** {m['principle']}")
+        st.markdown(f"**Who uses it:** {m['who']}")
+    with st.expander("🎯 Module 2 · When, why and what for"):
+        st.markdown(f"**When to use it:** {m['when']}")
+        st.markdown(f"**Why it matters:** {m['why']}")
+        st.markdown(f"**How much sample:** {m['amount']}")
+        st.markdown("**Used for:**\n" + "\n".join(f"- {u}" for u in m["uses"]))
+    with st.expander("🧪 Module 3 · Tests and machine settings"):
+        st.markdown("**Tests this machine can perform:** " + ", ".join(t for t, _ in tests))
+        if setup["samples"]:
+            st.markdown("**Typical samples / tasks:** " + ", ".join(setup["samples"]))
+        for p in setup["params"]:
+            if p["type"] == "select":
+                st.markdown(f"- **{p['label']}:** " + " / ".join(map(str, p["options"])))
+            else:
+                st.markdown(f"- **{p['label']}:** {p['lo']} to {p['hi']} {p.get('unit') or ''}")
+    with st.expander("📋 Module 4 · Standard operating procedure (SOP)"):
+        n = 0
+        for part, items in (("Before", pr["before"]), ("Operating the machine", [d["text"] for d in pr["during"]]),
+                            ("After", pr["after"])):
+            st.markdown(f"**{part}**")
+            for x in items:
+                n += 1
+                st.markdown(f"{n}. {x}")
+    with st.expander("🦺 Module 5 · Safety gear and precautions"):
+        st.markdown("**Safety gear:** " + ", ".join(pr["ppe"]))
+        for i, x in enumerate(pr["precautions"], 1):
+            st.markdown(f"{i}. {x}")
+    with st.expander("🛒 Module 6 · Specifications and buying guide"):
+        for x in m.get("specs") or []:
+            st.markdown(f"- {x}")
+        if m.get("price"):
+            st.markdown(f"**Approximate price in India:** {m['price']}")
+        if m.get("makers"):
+            st.markdown("**Common makers:** " + ", ".join(m["makers"][:6]))
+    st.button("🎮 Practise this machine in 3D (exam mode, viva, lab record)", key=f"course_practise_{m['id']}",
+              on_click=lambda: (st.session_state.__setitem__(SEL, m["id"]), st.session_state.__setitem__(CSEL, None)))
+
+
+def _course_view(cid):
+    from core import billing
+    from core import courses as CO
+    from core.certificates import certificate_pdf
+    c = CO.get(cid)
+    top = st.columns([1, 5])
+    top[0].button("← Courses", key="course_back", on_click=_open_course, args=(None,), use_container_width=True)
+    top[1].markdown(f"### {c['icon']} {c['title']}")
+    st.caption(f"{CO.KIND_LABEL[c['kind']]} · {len(c['machines'])} machine{'s' if len(c['machines']) > 1 else ''} · "
+               f"final test of up to {c['questions']} questions · pass mark {CO.PASS}% · certificate with QR verification")
+    if c["kind"] == "machine":
+        _machine_modules(BY_ID[c["machines"][0]])
+    else:
+        st.markdown(f"**Machines in this course ({len(c['machines'])})** - open each one, read it, and practise it in 3D.")
+        for mid in c["machines"]:
+            m = BY_ID[mid]
+            with st.expander(f"{m['cat_icon']} {m['name']}"):
+                st.markdown(f"**Principle:** {m['principle']}")
+                st.markdown(f"**When to use it:** {m['when']}")
+                st.markdown(f"**Why it matters:** {m['why']}")
+                st.button("Open the full machine course", key=f"course_sub_{cid}_{mid}", on_click=_open_course, args=("mc_" + mid,))
+    st.divider()
+    st.markdown("#### 📝 Final test")
+    user = st.session_state.get("sb_user") or {}
+    if not user.get("id"):
+        st.info("Sign in to take the final test.")
+        return
+    if not billing.certificates_ready():
+        st.info("📜 Certificates are coming soon.")
+        return
+    try:
+        from core.certificates import my_certificates
+        mine = [x for x in my_certificates(user["id"]) if x.get("course_id") == cid]
+    except Exception:
+        mine = []
+    if mine:
+        x = mine[0]
+        st.success(f"🎉 You completed this course: certificate **{x['id']}** · score {x['score']}% · {str(x['issued_at'])[:10]}")
+        st.download_button("⬇️ Download certificate (PDF)", certificate_pdf(x), file_name=f"ORINNCO_{x['id']}.pdf",
+                           mime="application/pdf", key=f"course_dl_{cid}")
+        return
+    if not billing.is_pro():
+        billing.render_locked("Certificate courses")
+        return
+    k = f"cquiz_{cid}"
+    seed = st.session_state.setdefault(f"{k}_seed", random.randrange(1, 10 ** 6))
+    qs = CO.quiz(c, seed)
+    with st.form(f"{k}_form_{seed}"):
+        full = st.text_input("Your full name in English letters (as it should appear on the certificate)",
+                             value=user.get("full_name") or "", max_chars=80, key=f"{k}_name")
+        picks = [st.radio(f"**{i + 1}.** {q['q']}", range(len(q["options"])), index=None,
+                          format_func=lambda j, q=q: q["options"][j], key=f"{k}_{seed}_{i}") for i, q in enumerate(qs)]
+        go = st.form_submit_button("📝 Submit final test", type="primary")
+    if go:
+        if len(full.strip()) < 3:
+            st.warning("Please type your full name.")
+        elif any(p is None for p in picks):
+            st.warning("Please answer every question.")
+        else:
+            score, weak = grade_viva(qs, picks)
+            if c["kind"] == "machine":
+                save_attempt("viva", c["machines"][0], score, weak)
+            if score < CO.PASS:
+                st.error(f"You scored {score}%. You need {CO.PASS}%. Read the modules again and retry with new questions.")
+                st.session_state[f"{k}_seed"] = seed + 1
+            else:
+                try:
+                    cert_id = CO.issue(user, full, c, score)
+                    try:
+                        from core.college import log_activity
+                        log_activity("certificate", c["machines"][0] if c["kind"] == "machine" else None, c["title"][:120])
+                    except Exception:
+                        pass
+                    st.success(f"🎉 You passed with {score}%. Certificate **{cert_id}** is ready.")
+                    st.rerun(scope="fragment")
+                except Exception:
+                    st.error("You passed, but the certificate could not be saved. Please try again.")
 
 
 def _pick(mid):
@@ -649,9 +819,17 @@ def _body():
     if mid in BY_ID:
         _machine(BY_ID[mid])
         return
+    cid = st.session_state.get(CSEL)
+    if cid:
+        from core import courses as CO
+        if CO.get(cid):
+            _course_view(cid)
+            return
     st.caption("Get ready for your practical exam on any of the lab machines: operate it in 3D, run a test, download your "
-               "practical record, practise the viva, take a timed exam and earn a certificate.")
-    t1, t2, t3 = st.tabs(["🧪 Choose a machine", "📊 My weak areas", "🏅 My certificates"])
+               "practical record, practise the viva, take a timed exam, and earn certificates from 200+ certificate courses.")
+    t1, t4, t2, t3 = st.tabs(["🧪 Choose a machine", "📜 Certificate courses", "📊 My weak areas", "🏅 My certificates"])
+    with t4:
+        _courses_tab()
     with t1:
         opts = sorted(MACHINES, key=lambda x: x["name"])
         def on_pick():
@@ -679,15 +857,20 @@ def _body():
         _certs_tab()
 
 
+def _dismiss():
+    st.session_state[SEL] = None
+    st.session_state[CSEL] = None
+
+
 try:
-    exam_dialog = st.dialog("🎓 Practical Exam Prep", width=1180, on_dismiss=lambda: _pick(None))(_body)
+    exam_dialog = st.dialog("🎓 Exam Prep & Certificate Courses", width=1180, on_dismiss=_dismiss)(_body)
 except TypeError:
-    exam_dialog = st.dialog("🎓 Practical Exam Prep", width="large")(_body)
+    exam_dialog = st.dialog("🎓 Exam Prep & Certificate Courses", width="large")(_body)
 
 
 def render_button():
     """The '🎓 Practical Exam Prep' button under the header, next to Laboratory Tools."""
     st.markdown(CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_examprep"):
-        if st.button("🎓 Practical Exam Prep", key="open_examprep"):
+        if st.button("🎓 Exam Prep & Courses", key="open_examprep"):
             exam_dialog()

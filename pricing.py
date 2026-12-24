@@ -320,6 +320,12 @@ with tab_mine:
         st.subheader("🎓 Certificate courses")
         st.caption(f"Practise the machines in the Education Hub, then take the final test. "
                    f"Score {int(PASS_MARK * 100)}% or more to get your certificate.")
+        try:
+            from core.courses import COURSES as ALL_COURSES
+            st.info(f"📜 **{len(ALL_COURSES)} more certificate courses** - one for every lab machine, plus professional programs "
+                    "and career tracks - are in **🎓 Exam Prep & Courses** (button at the top of the page).")
+        except Exception:
+            pass
         if not billing.certificates_ready():
             st.info("📜 Certificates are coming soon.")
         elif not billing.is_pro():

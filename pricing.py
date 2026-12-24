@@ -60,7 +60,8 @@ def handle_razorpay_return():
     else:
         st.warning(f"Razorpay says this payment is **{result}**. If money was taken, wait a minute and refresh this page.")
     if college_order:
-        for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount", "college_checkout_currency", "college_checkout_plan"):
+        for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount", "college_checkout_currency",
+                    "college_checkout_plan", "college_checkout_seats"):
             st.session_state.pop(key, None)
     st.query_params.clear()
 
@@ -94,16 +95,26 @@ with tab_plans:
     st.session_state["selected_college_plan"] = "Custom"
     st.markdown("#### 🏫 Custom College Premium")
     st.caption(f"Choose exactly how many student seats your institution needs. Pricing is {college_seat_display} per student per year.")
+    # The seat count sits outside the form so the price updates the moment it changes.
+    checkout_open = bool(st.session_state.get("college_checkout_url"))
+    students = int(st.number_input(
+        "Number of students (seats) *", min_value=1, max_value=100000, value=50, step=1, key="college_seats",
+        disabled=checkout_open, help="Enter the exact number of students who need ORINNCO access for one year."))
+    college_total = students * seat_local
+    with st.container(border=True):
+        p1, p2, p3 = st.columns(3)
+        p1.metric("Price per student", f"{college_seat_display} / year")
+        p2.metric("Students", f"{students:,}")
+        p3.metric("Total to pay (1 year)", country_pricing.format_price(college_total, currency))
+        st.caption(f"{college_seat_display} × {students:,} students = **{country_pricing.format_price(college_total, currency)}** "
+                   "for one year · all taxes included · no automatic renewal. Razorpay shows this exact amount before you pay.")
     with st.form("college_plan_checkout_form", clear_on_submit=False):
         c1, c2 = st.columns(2)
         institution = c1.text_input("College / university name *", max_chars=150)
         buyer = c2.text_input("Billing contact name *", max_chars=100)
         buyer_email = c1.text_input("Billing email *", max_chars=150)
         phone = c2.text_input("Phone number", max_chars=30)
-        city = c1.text_input("City and state", max_chars=100)
-        students = c2.number_input("Number of student seats *", min_value=1, max_value=100000, value=50, step=1,
-                                   help="Enter the exact number of students who need college access.")
-        st.caption(f"Estimated annual total: {country_pricing.format_price(int(students) * seat_local, currency)} ({college_seat_display} × {int(students)} seats)")
+        city = st.text_input("City and state", max_chars=100)
         st.markdown("**College account administrator**")
         d1, d2 = st.columns(2)
         dean_name = d1.text_input("Dean / primary admin name *", max_chars=120)
@@ -114,8 +125,8 @@ with tab_plans:
         second_email = a2.text_input("Second admin email", max_chars=150)
         second_role_label = a3.selectbox("Role", ["HOD", "Lab instructor"])
         submitted = st.form_submit_button(
-            "Continue to secure payment", type="primary", width="stretch",
-            disabled=(not billing.payment_option_added() or bool(st.session_state.get("college_checkout_url")))
+            f"Continue to pay {country_pricing.format_price(college_total, currency)}", type="primary", width="stretch",
+            disabled=(not billing.payment_option_added() or checkout_open)
         )
     if not billing.payment_option_added():
         st.warning("College checkout is temporarily unavailable because the payment gateway is not fully configured.")
@@ -144,14 +155,20 @@ with tab_plans:
                 st.session_state["college_checkout_amount"] = amount
                 st.session_state["college_checkout_currency"] = checkout_currency
                 st.session_state["college_checkout_plan"] = f"Custom · {int(students)} seats"
+                st.session_state["college_checkout_seats"] = int(students)
+                st.rerun()  # lock the seat count and show the payment button
             except Exception as exc:
                 logging.exception("College checkout creation failed")
                 st.error("We could not create the college payment link. Please check the details and try again.")
                 st.caption(f"Reason: {type(exc).__name__}: {str(exc)[:220]}")
     if st.session_state.get("college_checkout_url"):
+        paid_currency = st.session_state.get("college_checkout_currency", currency)
+        paid_seats = st.session_state.get("college_checkout_seats") or students
+        paid_total = st.session_state["college_checkout_amount"]
+        per_seat = country_pricing.format_price(paid_total / paid_seats, paid_currency)
         st.success(
-            f"Your {st.session_state['college_checkout_plan']} checkout is ready · "
-            f"{country_pricing.format_price(st.session_state['college_checkout_amount'], st.session_state.get('college_checkout_currency', currency))} · Order {st.session_state['college_checkout_reference']}"
+            f"**Amount to pay: {country_pricing.format_price(paid_total, paid_currency)}** · {paid_seats:,} students × "
+            f"{per_seat} for 1 year · Order {st.session_state['college_checkout_reference']}"
         )
         if st.session_state.get("checkout_currency_note"):
             st.info(st.session_state["checkout_currency_note"])
@@ -161,7 +178,7 @@ with tab_plans:
                    "college workspace on straight away.")
         if st.button("Start a new college order", key="college_checkout_reset"):
             for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount",
-                        "college_checkout_currency", "college_checkout_plan"):
+                        "college_checkout_currency", "college_checkout_plan", "college_checkout_seats"):
                 st.session_state.pop(key, None)
             st.rerun()
 

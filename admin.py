@@ -594,6 +594,40 @@ if admin_section == admin_sections[7]:
     m[0].metric("Paid payments", total_paid_count)
     m[1].metric("Revenue by currency", total_revenue)
     m[2].metric("Certificates", at.count_rows("certificates") or 0)
+    with st.expander("📧 Invoice & notice emails" + (f" · connected ({billing.mail_route()})" if billing.mail_ready()
+                                                     else " · not set up"), expanded=not billing.mail_ready()):
+        st.caption("Payment invoices to students and your college-payment alerts are sent from orinnco@zohomail.in. "
+                   "The free Zoho plan blocks SMTP, so the app uses the Zoho Mail API.")
+        if not billing.mail_ready():
+            st.markdown(
+                "1. Open **[api-console.zoho.in](https://api-console.zoho.in)** and sign in as orinnco@zohomail.in.\n"
+                "2. **Get Started → Self Client → Create Now → Create → OK.**\n"
+                "3. **Client Secret** tab: copy the **Client ID** and **Client Secret** into the boxes below.\n"
+                "4. **Generate Code** tab: Scope `ZohoMail.messages.CREATE`, Time Duration **10 minutes**, any "
+                "description → **Create**. Copy the code into the box below and press **Connect** within 10 minutes.\n"
+                "5. Copy the three lines this page shows into **Streamlit → Manage app → Settings → Secrets**, "
+                "press **Save**, then come back and press **Send test email**.")
+            with st.form("zoho_mail_connect"):
+                z_id = st.text_input("Client ID")
+                z_secret = st.text_input("Client Secret", type="password")
+                z_code = st.text_input("Generated code", type="password")
+                if st.form_submit_button("Connect", type="primary"):
+                    if not (z_id.strip() and z_secret.strip() and z_code.strip()):
+                        st.warning("Fill in all three boxes.")
+                    else:
+                        try:
+                            from core import zoho_mail
+                            token = zoho_mail.exchange_code(z_code, z_id, z_secret)
+                            st.success("Zoho connected. Paste these three lines into Streamlit Secrets, press Save, "
+                                       "then press Send test email. Keep them private.")
+                            st.code(f'ZOHO_CLIENT_ID = "{z_id.strip()}"\nZOHO_CLIENT_SECRET = "{z_secret.strip()}"\n'
+                                    f'ZOHO_REFRESH_TOKEN = "{token["refresh_token"]}"', language="toml")
+                        except Exception as exc:
+                            st.error(f"Could not connect: {str(exc)[:200]}. The code works once and only for "
+                                     "10 minutes, so generate a new one and try again.")
+        if st.button("✉️ Send test email", key="admin_test_email"):
+            ok, message = billing.send_test_email()
+            (st.success if ok else st.error)(message)
     if billing.payment_option_added():
         st.caption("Paid but not switched on? This asks Razorpay about every unpaid link and college order from the "
                    "last 30 days and switches on the paid ones. (Students' own links are also re-checked when they sign in.)")

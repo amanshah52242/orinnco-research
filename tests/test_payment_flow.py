@@ -313,8 +313,9 @@ def test_invoice_email_sends_once_and_resend_really_sends(env):
     monkeypatch.setattr(billing.st, "session_state", session)
     monkeypatch.setattr(billing, "service_client", lambda: db)
     sent = []
-    monkeypatch.setattr(billing, "_smtp_ready", lambda: True)
-    monkeypatch.setattr(billing, "_smtp_send", lambda msg: sent.append(msg["To"]))
+    monkeypatch.setattr(billing, "mail_ready", lambda: True)
+    monkeypatch.setattr(billing, "_deliver", lambda to, subject, text, html=None, attachment=None:
+                        sent.append(to) or attachment[1].startswith(b"%PDF"))
     pay = {"id": "p1", "user_id": "user-1", "email": "student@example.com", "plan_id": "student_year",
            "amount_paise": 9900, "amount_minor": 9900, "currency": "INR", "status": "paid",
            "reference_id": "r1", "invoice_email_sent_at": None}

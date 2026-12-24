@@ -695,6 +695,17 @@ def _smtp_ready():
     return bool(_secret("SMTP_PASSWORD"))
 
 
+def mail_ready():
+    """True when the app can send email: Zoho Mail API (free plan) or SMTP (paid Zoho plans)."""
+    from core import zoho_mail
+    return zoho_mail.configured() or _smtp_ready()
+
+
+def mail_route():
+    from core import zoho_mail
+    return "Zoho Mail API" if zoho_mail.configured() else "SMTP" if _smtp_ready() else ""
+
+
 def _smtp_send(msg):
     """Send one message from ORINNCO's Zoho mailbox (SMTP secrets). Raises on failure."""
     import smtplib
@@ -720,23 +731,53 @@ def _sender():
     return f"{_secret('SMTP_FROM_NAME', 'ORINNCO Research')} <{sender}>"
 
 
+def _deliver(to, subject, text, html=None, attachment=None):
+    """Send one email through the Zoho Mail API, or SMTP if only that is set up. Raises on failure.
+    attachment: (file name, bytes) of a PDF."""
+    from core import zoho_mail
+    if zoho_mail.configured():
+        return zoho_mail.send(to, subject, html=html, text=None if html else text,
+                              attachments=[attachment] if attachment else ())
+    if not _smtp_ready():
+        raise RuntimeError("Email is not set up (connect the Zoho Mail API in the Admin page).")
+    from email.message import EmailMessage
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = _sender()
+    msg["To"] = to
+    msg.set_content(text)
+    if html:
+        msg.add_alternative(html, subtype="html")
+    if attachment:
+        msg.add_attachment(attachment[1], maintype="application", subtype="pdf", filename=attachment[0])
+    _smtp_send(msg)
+    return True
+
+
 def _notify_owner(subject, body):
     """Tell the owner about something that needs them (sent to SUPPORT_EMAIL). Never raises."""
-    if not _smtp_ready():
-        log.warning("Owner notice not emailed (no SMTP_PASSWORD): %s", subject)
+    if not mail_ready():
+        log.warning("Owner notice not emailed (email not set up): %s", subject)
         return False
     try:
-        from email.message import EmailMessage
-        msg = EmailMessage()
-        msg["Subject"] = "[ORINNCO] " + subject[:180]
-        msg["From"] = _sender()
-        msg["To"] = support_email()
-        msg.set_content(body)
-        _smtp_send(msg)
+        _deliver(support_email(), "[ORINNCO] " + subject[:180], body)
         return True
     except Exception:
         log.exception("ORINNCO owner notice email failed")
         return False
+
+
+def send_test_email():
+    """Owner: send a test message to SUPPORT_EMAIL. Returns (ok, message)."""
+    if not mail_ready():
+        return False, "Email is not set up yet."
+    try:
+        _deliver(support_email(), "[ORINNCO] Test email",
+                 "This is a test from the ORINNCO app. Invoices and college payment notices will arrive like this.")
+        return True, f"Test email sent to {support_email()} through {mail_route()}."
+    except Exception as exc:
+        log.exception("ORINNCO test email failed")
+        return False, f"{type(exc).__name__}: {str(exc)[:300]}"
 
 
 def _send_branded_invoice_email(db, payment, force=False):
@@ -744,10 +785,9 @@ def _send_branded_invoice_email(db, payment, force=False):
     if payment.get("invoice_email_sent_at") and not force:
         return True
     recipient = (payment.get("email") or "").strip()
-    if not (recipient and _smtp_ready()):
+    if not (recipient and mail_ready()):
         return False
     try:
-        from email.message import EmailMessage
         from html import escape
         from core.invoices import payment_invoice_pdf
         pdf = payment_invoice_pdf(payment, "", app_url())
@@ -755,16 +795,15 @@ def _send_branded_invoice_email(db, payment, force=False):
         amount = _money_text(payment)
         plan_name = plan.get("name", payment.get("plan_id"))
         mail = support_email()
-        msg = EmailMessage()
-        msg["Subject"] = "Your ORINNCO payment invoice"
-        msg["From"] = _sender()
-        msg["To"] = recipient
-        msg.set_content("Thank you for choosing ORINNCO Research. Your payment of " + amount + " for " + plan_name
-                        + " is verified. Your premium PDF invoice is attached.\n\nQuestions or refunds: " + mail)
-        msg.add_alternative("<html><body style='background:#080d1f;color:#f5f8ff;font-family:Arial;padding:32px'><div style='max-width:600px;margin:auto;background:#111a36;border:1px solid #2d89ff;border-radius:18px;padding:30px'><h1 style='color:#6fdcff'>ORINNCO RESEARCH</h1><h2>Payment verified.</h2><h1 style='color:#6fdcff'>" + escape(amount) + "</h1><p>" + escape(plan_name) + "</p><p>Your premium PDF invoice is attached.</p><p>Questions or refunds: " + escape(mail) + "</p><p>Research Beyond Boundaries</p></div></body></html>", subtype="html")
-        msg.add_attachment(pdf, maintype="application", subtype="pdf", filename="ORINNCO_Payment_Invoice.pdf")
+        subject = "Your ORINNCO payment invoice"
+        text = ("Thank you for choosing ORINNCO Research. Your payment of " + amount + " for " + plan_name
+                + " is verified. Your premium PDF invoice is attached.\n\nQuestions or refunds: " + mail)
+        html = ("<html><body style='background:#080d1f;color:#f5f8ff;font-family:Arial;padding:32px'><div style='max-width:600px;margin:auto;background:#111a36;border:1px solid #2d89ff;border-radius:18px;padding:30px'><h1 style='color:#6fdcff'>ORINNCO RESEARCH</h1><h2>Payment verified.</h2><h1 style='color:#6fdcff'>"
+                + escape(amount) + "</h1><p>" + escape(plan_name) + "</p><p>Your premium PDF invoice is attached.</p><p>Questions or refunds: "
+                + escape(mail) + "</p><p>Research Beyond Boundaries</p></div></body></html>")
+        attachment = ("ORINNCO_Payment_Invoice.pdf", pdf)
         if force:
-            _smtp_send(msg)
+            _deliver(recipient, subject, text, html, attachment)
             db.table("payments").update({"invoice_email_sent_at": _now().isoformat()}).eq("id", payment["id"]).execute()
             return True
         # Claim the row first so two tabs confirming at once cannot send the invoice twice.
@@ -773,7 +812,7 @@ def _send_branded_invoice_email(db, payment, force=False):
         if not claimed:
             return True
         try:
-            _smtp_send(msg)
+            _deliver(recipient, subject, text, html, attachment)
         except Exception:
             db.table("payments").update({"invoice_email_sent_at": None}).eq("id", payment["id"]).execute()
             raise

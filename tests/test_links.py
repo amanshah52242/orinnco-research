@@ -27,8 +27,8 @@ def test_app_address_is_in_one_place():
 def test_website_links_use_own_domain():
     html = (DOCS / "index.html").read_text(encoding="utf-8")
     assert "streamlit.app" not in html
-    for name in ("login", "signup", "legal"):
-        assert f'href="/{name}/"' in html
+    for name in ("login", "signup", "legal", "machines", "courses"):
+        assert f'href="/{name}/' in html
 
 
 def test_certificate_and_college_links():

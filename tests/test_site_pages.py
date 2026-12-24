@@ -1,0 +1,36 @@
+"""orinnco.com pages built by tools/build_site_pages.py match the app's data."""
+from pathlib import Path
+
+from core import courses as CO
+from core import legal_text as L
+from core.labdata import MACHINES
+
+DOCS = Path(__file__).resolve().parent.parent / "docs"
+
+
+def test_every_machine_has_a_page():
+    built = {p.parent.name for p in (DOCS / "machines").glob("*/index.html")}
+    assert built == {m["id"] for m in MACHINES}, "run: python tools/build_site_pages.py"
+    html = (DOCS / "machines" / "laboratory-centrifuge" / "index.html").read_text(encoding="utf-8")
+    assert "Working principle" in html and "step-by-step procedure" in html and 'href="/signup/"' in html
+
+
+def test_courses_page_lists_every_course():
+    html = (DOCS / "courses" / "index.html").read_text(encoding="utf-8")
+    for cid in CO.COURSES:
+        assert f'id="{cid}"' in html, cid
+
+
+def test_policies_page_matches_app_text():
+    html = (DOCS / "legal" / "index.html").read_text(encoding="utf-8")
+    for anchor in ("privacy", "terms", "refund", "disclaimer", "cookies", "acceptable-use", "contact"):
+        assert f'id="{anchor}"' in html
+    assert L.LAST_UPDATED in html and L.GRIEVANCE_OFFICER in html and "7 days" in html
+    assert "orn-target" not in html  # a real page, not a forward to the app
+
+
+def test_sitemap_has_the_new_pages():
+    xml = (DOCS / "sitemap.xml").read_text(encoding="utf-8")
+    for path in ("/machines/", "/courses/", "/legal/", "/machines/laboratory-centrifuge/"):
+        assert f"<loc>https://orinnco.com{path}</loc>" in xml
+    assert xml.count("<loc>") == len(MACHINES) + 4

@@ -9,6 +9,7 @@ import streamlit as st
 
 from core import billing, country_pricing
 from core.invoices import payment_invoice_pdf
+from core.legal_text import refund_text
 from core.certificates import (COURSES, PASS_MARK, certificate_pdf, issue_certificate,
                                lookup_certificate, my_certificates, score)
 
@@ -402,28 +403,5 @@ with tab_verify:
 with tab_policy:
     mail = billing.support_email()
     st.subheader("Pricing, refund and cancellation policy")
-    st.markdown(f"""
-**Last updated:** 20 December 2026
-
-**What you buy.** The ORINNCO Student plan and Researcher / PhD plan are digital subscriptions. A plan switches
-on in your account right after the payment succeeds. Nothing is shipped. Access lasts for 1 year (365 days)
-and does **not** renew automatically. Free accounts get a set number of lab credits each month.
-
-**Prices.** Prices are displayed in the local currency available for your detected country. India prices are in INR. International prices use country-specific price points or a converted reference price with a buffer for currency movement and payment costs. The final currency and amount are shown by Razorpay before payment. We may change prices in future; a change never affects a plan you have already paid for.
-
-**Payments.** Payments are processed securely by Razorpay. We never see or store your card, UPI or bank details.
-
-**Refunds.**
-- If you are not happy, email **{mail}** within **7 days** of your first purchase for a full refund.
-- If you were charged twice, or paid but your plan did not switch on, we refund or fix it in full.
-- Approved refunds go back to the original payment method within **5-7 working days**.
-- After 7 days, or for renewals, we do not refund the unused part of a plan.
-
-**Cancellation.** Plans do not auto-renew, so there is nothing to cancel. Your access simply ends on the
-expiry date. You keep certificates you have already earned.
-
-**College plans** follow the terms in the invoice or agreement signed with the institution.
-
-**Contact.** {mail}. We reply within 2 working days.
-""")
+    st.markdown(refund_text(mail))
     st.page_link("legal.py", label="⚖️ Privacy Policy, Terms and other policies")

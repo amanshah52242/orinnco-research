@@ -275,14 +275,22 @@ def build_courses():
 
 # ------------------------------------------------------------------ about
 FOUNDER = "Aman Shah"
-SOCIAL = ["https://www.instagram.com/orinnco.1x/", "https://www.facebook.com/1542395628949570"]
+FOUNDED = ("2026-12-09", "9 December 2026")
+EDUCATION = "B.Sc. (Hons. with Research) in Biochemistry"
+UNIVERSITY = ("Mahayogi Gorakhnath University, Gorakhpur", "Mahayogi Gorakhnath University")
+FOUNDER_LINKEDIN = "https://www.linkedin.com/in/aman-shah-08315b346/"
+FOUNDER_PHOTO = "/img/aman-shah.jpg"
+SOCIAL = {"Instagram": "https://www.instagram.com/orinnco.1x/", "YouTube": "https://www.youtube.com/@orinnco.1x",
+          "Facebook": "https://www.facebook.com/1542395628949570"}
 
 
 def build_about():
     n_courses = len(CO.COURSES)
     faq = [
         ("Who is the founder of ORINNCO?",
-         f"ORINNCO was founded by {FOUNDER}, from Gorakhpur, Uttar Pradesh, India. He builds and runs the platform."),
+         f"ORINNCO was founded by {FOUNDER}, from Gorakhpur, Uttar Pradesh, India. His education: {EDUCATION}, "
+         f"{UNIVERSITY[0]}. He builds and runs the platform."),
+        ("When was ORINNCO started?", f"ORINNCO was started on {FOUNDED[1]}."),
         ("What is ORINNCO?",
          f"ORINNCO (orinnco.com) is an online 3D virtual lab for life-science students: {N_MACHINES} lab machines, a hands-on "
          f"practical with a step-by-step tutor for each one, and {n_courses} certificate courses."),
@@ -290,35 +298,42 @@ def build_about():
         ("How can I contact ORINNCO?", f"Email {L.CONTACT_EMAIL}, or message @orinnco.1x on Instagram."),
     ]
     faq_html = "".join(f"<h3>{E(q)}</h3><p>{E(a)}</p>" for q, a in faq)
+    social_li = "".join(f'<li>{k}: <a href="{v}" rel="me">{"@orinnco.1x" if k != "Facebook" else "ORINNCO"}</a></li>'
+                        for k, v in SOCIAL.items())
     body = f"""<h1>About ORINNCO</h1>
 <p>ORINNCO is an online 3D virtual lab for life-science students. It has <a href="/machines/">{N_MACHINES} lab machines,
 instruments and glassware</a>, a hands-on practical for every machine with a tutor that checks each step, and
 <a href="/courses/">{n_courses} certificate courses</a>. Colleges can use it as a portal for their students. It runs in any
-browser, on a phone or a laptop, with no download.</p>
+browser, on a phone or a laptop, with no download. ORINNCO was started on {FOUNDED[1]}.</p>
 <h2 id="founder">Founder</h2>
-<div class="card"><p style="margin:0"><strong style="font-size:1.15rem">{FOUNDER}</strong><br>
+<div class="card founder"><img src="{FOUNDER_PHOTO}" alt="{FOUNDER}, founder of ORINNCO" width="160" height="160">
+<div><p style="margin:0"><strong style="font-size:1.2rem">{FOUNDER}</strong><br>
 <span class="muted">Founder of ORINNCO &middot; Gorakhpur, Uttar Pradesh, India</span></p>
-<p style="margin:.6em 0 0">{FOUNDER} founded ORINNCO and builds and runs it: the 3D lab, the hands-on practicals, the certificate
-courses and the college portal.</p></div>
+<p style="margin:.6em 0 0"><strong>Education:</strong> {EDUCATION}, {UNIVERSITY[0]}</p>
+<p style="margin:.4em 0 0">{FOUNDER} founded ORINNCO on {FOUNDED[1]} and builds and runs it: the 3D lab, the hands-on
+practicals, the certificate courses and the college portal.</p>
+<p style="margin:.6em 0 0"><a class="btn sm ghost" href="{FOUNDER_LINKEDIN}" rel="me">LinkedIn</a></p></div></div>
 <h2>Contact</h2>
-<ul><li>Email: <a href="mailto:{L.CONTACT_EMAIL}">{L.CONTACT_EMAIL}</a></li>
-<li>Instagram: <a href="{SOCIAL[0]}">@orinnco.1x</a></li>
-<li>Facebook: <a href="{SOCIAL[1]}">ORINNCO</a></li>
+<ul><li>Email: <a href="mailto:{L.CONTACT_EMAIL}">{L.CONTACT_EMAIL}</a></li>{social_li}
 <li>Website: <a href="/">orinnco.com</a></li></ul>
 <h2>Questions</h2>{faq_html}"""
     ld = {"@context": "https://schema.org", "@graph": [
         {"@type": "AboutPage", "@id": SITE + "/about/#page", "url": SITE + "/about/", "name": "About ORINNCO",
          "about": {"@id": SITE + "/#org"}, "mainEntity": {"@id": SITE + "/about/#founder"}},
         {"@type": "Person", "@id": SITE + "/about/#founder", "name": FOUNDER, "jobTitle": "Founder",
-         "worksFor": {"@id": SITE + "/#org"}, "url": SITE + "/about/",
+         "worksFor": {"@id": SITE + "/#org"}, "url": SITE + "/about/", "image": SITE + FOUNDER_PHOTO,
+         "sameAs": [FOUNDER_LINKEDIN],
+         "affiliation": {"@type": "CollegeOrUniversity", "name": UNIVERSITY[1], "address": "Gorakhpur, Uttar Pradesh, India"},
+         "knowsAbout": ["Biochemistry", "Laboratory instruments", "Virtual labs"],
          "address": {"@type": "PostalAddress", "addressLocality": "Gorakhpur", "addressRegion": "Uttar Pradesh", "addressCountry": "IN"}},
         {"@type": "Organization", "@id": SITE + "/#org", "name": "ORINNCO", "url": SITE + "/", "logo": SITE + "/favicon.svg",
-         "email": L.CONTACT_EMAIL, "founder": {"@id": SITE + "/about/#founder"}, "sameAs": SOCIAL},
+         "email": L.CONTACT_EMAIL, "foundingDate": FOUNDED[0], "founder": {"@id": SITE + "/about/#founder"},
+         "sameAs": list(SOCIAL.values())},
         {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
                                              for q, a in faq]}]}
     write("/about/", page(f"About ORINNCO and its founder {FOUNDER}", f"ORINNCO is a 3D virtual lab for life-science "
-                          f"students, founded by {FOUNDER} in Gorakhpur, Uttar Pradesh, India.", "/about/", body,
-                          jsonld=ld, active="/about/"))
+                          f"students, founded by {FOUNDER} in Gorakhpur, Uttar Pradesh, India, on {FOUNDED[1]}.", "/about/",
+                          body, jsonld=ld, active="/about/"))
     return ["/about/"]
 
 

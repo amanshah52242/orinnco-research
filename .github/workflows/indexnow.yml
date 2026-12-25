@@ -1,0 +1,41 @@
+# After each push that changes the website (docs/), tells Bing and the other IndexNow search engines which
+# pages were added, changed or deleted, so they are crawled within minutes. Run it by hand with "all" to
+# send every page in the sitemap (done once when this was set up).
+name: IndexNow
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**"]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Send every page in docs/sitemap.xml"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Wait for GitHub Pages to publish the new pages
+        if: github.event_name == 'push'
+        run: sleep 120
+      - name: Send changed pages to IndexNow
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.all }}
+        run: |
+          if [ "$ALL" = "true" ] || [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            python tools/indexnow.py --all
+          else
+            python tools/indexnow.py "$BEFORE" "$AFTER"
+          fi

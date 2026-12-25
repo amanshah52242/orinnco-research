@@ -39,3 +39,11 @@ def test_certificate_and_college_links():
     assert billing.site_link("college") == "https://orinnco.com/college/"
     src = (DOCS.parent / "core" / "certificates.py").read_text(encoding="utf-8")
     assert "verify_link(cert['id'])" in src and "app_url" not in src
+
+
+def test_indexnow_key_is_served_from_the_site():
+    from tools import indexnow
+    k = indexnow.key()
+    assert (DOCS / f"{k}.txt").read_text() == k
+    assert indexnow.page_url("login/index.html") is None and indexnow.page_url("lab/hands.html") is None
+    assert indexnow.page_url("about/index.html") == "https://orinnco.com/about/"

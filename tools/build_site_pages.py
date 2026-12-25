@@ -61,7 +61,7 @@ def page(title, description, path, body, canonical=True, jsonld=None, active="")
 <header>
   <div class="wrap nav">
     <a class="logo" href="/" aria-label="ORINNCO home">ORINNCO</a>
-    <nav aria-label="Main">{nav("/machines/", "Lab machines")}{nav("/courses/", "Certificate courses")}{nav("/verify/", "Verify a certificate")}</nav>
+    <nav aria-label="Main">{nav("/machines/", "Lab machines")}{nav("/courses/", "Certificate courses")}{nav("/verify/", "Verify a certificate")}{nav("/about/", "About")}</nav>
     <a class="btn sm ghost" href="/login/">Log in</a><a class="btn sm" href="/signup/">Sign up free</a>
   </div>
 </header>
@@ -75,7 +75,7 @@ def page(title, description, path, body, canonical=True, jsonld=None, active="")
     <div><strong style="color:var(--text);letter-spacing:.2em">ORINNCO</strong><br>Gorakhpur, Uttar Pradesh, India<br>
       <a href="mailto:{L.CONTACT_EMAIL}">{L.CONTACT_EMAIL}</a></div>
     <div><a href="/machines/">All {N_MACHINES} lab machines</a><a href="/courses/">Certificate courses</a><br>
-      <a href="/legal/#privacy">Privacy</a><a href="/legal/#terms">Terms</a><a href="/legal/#refund">Refunds</a><a href="/legal/#contact">Contact</a></div>
+      <a href="/about/">About ORINNCO</a><a href="/legal/#privacy">Privacy</a><a href="/legal/#terms">Terms</a><a href="/legal/#refund">Refunds</a><a href="/legal/#contact">Contact</a></div>
     <div>&copy; {dt.date.today().year} ORINNCO</div>
   </div>
 </footer>
@@ -273,6 +273,55 @@ def build_courses():
     return ["/courses/"]
 
 
+# ------------------------------------------------------------------ about
+FOUNDER = "Aman Shah"
+SOCIAL = ["https://www.instagram.com/orinnco.1x/", "https://www.facebook.com/1542395628949570"]
+
+
+def build_about():
+    n_courses = len(CO.COURSES)
+    faq = [
+        ("Who is the founder of ORINNCO?",
+         f"ORINNCO was founded by {FOUNDER}, from Gorakhpur, Uttar Pradesh, India. He builds and runs the platform."),
+        ("What is ORINNCO?",
+         f"ORINNCO (orinnco.com) is an online 3D virtual lab for life-science students: {N_MACHINES} lab machines, a hands-on "
+         f"practical with a step-by-step tutor for each one, and {n_courses} certificate courses."),
+        ("Where is ORINNCO based?", "Gorakhpur, Uttar Pradesh, India. It works online, in any browser, on a phone or a laptop."),
+        ("How can I contact ORINNCO?", f"Email {L.CONTACT_EMAIL}, or message @orinnco.1x on Instagram."),
+    ]
+    faq_html = "".join(f"<h3>{E(q)}</h3><p>{E(a)}</p>" for q, a in faq)
+    body = f"""<h1>About ORINNCO</h1>
+<p>ORINNCO is an online 3D virtual lab for life-science students. It has <a href="/machines/">{N_MACHINES} lab machines,
+instruments and glassware</a>, a hands-on practical for every machine with a tutor that checks each step, and
+<a href="/courses/">{n_courses} certificate courses</a>. Colleges can use it as a portal for their students. It runs in any
+browser, on a phone or a laptop, with no download.</p>
+<h2 id="founder">Founder</h2>
+<div class="card"><p style="margin:0"><strong style="font-size:1.15rem">{FOUNDER}</strong><br>
+<span class="muted">Founder of ORINNCO &middot; Gorakhpur, Uttar Pradesh, India</span></p>
+<p style="margin:.6em 0 0">{FOUNDER} founded ORINNCO and builds and runs it: the 3D lab, the hands-on practicals, the certificate
+courses and the college portal.</p></div>
+<h2>Contact</h2>
+<ul><li>Email: <a href="mailto:{L.CONTACT_EMAIL}">{L.CONTACT_EMAIL}</a></li>
+<li>Instagram: <a href="{SOCIAL[0]}">@orinnco.1x</a></li>
+<li>Facebook: <a href="{SOCIAL[1]}">ORINNCO</a></li>
+<li>Website: <a href="/">orinnco.com</a></li></ul>
+<h2>Questions</h2>{faq_html}"""
+    ld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "AboutPage", "@id": SITE + "/about/#page", "url": SITE + "/about/", "name": "About ORINNCO",
+         "about": {"@id": SITE + "/#org"}, "mainEntity": {"@id": SITE + "/about/#founder"}},
+        {"@type": "Person", "@id": SITE + "/about/#founder", "name": FOUNDER, "jobTitle": "Founder",
+         "worksFor": {"@id": SITE + "/#org"}, "url": SITE + "/about/",
+         "address": {"@type": "PostalAddress", "addressLocality": "Gorakhpur", "addressRegion": "Uttar Pradesh", "addressCountry": "IN"}},
+        {"@type": "Organization", "@id": SITE + "/#org", "name": "ORINNCO", "url": SITE + "/", "logo": SITE + "/favicon.svg",
+         "email": L.CONTACT_EMAIL, "founder": {"@id": SITE + "/about/#founder"}, "sameAs": SOCIAL},
+        {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
+                                             for q, a in faq]}]}
+    write("/about/", page(f"About ORINNCO and its founder {FOUNDER}", f"ORINNCO is a 3D virtual lab for life-science "
+                          f"students, founded by {FOUNDER} in Gorakhpur, Uttar Pradesh, India.", "/about/", body,
+                          jsonld=ld, active="/about/"))
+    return ["/about/"]
+
+
 # ------------------------------------------------------------------ sitemap
 def build_sitemap(paths):
     today = dt.date.today().isoformat()
@@ -286,7 +335,7 @@ def build_sitemap(paths):
 
 def build():
     build_legal()
-    paths = build_machines() + build_courses() + ["/legal/"]
+    paths = build_machines() + build_courses() + build_about() + ["/legal/"]
     build_sitemap(paths)
     return paths
 

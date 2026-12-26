@@ -114,6 +114,8 @@ with st.container(key="orinnco_subbar"):
     with buttons:  # Body Lens is free for everyone, also before sign-in
         from core.body_lens import render_button as render_body_lens_button
         render_body_lens_button()
+        from core.institution_popup import render_button as render_institutions_button
+        render_institutions_button()
     if logged_in:
         with buttons:
             if render_lab_tools_button and feature_lab_tools:

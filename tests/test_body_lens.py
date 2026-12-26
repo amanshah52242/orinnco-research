@@ -42,6 +42,13 @@ console.log(bad.slice(0,5).join('; '))"""
     assert out.stdout.strip() == ""
 
 
+def test_main_page_has_both_popups_and_the_footer_brochure():
+    root = BODY.parent.parent
+    app = (root / "app.py").read_text(encoding="utf-8")
+    assert "render_body_lens_button()" in app and "render_institutions_button()" in app
+    assert "orinnco.com/brochure/" in (root / "core" / "footer.py").read_text(encoding="utf-8")
+
+
 def test_popup_links():
     from core import body_lens
     page = (BODY / "body.js").read_text(encoding="utf-8")

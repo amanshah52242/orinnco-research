@@ -32,7 +32,7 @@ def test_rupees_use_indian_grouping():
 
 def test_price_never_comes_from_the_browser(env):
     c = _signed(rate=1, discount_percent=90, seats=100)
-    assert (c["rate"], c["discount_percent"]) == (149, 0)
+    assert (c["rate"], c["discount_percent"]) == (129, 0)
 
 
 @pytest.mark.parametrize("bad", [{"contact_email": "x"}, {"seats": 0}, {"seats": 99999}, {"years": 4}, {"model": "free"},
@@ -69,7 +69,7 @@ def test_three_yearly_payments(env):
     assert I.start_payment(c["id"]) == url and len(rzp.created) == 1  # one live link, not two
     for year in (1, 2, 3):
         order = db.tables["college_plan_orders"][-1]
-        assert order["amount_minor"] == 7450000 and order["term_days"] == 365
+        assert order["amount_minor"] == 6450000 and order["term_days"] == 365
         rzp.pay(order["payment_link_id"])
         assert billing.confirm_college_payment_link(order["payment_link_id"]) == "activated"
         row = db.tables["institution_contracts"][0]
@@ -88,7 +88,7 @@ def test_advance_payment_buys_the_whole_term(env):
     c = _signed(years=3, seats=500, model="advance")
     I.start_payment(c["id"])
     order = db.tables["college_plan_orders"][-1]
-    assert order["amount_minor"] == 20115000 and order["term_days"] == 1095
+    assert order["amount_minor"] == 17415000 and order["term_days"] == 1095
 
 
 def test_paid_but_not_returned_is_found_before_a_second_link(env):
@@ -117,11 +117,11 @@ def test_refused_currency_falls_back_to_rupees_with_the_agreed_price(env):
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     monkeypatch.setattr(billing.country_pricing, "pricing_context", lambda: dict(lk))
     c = _signed(seats=10)
-    assert (c["currency"], c["rate"]) == ("LKR", 599)
+    assert (c["currency"], c["rate"]) == ("LKR", 399)
     rzp.refuse_currency.add("LKR")
     I.start_payment(c["id"])
     order = db.tables["college_plan_orders"][-1]
-    assert (order["currency"], order["amount_minor"]) == ("INR", 149000)
+    assert (order["currency"], order["amount_minor"]) == ("INR", 129000)
 
 
 def test_reminders_go_out_once_per_stage(env):
@@ -160,10 +160,10 @@ def test_more_seats_cost_only_the_days_left(env):
     c = _active(db, years=3, seats=500)
     c = db.tables["institution_contracts"][0]
     c["paid_until"] = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=73, minutes=-5)).isoformat()
-    assert I.seat_quote(c, 200)["amount"] == 5960  # 200 x 149 x 73/365
+    assert I.seat_quote(c, 200)["amount"] == 5160  # 200 x 129 x 73/365
     url = I.start_payment(c["id"], 200)
     order = db.tables["college_plan_orders"][-1]
-    assert (order["amount_minor"], order["extra_seats"], order["seat_limit"], order["term_days"]) == (596000, 200, 200, 73)
+    assert (order["amount_minor"], order["extra_seats"], order["seat_limit"], order["term_days"]) == (516000, 200, 200, 73)
     assert rzp.created[-1]["expire_by"] and I.start_payment(c["id"], 200) == url
     I.start_payment(c["id"], 100)  # changed their mind: the old link is closed
     assert order["status"] == "cancelled"
@@ -172,8 +172,8 @@ def test_more_seats_cost_only_the_days_left(env):
     assert billing.confirm_college_payment_link(order["payment_link_id"]) == "activated"
     c = I.get(c["id"])
     assert (c["years_paid"], I.seats_now(c)) == (1, 600)
-    assert I.contract_quote(c)["due"] == 600 * 149 and I.contract_quote(c, signed=True)["due"] == 74500
-    assert I.next_payment(c)["amount"] == 600 * 149
+    assert I.contract_quote(c)["due"] == 600 * 129 and I.contract_quote(c, signed=True)["due"] == 64500
+    assert I.next_payment(c)["amount"] == 600 * 129
     from core.invoices import college_receipt_pdf
     assert college_receipt_pdf(dict(order, paid_at=None)).startswith(b"%PDF")
 
@@ -241,4 +241,4 @@ def test_partner_certificate_and_public_check(env):
 def test_yearly_receipts(env):
     db, *_ = env
     _active(db)
-    assert I.year_receipts()[1:] == (7450, 0)
+    assert I.year_receipts()[1:] == (6450.0, 0)

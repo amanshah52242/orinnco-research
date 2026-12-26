@@ -54,8 +54,8 @@ LEGACY_PLANS = {
 FREE_LAB_CREDITS = 15
 
 # Colleges join through an institutional agreement (core/institution.py). One seat costs the same as the
-# Researcher plan (one student, one year) and gives the same: every lab and every research tool.
-COLLEGE_SEAT_PLAN = "researcher_year"
+# Student plan (one student, one year), and gives every lab and every research tool.
+COLLEGE_SEAT_PLAN = "student_year"
 
 # OWNER: launch switch.
 #   True  = everything is FREE for everyone (all 3D labs and certificates). No payment buttons.

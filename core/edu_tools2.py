@@ -325,8 +325,15 @@ def case_brief(k):
     rule = st.text_area("Rule: which law / Article applies?", key=k + "r")
     app = st.text_area("Application: how does the rule apply to these facts?", key=k + "a")
     concl = st.text_area("Conclusion: what did the court decide?", key=k + "c")
-    text = f"CASE BRIEF: {name}\n\nFACTS\n{facts}\n\nISSUE\n{issue}\n\nRULE\n{rule}\n\nAPPLICATION\n{app}\n\nCONCLUSION\n{concl}\n"
-    st.download_button("⬇ Download brief", text, "case_brief.txt", key=k + "dl")
+    from core.pdf_export import Doc, download, user_name
+
+    def _brief_pdf():
+        doc = Doc(f"Case brief: {name}" if name else "Case brief", "Facts · Issue · Rule · Application · Conclusion", kind="CASE BRIEF", user=user_name())
+        for head, body in (("Facts", facts), ("Issue", issue), ("Rule", rule), ("Application", app), ("Conclusion", concl)):
+            doc.h(head).p(body or "-")
+        return doc
+
+    download("⬇ Download brief (PDF)", _brief_pdf, "ORINNCO_case_brief.pdf", key=k + "dl")
 
 
 def answer_writing(k):

@@ -197,7 +197,6 @@ def _show_result(m, rec_key, prefix, pr):
     st.markdown(f"**📝 Conclusion:** {conclusion(m, sample, res)}")
     rec = store.result_record(m, sample, values, res)
     rec["created_at"] = data["time"]
-    report = store.report_text(rec) + "\n\n" + "=" * 46 + "\nPRACTICAL RECORD\n" + "=" * 46 + "\n" + record_text(m, pr, sample, res)
     c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
     title = c1.text_input("Result name", value=f"{m['name']} · {data['test']} · {sample}"[:150], key=f"{prefix}_title_{m['id']}", label_visibility="collapsed")
     if c2.button("💾 Save result", key=f"{prefix}_save_{m['id']}", type="primary", use_container_width=True):
@@ -205,13 +204,17 @@ def _show_result(m, rec_key, prefix, pr):
         (st.success if ok else st.info)(msg)
         if ok:
             _activity("result_saved", m["id"], title)
-    c3.download_button("⬇️ Practical record", report, file_name=f"orinnco_{m['id']}_practical.txt", key=f"{prefix}_dl_{m['id']}", use_container_width=True)
+    from core.pdf_export import download, lab_doc, data_doc
+    concl = conclusion(m, sample, res)
+    download("⬇️ Practical record (PDF)", lambda: lab_doc(m["name"], rec, pr, concl, sample), f"ORINNCO_{m['id']}_practical_record.pdf",
+             key=f"{prefix}_dl_{m['id']}", container=c3, use_container_width=True)
     ch = res.get("chart")
     if ch is not None and isinstance(ch.get("data"), pd.DataFrame):
-        c4.download_button("⬇️ Data (CSV)", ch["data"].to_csv(), file_name=f"orinnco_{m['id']}_data.csv", key=f"{prefix}_csv_{m['id']}", use_container_width=True)
+        download("⬇️ Data (PDF)", lambda: data_doc(m["name"], ch["data"], sample), f"ORINNCO_{m['id']}_data.pdf",
+                 key=f"{prefix}_csv_{m['id']}", container=c4, use_container_width=True)
     elif res.get("table"):
-        c4.download_button("⬇️ Data (CSV)", pd.DataFrame(res["table"]).to_csv(index=False), file_name=f"orinnco_{m['id']}_data.csv",
-                           key=f"{prefix}_csv_{m['id']}", use_container_width=True)
+        download("⬇️ Data (PDF)", lambda: data_doc(m["name"], pd.DataFrame(res["table"]), sample), f"ORINNCO_{m['id']}_data.pdf",
+                 key=f"{prefix}_csv_{m['id']}", container=c4, use_container_width=True)
     try:  # a student with homework / classwork on this machine can submit this result to their college
         from core.college_ui import render_submit_box
         render_submit_box(m, data, prefix)
@@ -367,8 +370,9 @@ def _tutorial_tab(m):
         st.markdown("#### ✅ Correct settings and common mistakes")
         st.markdown("\n".join(rec))
     st.markdown("#### 📊 Observation, result and conclusion\nRun the test in the 'Use the machine' tab. The observation table, result and conclusion are filled in for you, and you can download the full practical record.")
-    st.download_button("⬇️ Download this practical (aim, requirements, precautions, procedure)", record_text(vm, pr, ""), file_name=f"orinnco_{m['id']}_practical.txt",
-                       key=f"tutdl_{m['id']}_{ti}")
+    from core.pdf_export import download, lab_doc
+    download("⬇️ Download this practical (aim, requirements, precautions, procedure) · PDF", lambda: lab_doc(vm["name"], pr=pr),
+             f"ORINNCO_{m['id']}_practical.pdf", key=f"tutdl_{m['id']}_{ti}")
 
 
 def _about_tab(m):
@@ -428,7 +432,9 @@ def _saved_tab(m, prefix):
             if r.get("settings"):
                 st.caption("Settings: " + ", ".join(f"{k} = {v}" for k, v in r["settings"].items()))
             c1, c2 = st.columns(2)
-            c1.download_button("⬇️ Report", store.report_text(r), file_name=f"orinnco_{r['machine_id']}_{str(r['id'])[:8]}.txt", key=f"{prefix}_rdl_{r['id']}")
+            from core.pdf_export import download, lab_doc
+            download("⬇️ Report (PDF)", lambda r=r: lab_doc(r["machine_name"], rec=r), f"ORINNCO_{r['machine_id']}_{str(r['id'])[:8]}_report.pdf",
+                     key=f"{prefix}_rdl_{r['id']}", container=c1)
             if c2.button("🗑️ Delete", key=f"{prefix}_del_{r['id']}"):
                 try:
                     store.delete_result(r["id"])

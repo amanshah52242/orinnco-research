@@ -92,12 +92,15 @@ if result:
         f"[Open structure on RCSB PDB](https://www.rcsb.org/structure/{result['pdb_id']})"
     )
 
-    st.download_button(
-        "Download Analysis (CSV)",
-        data=pd.DataFrame(
-            details.items(),
-            columns=["Parameter", "Value"]
-        ).to_csv(index=False).encode("utf-8"),
-        file_name=f"{result['pdb_id']}_analysis.csv",
-        mime="text/csv"
-    )
+    from core.pdf_export import Doc, download, user_name
+
+    def _structure_pdf():
+        doc = Doc(result["title"], f"PDB {result['pdb_id']} · {result['method']}", kind="STRUCTURE REPORT", user=user_name())
+        doc.h("Structure").kv([("PDB ID", result["pdb_id"]), ("Polymer chains", result["protein_chains"]),
+                               ("Polymer entities", result["polymer_entities"]),
+                               ("Resolution", f"{resolution} Å" if resolution is not None else "N/A")])
+        doc.h("Experimental information").kv(list(details.items()))
+        doc.p(f"RCSB PDB page: https://www.rcsb.org/structure/{result['pdb_id']}", 9)
+        return doc.note("Data source: RCSB Protein Data Bank.")
+
+    download("📄 Download analysis (PDF)", _structure_pdf, f"ORINNCO_{result['pdb_id']}_structure.pdf", key="struct_pdf")

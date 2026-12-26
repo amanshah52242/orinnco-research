@@ -871,12 +871,16 @@ elif page == "Research Project Workspace":
                         st.caption(f"Created: {note['created_at']}")
 
                 if notes:
-                    st.download_button(
-                        "⬇️ Export Project Notes (CSV)",
-                        data=pd.DataFrame(notes).to_csv(index=False).encode("utf-8"),
-                        file_name=f"project_{selected_id}_notes.csv",
-                        mime="text/csv"
-                    )
+                    from core.pdf_export import download, project_report
+                    download("📄 Download project notes (PDF)", lambda: project_report(project, notes),
+                             f"ORINNCO_project_{selected_id}_notes.pdf", key=f"home_project_pdf_{selected_id}")
+                    with st.expander("Spreadsheet file (CSV)"):
+                        st.download_button(
+                            "⬇️ Export Project Notes (CSV)",
+                            data=pd.DataFrame(notes).to_csv(index=False).encode("utf-8"),
+                            file_name=f"project_{selected_id}_notes.csv",
+                            mime="text/csv"
+                        )
 
     except Exception:
         st.error(

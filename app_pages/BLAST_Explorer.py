@@ -154,12 +154,30 @@ with tab1:
                 except Exception as error:
                     show_error("Could not save the results.", error)
 
-            st.download_button(
-                "⬇️ Download CSV",
-                df.to_csv(index=False).encode("utf-8"),
-                file_name="blast_results.csv",
-                mime="text/csv"
-            )
+            from core.pdf_export import Doc, download, user_name
+
+            def _blast_pdf():
+                doc = Doc("BLAST sequence similarity results",
+                          f"{len(results)} matches · {job.get('program', '')} search against NCBI {job.get('database', '')}",
+                          kind="BLAST REPORT", user=user_name())
+                doc.h("Search").kv([("Request ID", job.get("rid")), ("Program", job.get("program")), ("Database", job.get("database")),
+                                    ("Query length", job.get("sequence_length")), ("Matches", len(results))])
+                query = "".join(l.strip() for l in sequence.splitlines() if l.strip() and not l.startswith(">")).replace(" ", "").upper()
+                if query and len(query) == job.get("sequence_length"):
+                    doc.seq(query, "Query sequence")
+                doc.h("Matches, best first").table(df[columns], ["Title", "Accession", "Identity %", "Coverage %", "E value", "Bit score"],
+                                                   widths=[72, 28, 17, 19, 26, 20])
+                return doc.note("Identity and coverage are percentages. A lower E value means a more significant match. "
+                                "Results come from NCBI BLAST.")
+
+            download("📄 Download results (PDF)", _blast_pdf, f"ORINNCO_BLAST_{job.get('rid', 'results')}.pdf", key="blast_pdf")
+            with st.expander("Spreadsheet file (CSV) for Excel or further analysis"):
+                st.download_button(
+                    "⬇️ Download CSV",
+                    df.to_csv(index=False).encode("utf-8"),
+                    file_name="blast_results.csv",
+                    mime="text/csv"
+                )
 
         else:
             st.info("No matching sequences found.")
@@ -191,12 +209,25 @@ with tab2:
                 hide_index=True
             )
 
-            st.download_button(
-                "⬇️ Export Research Library",
-                library_df.to_csv(index=False).encode("utf-8"),
-                file_name="blast_research_library.csv",
-                mime="text/csv"
-            )
+            from core.pdf_export import Doc, download, user_name
+
+            def _library_pdf():
+                keep = [c for c in ("title", "accession", "identity", "query_coverage", "evalue", "bit_score", "rid", "created_at")
+                        if c in library_df.columns] or [c for c in library_df.columns if not str(c).endswith("id")]
+                view = library_df[keep].copy()
+                if "created_at" in view.columns: view["created_at"] = view["created_at"].astype(str).str[:16]
+                doc = Doc("Saved BLAST research", f"{len(saved)} saved matches" + (f" · search: {keyword}" if keyword.strip() else ""),
+                          kind="RESEARCH LIBRARY", user=user_name())
+                return doc.table(view, keep)
+
+            download("📄 Export research library (PDF)", _library_pdf, "ORINNCO_BLAST_research_library.pdf", key="blast_lib_pdf")
+            with st.expander("Spreadsheet file (CSV)"):
+                st.download_button(
+                    "⬇️ Export Research Library (CSV)",
+                    library_df.to_csv(index=False).encode("utf-8"),
+                    file_name="blast_research_library.csv",
+                    mime="text/csv"
+                )
 
         else:
             st.info("No saved BLAST matches yet.")

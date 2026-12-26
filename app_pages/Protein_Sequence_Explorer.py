@@ -108,12 +108,29 @@ if sequence_data and details:
 
     st.code(formatted_sequence, language="text")
 
-    st.download_button(
-        label="⬇️ Download FASTA File",
-        data=sequence_data["fasta"],
-        file_name=f"{details['accession']}.fasta",
-        mime="text/plain"
-    )
+    from core.pdf_export import Doc, download, user_name
+
+    def _protein_pdf():
+        comp = Counter(sequence)
+        rows = [{"Amino acid": a, "Count": c, "Percentage": round(c / len(sequence) * 100, 2)} for a, c in sorted(comp.items())]
+        doc = Doc(details["protein_name"], f"UniProt {details['accession']} · {details['organism']} · {sequence_data['length']} amino acids",
+                  kind="PROTEIN REPORT", user=user_name())
+        doc.h("Protein information").kv([("Protein", details["protein_name"]), ("UniProt accession", details["accession"]),
+                                         ("Organism", details["organism"]), ("Gene", details["gene"]),
+                                         ("Length", f"{sequence_data['length']} aa"), ("Unique amino acids", len(set(sequence))),
+                                         ("UniProt record", sequence_data["url"])])
+        doc.h("Amino acid sequence").seq(sequence)
+        doc.h("Amino acid composition").table(rows, ["Amino acid", "Count", "Percentage"], widths=[60, 60, 62])
+        return doc.note("Sequence and annotations from UniProt. Composition calculated by ORINNCO.")
+
+    download("📄 Download protein report (PDF)", _protein_pdf, f"ORINNCO_{details['accession']}_protein.pdf", key="prot_pdf", type="primary")
+    with st.expander("FASTA file (for BLAST and other software)"):
+        st.download_button(
+            label="⬇️ Download FASTA File",
+            data=sequence_data["fasta"],
+            file_name=f"{details['accession']}.fasta",
+            mime="text/plain"
+        )
 
     st.divider()
     st.subheader("Amino Acid Composition")

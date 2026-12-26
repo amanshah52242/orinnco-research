@@ -369,8 +369,12 @@ def _records():
             "Dean / admin": o.get("dean_email"), "Billing email": o.get("buyer_email"), "Order": o.get("reference_id"),
         } for o in orders])
         st.dataframe(df, hide_index=True, width="stretch")
-        st.download_button("⬇️ Download purchases (CSV)", df.to_csv(index=False).encode(), "orinnco_college_purchases.csv",
-                           "text/csv", key="cp_rec_orders")
+        from core.pdf_export import Doc, download
+        download("📄 Download purchases (PDF)", lambda: Doc("College purchases", f"{len(df)} orders", kind="OWNER RECORDS").table(df),
+                 "ORINNCO_college_purchases.pdf", key="cp_rec_orders_pdf")
+        with st.expander("Spreadsheet file (CSV)"):
+            st.download_button("⬇️ Download purchases (CSV)", df.to_csv(index=False).encode(), "orinnco_college_purchases.csv",
+                               "text/csv", key="cp_rec_orders")
     else:
         st.caption("No college purchases yet.")
     st.markdown("**🎓 Joins and deletions**")
@@ -386,8 +390,12 @@ def _records():
             "Who": emails.get(r.get("user_id"), (r.get("user_id") or "")[:8]), "College / detail": r.get("detail") or "",
         } for r in rows])
         st.dataframe(df, hide_index=True, width="stretch", height=380)
-        st.download_button("⬇️ Download joins (CSV)", df.to_csv(index=False).encode(), "orinnco_college_joins.csv",
-                           "text/csv", key="cp_rec_joins")
+        from core.pdf_export import Doc, download
+        download("📄 Download joins (PDF)", lambda: Doc("College joins and deletions", f"{len(df)} records", kind="OWNER RECORDS").table(df),
+                 "ORINNCO_college_joins.pdf", key="cp_rec_joins_pdf")
+        with st.expander("Spreadsheet file (CSV)"):
+            st.download_button("⬇️ Download joins (CSV)", df.to_csv(index=False).encode(), "orinnco_college_joins.csv",
+                               "text/csv", key="cp_rec_joins")
     else:
         st.caption("No joins recorded yet.")
 

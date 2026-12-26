@@ -105,23 +105,35 @@ if data:
         language="text"
     )
 
-    st.download_button(
-        "⬇️ Download FASTA",
-        data=f">{protein['protein_name']}|PDB:{data['pdb_id']}\n" +
-             "\n".join(
-                 sequence[i:i + 60]
-                 for i in range(0, len(sequence), 60)
-             ),
-        file_name=f"{data['pdb_id']}_protein.fasta",
-        mime="text/plain"
-    )
+    from core.pdf_export import Doc, download, user_name
 
-    st.download_button(
-        "⬇️ Download Composition CSV",
-        data=composition.to_csv(index=False).encode("utf-8"),
-        file_name=f"{data['pdb_id']}_amino_acid_composition.csv",
-        mime="text/csv"
-    )
+    def _amino_pdf():
+        doc = Doc(protein["protein_name"], f"PDB {data['pdb_id']} · {protein['length']} amino acids · chains {', '.join(protein['chains'])}",
+                  kind="AMINO ACID REPORT", user=user_name())
+        doc.h("Structure").kv([("PDB ID", data["pdb_id"]), ("Protein", protein["protein_name"]), ("Length", f"{protein['length']} aa"),
+                               ("Chains", ", ".join(protein["chains"]))])
+        doc.h("Protein sequence").seq(sequence)
+        doc.h("Amino acid composition").table(composition, [str(c) for c in composition.columns])
+        return doc.note("Data source: RCSB Protein Data Bank.")
+
+    download("📄 Download protein report (PDF)", _amino_pdf, f"ORINNCO_{data['pdb_id']}_amino_acids.pdf", key="amino_pdf", type="primary")
+    with st.expander("Technical files (FASTA for BLAST and other software, CSV for Excel)"):
+        st.download_button(
+            "⬇️ Download FASTA",
+            data=f">{protein['protein_name']}|PDB:{data['pdb_id']}\n" +
+                 "\n".join(
+                     sequence[i:i + 60]
+                     for i in range(0, len(sequence), 60)
+                 ),
+            file_name=f"{data['pdb_id']}_protein.fasta",
+            mime="text/plain"
+        )
+        st.download_button(
+            "⬇️ Download Composition CSV",
+            data=composition.to_csv(index=False).encode("utf-8"),
+            file_name=f"{data['pdb_id']}_amino_acid_composition.csv",
+            mime="text/csv"
+        )
 
 st.divider()
 st.caption("Data source: RCSB Protein Data Bank.")

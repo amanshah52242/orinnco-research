@@ -400,8 +400,15 @@ def swot_builder(k):
     w = c2.text_area("⚠️ Weaknesses (internal)", "Small budget", key=k + "w")
     o = c1.text_area("🚀 Opportunities (external)", "Growing market", key=k + "o")
     t = c2.text_area("🛑 Threats (external)", "Big competitors", key=k + "t")
-    text = f"SWOT ANALYSIS\n\nSTRENGTHS\n{s}\n\nWEAKNESSES\n{w}\n\nOPPORTUNITIES\n{o}\n\nTHREATS\n{t}\n"
-    st.download_button("⬇ Download SWOT", text, "swot.txt", key=k + "dl")
+    from core.pdf_export import Doc, download, user_name
+
+    def _swot_pdf():
+        doc = Doc("SWOT analysis", "Strengths, weaknesses, opportunities and threats", kind="SWOT ANALYSIS", user=user_name())
+        for head, body in (("Strengths (internal)", s), ("Weaknesses (internal)", w), ("Opportunities (external)", o), ("Threats (external)", t)):
+            doc.h(head).bullets([x.strip(" -•") for x in str(body).splitlines() if x.strip()] or ["-"])
+        return doc
+
+    download("⬇ Download SWOT (PDF)", _swot_pdf, "ORINNCO_SWOT_analysis.pdf", key=k + "dl")
 
 
 def emi_tool(k):

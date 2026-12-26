@@ -100,12 +100,26 @@ if result:
             hide_index=True
         )
 
-        st.download_button(
-            "Download Annotations CSV",
-            data=df.to_csv(index=False).encode("utf-8"),
-            file_name=f"{result['accession']}_functional_sites.csv",
-            mime="text/csv"
-        )
+        from core.pdf_export import Doc, download, user_name
+
+        def _sites_pdf():
+            doc = Doc(f"Functional sites · {result['accession']}", f"{len(result['features'])} annotations · {len(active_sites)} catalytic sites",
+                      kind="ACTIVE SITE REPORT", user=user_name())
+            doc.h("Summary").kv([("UniProt accession", result["accession"]), ("Sequence length", result["sequence_length"]),
+                                 ("Catalytic sites", len(active_sites)), ("Total annotations", len(result["features"]))])
+            if active_sites:
+                doc.h("Catalytic residues").bullets([f"Position {x['start']} · {x['residue']} · {x['description']}" for x in active_sites])
+            doc.h("All functional annotations").table(df, ["Feature", "Position", "Residue", "Function"], widths=[34, 22, 22, 104])
+            return doc.note("Annotations come from UniProt.")
+
+        download("📄 Download annotations (PDF)", _sites_pdf, f"ORINNCO_{result['accession']}_functional_sites.pdf", key="sites_pdf")
+        with st.expander("Spreadsheet file (CSV)"):
+            st.download_button(
+                "Download Annotations CSV",
+                data=df.to_csv(index=False).encode("utf-8"),
+                file_name=f"{result['accession']}_functional_sites.csv",
+                mime="text/csv"
+            )
     else:
         st.info("No functional annotations available.")
 

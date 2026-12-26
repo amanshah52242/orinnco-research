@@ -5,6 +5,7 @@ A Pro student finishes a short quiz. With 70% or more, a certificate is saved in
 and a PDF can be downloaded. Anyone can check a certificate ID on the Pricing page.
 """
 import datetime as dt
+import os
 import secrets
 import unicodedata
 
@@ -127,6 +128,9 @@ def certificate_pdf(cert):
     pdf.set_line_width(0.4)
     pdf.rect(14, 14, 269, 182)
 
+    logo = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "orinnco-globe.png")
+    if os.path.exists(logo):
+        pdf.image(logo, x=(297 - 13) / 2, y=16.5, w=13, h=13)
     pdf.set_text_color(125, 211, 252)
     pdf.set_font("Helvetica", "B", 30)
     pdf.set_xy(0, 30)

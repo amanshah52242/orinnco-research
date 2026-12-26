@@ -404,70 +404,21 @@ elif section == "Privacy & data":
             st.session_state["my_data_export"] = json.dumps(bundle, indent=2, ensure_ascii=False, default=str)
             st.session_state["my_data_pdf"] = None
 
-            # Build a simple branded PDF using the already-installed fpdf2 package.
-            from fpdf import FPDF
+            # Branded, readable PDF (ORINNCO logo, labels and page numbers on every page).
+            from core.pdf_export import Doc
 
-            def _pdf_text(value):
-                # Built-in PDF fonts support Latin-1; replace unsupported glyphs safely.
-                return str(value).replace("\\n", " ").encode("latin-1", "replace").decode("latin-1")
-
-            pdf = FPDF()
-            pdf.set_auto_page_break(auto=True, margin=16)
-            pdf.add_page()
-            pdf.set_fill_color(10, 24, 48)
-            pdf.rect(0, 0, 210, 43, style="F")
-            pdf.set_draw_color(75, 180, 255)
-            pdf.set_line_width(1.2)
-            pdf.circle(18, 19, 6)
-            pdf.set_text_color(255, 255, 255)
-            pdf.set_xy(30, 10)
-            pdf.set_font("Helvetica", "B", 21)
-            pdf.cell(0, 10, "ORINNCO", ln=1)
-            pdf.set_x(30)
-            pdf.set_font("Helvetica", "", 9)
-            pdf.cell(0, 6, "RESEARCH BEYOND BOUNDARIES", ln=1)
-            pdf.set_xy(14, 51)
-            pdf.set_text_color(25, 45, 75)
-            pdf.set_font("Helvetica", "B", 17)
-            pdf.cell(0, 10, "My Data Report", ln=1)
-            pdf.set_font("Helvetica", "", 9)
-            pdf.set_text_color(90, 100, 115)
-            pdf.cell(0, 6, f"Prepared on {exported_at}", ln=1)
-            pdf.ln(4)
-
-            def _pdf_section(title, rows):
-                pdf.set_fill_color(232, 242, 252)
-                pdf.set_text_color(20, 55, 95)
-                pdf.set_font("Helvetica", "B", 12)
-                pdf.cell(0, 9, _pdf_text(title), ln=1, fill=True)
-                pdf.ln(1)
-                pdf.set_text_color(40, 48, 60)
-                if not rows:
-                    pdf.set_font("Helvetica", "I", 9)
-                    pdf.multi_cell(0, 6, "No saved records.")
-                else:
-                    for index, record in enumerate(rows, 1):
-                        pdf.set_font("Helvetica", "B", 9)
-                        pdf.multi_cell(0, 6, f"Record {index}")
-                        for label, value in record.items():
-                            pdf.set_font("Helvetica", "B", 8)
-                            pdf.write(5, _pdf_text(f"{label}: "))
-                            pdf.set_font("Helvetica", "", 8)
-                            pdf.multi_cell(0, 5, _pdf_text(value))
-                        pdf.ln(2)
-                pdf.ln(3)
-
-            _pdf_section("Account information", [account_data])
+            doc = Doc("My Data Report", f"Personal data export prepared on {exported_at}", kind="PERSONAL DATA", user=name)
+            doc.h("Account information").kv(list(account_data.items()))
             for title, rows in exported.items():
-                _pdf_section(title, rows)
+                doc.h(title)
+                if not rows:
+                    doc.note("No saved records.")
+                for index, record in enumerate(rows or [], 1):
+                    doc.p(f"Record {index}", 9.5, True)
+                    doc.kv([(label, value) for label, value in record.items()])
             if unavailable:
-                _pdf_section("Export note", [{"Note": "Some sections could not be loaded: " + ", ".join(unavailable)}])
-
-            pdf.set_y(-14)
-            pdf.set_font("Helvetica", "I", 8)
-            pdf.set_text_color(120, 130, 145)
-            pdf.cell(0, 6, "ORINNCO Research | Personal data export", align="C")
-            st.session_state["my_data_pdf"] = bytes(pdf.output())
+                doc.h("Export note").p("Some sections could not be loaded: " + ", ".join(unavailable))
+            st.session_state["my_data_pdf"] = doc.output()
             st.success("Your personal data report is ready.")
         except Exception:
             st.error("Your data could not be prepared right now. Please log in again and try once more.")

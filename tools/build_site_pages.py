@@ -75,7 +75,7 @@ def page(title, description, path, body, canonical=True, jsonld=None, active="")
     <div><strong style="color:var(--text);letter-spacing:.2em">ORINNCO</strong><br>Gorakhpur, Uttar Pradesh, India<br>
       <a href="mailto:{L.CONTACT_EMAIL}">{L.CONTACT_EMAIL}</a></div>
     <div><a href="/machines/">All {N_MACHINES} lab machines</a><a href="/courses/">Certificate courses</a><br>
-      <a href="/about/">About ORINNCO</a><a href="/legal/#privacy">Privacy</a><a href="/legal/#terms">Terms</a><a href="/legal/#refund">Refunds</a><a href="/legal/#contact">Contact</a></div>
+      <a href="/about/">About ORINNCO</a><a href="/legal/#privacy">Privacy</a><a href="/legal/#terms">Terms</a><a href="/legal/#refund">Refunds</a><a href="/brochure/">Brochure</a><a href="/legal/#contact">Contact</a></div>
     <div>&copy; {dt.date.today().year} ORINNCO</div>
   </div>
 </footer>

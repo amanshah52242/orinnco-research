@@ -45,6 +45,8 @@ TOOL_GROUPS = [
     ("Learning", "Learn, practise and share your ideas.", [
         ("lab3d", "🔬", "3D Virtual Lab & Education Hub", "Lab machines in 3D with a tutor, for every field.",
          ("page", "education_hub.py"), True),
+        ("bodylens", "🦴", "Body Lens", "Every bone and organ in 3D, live heart and hormones, and a camera that shows the skeleton.",
+         ("action", "bodylens"), False),
         ("student", "🎓", "Student Learning Hub", "Glossary, practice sequences, quizzes and calculators.",
          ("page", "student_hub.py"), False),
         ("idea", "💡", "Submit Your Idea", "Send your research or startup idea to ORINNCO.",

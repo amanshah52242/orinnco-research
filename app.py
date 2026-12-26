@@ -107,11 +107,14 @@ with st.container(key="orinnco_subbar"):
         from core.lab_tools import render_lab_tools_button
     except ImportError:
         render_lab_tools_button = None
+    try:  # the buttons side by side
+        buttons = st.container(horizontal=True, gap="small", key="orinnco_subbtns")
+    except TypeError:  # older Streamlit without horizontal containers
+        buttons = st.container(key="orinnco_subbtns")
+    with buttons:  # Body Lens is free for everyone, also before sign-in
+        from core.body_lens import render_button as render_body_lens_button
+        render_body_lens_button()
     if logged_in:
-        try:  # the two buttons side by side
-            buttons = st.container(horizontal=True, gap="small", key="orinnco_subbtns")
-        except TypeError:  # older Streamlit without horizontal containers
-            buttons = st.container(key="orinnco_subbtns")
         with buttons:
             if render_lab_tools_button and feature_lab_tools:
                 # after a refresh the open machine comes back (?machine=...); on the full Laboratory Tools page it opens there

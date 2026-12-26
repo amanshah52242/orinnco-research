@@ -260,6 +260,9 @@ def run_pending_action():
     if action == "tutorials":
         from core.tutorials import tutorials_dialog
         tutorials_dialog(HOME)
+    elif action == "bodylens":
+        from core.body_lens import body_lens_dialog
+        body_lens_dialog()
     elif action == "ai":
         from core.ai_popup import ai_dialog
         ai_dialog()

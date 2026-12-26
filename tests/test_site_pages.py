@@ -1,4 +1,5 @@
 """orinnco.com pages built by tools/build_site_pages.py match the app's data."""
+import re
 from pathlib import Path
 
 from core import courses as CO
@@ -38,5 +39,8 @@ def test_sitemap_has_the_new_pages():
 
 def test_brochure_matches_app_prices():
     from tools import build_brochure as B
-    assert (DOCS / "brochure" / "index.html").read_text(encoding="utf-8") == B.html(), "run: python tools/build_brochure.py"
+    def text(page):  # the QR picture's bytes differ between computers
+        return re.sub(r"data:image/png;base64,[^\"]+", "QR", page)
+    built = (DOCS / "brochure" / "index.html").read_text(encoding="utf-8")
+    assert text(built) == text(B.html()), "run: python tools/build_brochure.py"
     assert (DOCS / "brochure" / B.PDF).read_bytes().startswith(b"%PDF")

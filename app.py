@@ -35,7 +35,6 @@ def _feature_enabled(key):
     return billing._truthy(billing.app_setting(key, "true")) is not False
 
 feature_lab_tools = _feature_enabled("feature_lab_tools")
-feature_college_portal = _feature_enabled("feature_college_portal")
 feature_ai_assistant = _feature_enabled("feature_ai_assistant")
 
 other_pages = [st.Page(str(p)) for p in sorted(Path("app_pages").glob("*.py"))]
@@ -51,7 +50,7 @@ pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pri
 admin_page = st.Page("admin.py", title="Admin", icon="🛠️", url_path="admin")
 lab_page = st.Page("lab_tools.py", title="Laboratory Tools", icon="🧪", url_path="lab-tools")
 institutional_page = st.Page("institutional.py", title="Institutional Partnership", icon="🏛️", url_path="institutional")
-college_page = st.Page("college_portal.py", title="College portal", icon="🏫", url_path="college")
+college_page = st.Page("college_portal.py", title="Colleges", icon="🏫", url_path="college")  # old link: opens /institutional
 # LOGIN_GATE: before login only the home page (login / sign up), the policies, the plans and the institutional page exist.
 # Every tool, Laboratory Tools included, needs an account.
 logged_in = bool(st.session_state.get("sb_user"))
@@ -64,17 +63,15 @@ if logged_in:
         pass
     nav_pages = [
         student_hub, idea_page, education, feedback_page, profile_page,
-        legal_page, pricing_page, institutional_page,
+        legal_page, pricing_page, institutional_page, college_page,
     ]
     if feature_lab_tools:
         nav_pages.append(lab_page)
-    if feature_college_portal:
-        nav_pages.append(college_page)
     if looks_like_admin():
         nav_pages.append(admin_page)
     pg = st.navigation(all_pages + nav_pages, position="hidden")
 else:
-    pg = st.navigation([home, legal_page, pricing_page, institutional_page], position="hidden")
+    pg = st.navigation([home, legal_page, pricing_page, institutional_page, college_page], position="hidden")
 
 render_topbar()
 
@@ -125,10 +122,6 @@ with st.container(key="orinnco_subbar"):
                 render_exam_prep_button()
             except Exception:
                 pass
-            # College portal: college admins see their students' activity and give homework / classwork
-            if feature_college_portal:
-                from core.college_ui import render_portal_button
-                render_portal_button(college_page)
     if logged_in and pg.url_path != home.url_path:
         from core.tool_grid import render_back_to_tools
         render_back_to_tools()

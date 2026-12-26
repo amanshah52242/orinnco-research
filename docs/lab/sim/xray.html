@@ -1,4 +1,4 @@
-<meta charset="utf-8"><meta name="robots" content="noindex">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <style>
   html,body{margin:0;background:#0b1022;font-family:system-ui,sans-serif;color:#e2e8ff;overflow:hidden}
   #wrap{position:relative;width:100%;height:580px}
@@ -59,7 +59,7 @@
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
             "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
 </script>
-
+<script>window.__SIM="xray"</script>
 <div id="wrap"><div id="ui"><h4>☢️ 3D X-ray Machine</h4>
  <div class="row"><button id="apron">Lead apron on patient</button><button id="pos">Position patient</button></div>
  <label>Collimation (beam size): <b id="colv">40</b> cm <input type="range" id="col" min="10" max="45" value="45"></label>
@@ -94,6 +94,7 @@ const mat = (c, m=0.3, r=0.5) => new THREE.MeshStandardMaterial({color:c, metaln
 const glassMat = (c=0xe0f2fe, o=0.45) => new THREE.MeshStandardMaterial({color:c, transparent:true, opacity:o, roughness:0.1});
 const at = (m, x, y, z, rx=0, ry=0, rz=0) => { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; };
 const $ = id => document.getElementById(id);
+const XT = window.__X = {busy: false};   // switches used by docs/lab/extra.js
 const msg = t => { const m = $('msg'); if (m) m.innerHTML = t; };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 let _lt = 0;
@@ -164,21 +165,23 @@ const Tutor = (() => {
     + '<div id="rwrap"><span id="rlabel"></span><div id="rbar"><i></i></div></div><details><summary>All steps</summary><ol id="tlist"></ol></details>';
   wrap.appendChild(el);
   setInterval(() => { if (steps.length) api.check(undefined, true); }, 600);
-  let steps = [], i = 0, voice = true, idle = null, lastSaid = '';
+  let steps = [], i = 0, voice = true, idle = null, lastSaid = '', lastFb = ['', ''];
+  const TR = t => window.__tr ? window.__tr(t) : t;   // the student's language (docs/lab/extra.js)
   const vbtn = $('tvoice'), sbtn = $('tsound');
   vbtn.onclick = () => { voice = !voice; vbtn.textContent = voice ? '🔊 Voice' : '🔇 Voice'; if (!voice && window.speechSynthesis) speechSynthesis.cancel(); else speak(lastSaid); };
   sbtn.onclick = () => { Sound.on = !Sound.on; sbtn.textContent = Sound.on ? '🎵 Sound' : '🔕 Sound'; };
-  function speak(t) {
-    lastSaid = t; if (!voice || !window.speechSynthesis || !t) return;
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{N}\s.,!?:;%°µ()\/+-]/gu, ' '));
-          u.lang = 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
+  function speak(t, lang) {
+    if (!lang) lastSaid = t; if (!voice || !window.speechSynthesis || !t) return;
+    if (!lang && window.__say) { const s = window.__say(t); t = s.t; lang = s.lang; }
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{M}\p{N}\s.,!?।:;%°µ()\/+-]/gu, ' '));
+          u.lang = lang || 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
   }
   function render() {
-    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${s.text}</li>`).join('');
-    $('tstep').textContent = i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.';
+    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${TR(s.text)}</li>`).join('');
+    $('tstep').textContent = TR(i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.');
     el.querySelector('#tbar i').style.width = (steps.length ? i / steps.length * 100 : 0) + '%';
   }
-  function fb(t, kind) { const f = $('tfb'); f.textContent = t; f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
+  function fb(t, kind) { const f = $('tfb'); lastFb = [t, kind]; f.textContent = TR(t); f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
   function resetIdle() {
     clearTimeout(idle);
     if (i < steps.length) idle = setTimeout(() => { const h = steps[i].hint || steps[i].text; fb('💡 Hint: ' + h, 'hint'); speak('Hint. ' + h); }, 25000);
@@ -203,9 +206,20 @@ const Tutor = (() => {
       if (frac != null) { $('rlabel').textContent = label || ''; el.querySelector('#rbar i').style.width = clamp(frac, 0, 1) * 100 + '%'; }
     },
     get step() { return i; },
+    get finished() { return steps.length > 1 && i >= steps.length; },
+    say(t, lang) { speak(t, lang); },
+    refresh() { render(); if (lastFb[0]) $('tfb').textContent = TR(lastFb[0]); },
   };
   return api;
 })();
+
+// ---------- extra features (docs/lab/extra.js, runs in the browser; without it the machine works as before) ----------
+window.__LAB = {THREE, scene, camera, renderer, controls, wrap, Tutor, Sound, X: XT, ground: [floor, grid], ready: () => typeof Bench === 'undefined' || Bench.ready};
+setTimeout(() => {
+  const m = /^\/lab\/(sim\/)?([\w-]+)\.html$/.exec(location.pathname);
+  if (m && m[1]) window.__LAB.sim = m[2]; else if (window.__SIM) window.__LAB.sim = window.__SIM;
+  import((m ? location.origin + '/lab/' : 'https://orinnco.com/lab/') + 'extra.js?v=82f92331c9').then(x => x.start(window.__LAB)).catch(e => console.warn('extras not loaded', e));
+}, 60);
 
 // a small LCD screen drawn on a canvas texture
 function makeScreen(w, h, color=0x4ade80) {

@@ -18,7 +18,7 @@ with st.container(border=True):
     with st.form("support_ticket_form", clear_on_submit=True):
         category = st.selectbox("What do you need help with?", [
             "Account & login", "Credits & plans", "Payment", "Research tools",
-            "College portal", "Bug / technical issue", "Other",
+            "College dashboard", "Bug / technical issue", "Other",
         ])
         subject = st.text_input("Subject", max_chars=120, placeholder="Briefly describe the issue")
         message = st.text_area("Describe the issue", max_chars=4000, height=150,

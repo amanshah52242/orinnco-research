@@ -41,9 +41,37 @@ def _problem(exc, what):
 
 
 # ------------------------------------------------------------------ the public page
+def _after_payment():
+    """The institution lands here from Razorpay; the dashboard opens on this same page."""
+    params = st.query_params.to_dict()
+    if not params.get("razorpay_payment_link_id"):
+        return
+    st.query_params.clear()
+    try:
+        result, contract = I.paid_return(params)
+    except Exception:
+        logging.exception("Razorpay return could not be checked")
+        st.warning("We could not confirm the payment right now. Please open your agreement again in a minute. "
+                   "If money was taken, it is not lost.")
+        return
+    if contract:
+        st.query_params.from_dict({"agreement": contract["contract_no"], "key": contract["access_token"]})
+    if result == "activated":
+        from core import college as C
+        C.clear_caches()
+        st.session_state["inst_paid"] = True
+    elif result == "paid":
+        st.success(f"Payment received. ORINNCO is finishing the set-up and will write to you. Questions: {billing.support_email()}")
+    else:
+        st.warning(f"This payment is not complete yet. If money was taken, write to {billing.support_email()}.")
+
+
 def render_page():
+    from core import college_ui as CU
     st.markdown(CSS, unsafe_allow_html=True)
+    _after_payment()
     number, key = st.query_params.get("agreement"), st.query_params.get("key")
+    who = CU.role()
     if number:
         try:
             contract = I.by_link(number, key)
@@ -51,12 +79,35 @@ def render_page():
             logging.exception("Agreement link could not be read")
             contract = None
         if contract:
-            if st.button("← Institutional Partnership", key="inst_back"):
+            if st.session_state.pop("inst_paid", None):
+                st.balloons()
+                st.success("🎉 Payment received. Your college dashboard is ready.")
+            if st.button("🏫 Open the college dashboard" if who == "admin" else "← Institutional Partnership", key="inst_back",
+                         type="primary" if who == "admin" else "secondary"):
                 st.query_params.clear()
                 st.rerun()
-            _agreement(contract)
+            _agreement(contract, who)
             return
         st.error("This agreement link is not valid. Please use the full link from the ORINNCO email.")
+    code = st.query_params.get("join")
+    if code and who is None:
+        CU.render_join(code)
+        return
+    if who:
+        views = {"owner": ["🏫 Colleges", "📄 Agreements", "🌐 Public page"], "admin": ["📊 Dashboard", "📄 Agreement & payments"], "student": []}[who]
+        view = (st.segmented_control("View", views, default=views[0], key="inst_view", label_visibility="collapsed") or views[0]) if views else ""
+        if view == "📄 Agreements":
+            render_admin((st.session_state.get("sb_user") or {}).get("email", "ORINNCO"))
+            return
+        if view == "📄 Agreement & payments":
+            if not _my_agreements((st.session_state.get("sb_user") or {}).get("email")):
+                st.info(f"No agreement is saved for your email. To renew, press the button below or write to {billing.support_email()}.")
+            context = country_pricing.pricing_context()
+            _calculator_and_form(context, billing.college_seat_price(context), st.session_state.get("sb_user") or {})
+            return
+        if view != "🌐 Public page":
+            CU.render_dashboard(who)
+            return
 
     context = country_pricing.pricing_context()
     rate = billing.college_seat_price(context)
@@ -65,7 +116,7 @@ def render_page():
                 f'From <strong>{html.escape(I.money(rate, context["currency"]))}</strong> per student per year, '
                 'with 1 to 3 year agreements.</p></div>', unsafe_allow_html=True)
     user = st.session_state.get("sb_user") or {}
-    if user.get("email"):
+    if user.get("email") and who is None:
         _my_agreements(user["email"])
     _calculator_and_form(context, rate, user)
 
@@ -75,10 +126,15 @@ def render_page():
                   "- Research and bioinformatics tools\n- Certificates for students")
     right.markdown("- College dashboard with a Dean and an HOD or lab instructor\n- Homework, classwork, grades and feedback\n"
                    "- Student activity reports\n- Separate dashboards for every campus\n- Partner certificate, receipts and renewal reminders")
+    with st.expander("👀 See a sample college dashboard"):
+        CU.render_preview()
+    if who is None:
+        with st.expander("🎓 Student? Join your college"):
+            CU.render_join()
     st.markdown("#### How it works")
     st.markdown("1. Apply with your student count.\n2. ORINNCO checks it and approves the quotation.\n"
-                "3. Your authorised person reads and accepts the agreement.\n4. After payment, the college dashboard and "
-                "student seats switch on.")
+                "3. Your authorised person reads and accepts the agreement.\n4. After payment, your college dashboard "
+                "opens on this same page, and you can add students.")
     st.link_button("📘 Read the brochure", billing.site_link("brochure"), width="stretch")
     st.caption("Applying is free and does not sign anything. Nothing is ever deducted automatically.")
 
@@ -90,7 +146,7 @@ def _my_agreements(email):
         logging.exception("Agreements could not be listed")
         rows = []
     if not rows:
-        return
+        return False
     st.markdown("#### Your agreements")
     for c in rows:
         with st.container(border=True):
@@ -99,6 +155,7 @@ def _my_agreements(email):
             if b.button("Open", key=f"inst_open_{c['id']}", width="stretch"):
                 st.query_params.from_dict({"agreement": c["contract_no"], "key": c["access_token"]})
                 st.rerun()
+    return True
 
 
 @st.fragment  # changing the numbers redraws only this part, not the whole app
@@ -206,7 +263,26 @@ def _pdf_button(c, key):
         st.rerun()
 
 
-def _agreement(c):
+def _open_dashboard(c, who):
+    """Shown when a plan runs: signed-in admins go on, others sign in right here."""
+    if who == "admin":
+        return
+    user = st.session_state.get("sb_user")
+    if not user:
+        st.info(f"One step left: sign in, or create an account, with **{c['admin_email']}**. Your dashboard then opens on this page.")
+        if st.button("Sign in to open the dashboard", type="primary", width="stretch", key="inst_signin"):
+            from core.topbar import login_dialog
+            login_dialog()
+    elif user.get("email", "").lower() == c["admin_email"]:
+        from core import college as C
+        if C.my_membership(force=True):
+            st.query_params.clear()
+            st.rerun()
+    else:
+        st.info(f"The dashboard belongs to **{c['admin_email']}**. Please sign in with that email to open it.")
+
+
+def _agreement(c, who=None):
     q, cur, status = I.contract_quote(c), c["currency"], c["status"]
     st.title(f"🏫 {c['institution_name']}")
     ended = status == "active" and billing._parse_time(c.get("paid_until")) and billing._parse_time(c["paid_until"]) <= I._now()
@@ -216,8 +292,9 @@ def _agreement(c):
             st.info("ORINNCO is checking your pilot request and will write to your official email.")
         elif status == "active":
             st.metric("Pilot ends on", _date(c["paid_until"]))
-            st.success(f"Your free pilot is for {c['seats']} students. The admin signs in with **{c['admin_email']}** and opens the "
-                       "College portal. To continue later, apply with the same admin email, and your students and work stay.")
+            st.success(f"Your free pilot is for {c['seats']} students. To continue later, "
+                       "apply with the same admin email, and your students and work stay.")
+            _open_dashboard(c, who)
         else:
             st.warning(f"This pilot request is closed. Questions: {billing.support_email()}")
         return
@@ -281,13 +358,7 @@ def _agreement(c):
                     _problem(exc, "payment link")
             st.caption(f"To pay by bank transfer or cheque, write to {billing.support_email()} with your agreement number.")
     if status == "active":
-        st.success("Your college workspace is active. The portal admin signs in with "
-                   f"**{c['admin_email']}** and opens the College portal.")
-        if st.session_state.get("sb_user"):
-            try:
-                st.page_link("college_portal.py", label="Open the college dashboard", icon="🏫")
-            except Exception:
-                pass
+        _open_dashboard(c, who)
     if I.is_partner(c):
         _more_seats(c)
         state = f"inst_partner_{c['id']}_{c['paid_until']}"

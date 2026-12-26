@@ -45,7 +45,7 @@ def handle_razorpay_return():
         st.balloons()
         st.success("🎉 Payment verified and your **college workspace is active**.")
         st.info("The Dean / admin signs in to ORINNCO with the admin email given in the form (or signs up with it) "
-                "and opens **🏫 College portal** to add students and share the college join code. "
+                "and opens **🏛️ Institutions** to add students and share the college join code. "
                 "The agreement and receipt are in your private agreement link.")
     elif college_order and result == "paid":
         st.success("🎉 Payment verified. ORINNCO is finishing your college workspace set-up and will contact the "

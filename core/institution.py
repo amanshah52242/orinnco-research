@@ -1,7 +1,7 @@
 """ORINNCO Institutional Partnership: quotations, agreements, yearly payments and renewal reminders.
 
 Flow: the institution applies -> the owner approves (price can be changed) -> the authorised person accepts the
-agreement -> payment -> the College portal workspace is switched on. Nothing here runs until the page is opened;
+agreement -> payment -> the college dashboard is switched on. Nothing here runs until the page is opened;
 the renewal check runs at most twice a day in the background.
 
 Agreements live in the table institution_contracts, payments in college_plan_orders (with contract_id).
@@ -206,6 +206,17 @@ def submit_application(data):
     return saved
 
 
+def paid_return(params):
+    """Back from Razorpay: check the signed link, ask Razorpay and switch the dashboard on.
+    Returns (result, agreement or None). The agreement is given only when Razorpay's signature is right."""
+    link_id = params.get("razorpay_payment_link_id") or ""
+    if not re.fullmatch(r"plink_[A-Za-z0-9]{6,30}", link_id) or not params.get("razorpay_signature") or not billing.signature_ok(params):
+        return "invalid", None
+    result = billing.confirm_college_payment_link(link_id)
+    rows = _db().table("college_plan_orders").select("contract_id").eq("payment_link_id", link_id).limit(1).execute().data or []
+    return result, get(rows[0]["contract_id"]) if rows and rows[0].get("contract_id") else None
+
+
 def summary(c):
     if c.get("kind") == "pilot":
         return f"{c.get('contract_no') or ''} · {c['institution_name']} · free pilot · {c['seats']} students".strip(" ·")
@@ -303,7 +314,7 @@ def start_pilot(c, by, days):
         raise
     last = f"{end.astimezone(billing.IST):%d %b %Y}"
     return new, _mail(new, "Your free ORINNCO pilot has started", "Your free pilot is active",
-                      f"Please sign in to ORINNCO with {new['admin_email']} (or sign up with it) and open the College portal "
+                      f"Please sign in to ORINNCO with {new['admin_email']} (or sign up with it) and open Institutions "
                       "to add students.", [("Students", new["seats"]), ("Pilot ends on", last), ("Cost", "Free")])
 
 
@@ -404,7 +415,7 @@ def start_payment(contract_id, extra=0):
                                                              f"payment {pay['number']} of {pay['of']} · {seats_now(c)} students"),
         "notify": {"sms": False, "email": False}, "reminder_enable": False,
         "notes": {"reference_id": reference, "product": "institution_agreement", "agreement": c["contract_no"]},
-        "callback_url": billing.app_url() + "/pricing", "callback_method": "get",
+        "callback_url": billing.app_url() + "/institutional", "callback_method": "get",
     }
     if extra:  # the pro-rata price is for today, so this link closes after 3 days
         payload["expire_by"] = int((_now() + dt.timedelta(days=3)).timestamp())

@@ -54,6 +54,9 @@ class _Query:
 
     def execute(self):
         rows = self.db.tables.setdefault(self.table, [])
+        if self.action == "insert" and isinstance(self.values, list):
+            rows.extend({"id": str(uuid.uuid4()), "created_at": dt.datetime.now(dt.timezone.utc).isoformat(), **v} for v in self.values)
+            return _Result(list(self.values))
         if self.action == "insert":
             row = dict(self.values)
             row.setdefault("id", str(uuid.uuid4()))

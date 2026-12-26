@@ -1,26 +1,26 @@
-"""College portal screens.
+"""College screens, shown inside the Institutional page (core/institution_ui.py).
 
-- The button just below the header that opens the portal.
+- The header button text for people of a college.
 - The owner's view: every college, add a college with its two admins, change seats / dates /
   admins, open any college's dashboard, and activity across ORINNCO.
 - A college admin's dashboard (Dean, HOD or Lab instructor): students, homework and classwork,
   submissions with grades and feedback, and each student's activity.
 - A student's view: their tasks, an "Open machine" button, and their submissions.
-- Everyone else: what the college plan gives, and joining a college with its code.
+- Joining a college with its link or code, and a sample dashboard for visitors.
 - The "Submit to my college" box under a machine test result.
 """
 import datetime as dt
 import re
 from collections import Counter
+from urllib.parse import quote
 
 import pandas as pd
 import streamlit as st
 
-from core import billing, college as C, college_engage as E, country_pricing
-from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, SECOND_ADMIN_ROLES, TIERS, CollegeError
+from core import billing, college as C, college_engage as E
+from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, TIERS, CollegeError
 
 LAB_PAGE = "lab_tools.py"
-INSTITUTIONAL_PAGE = "institutional.py"
 OWNER_CACHE = "college_owner_ok"
 
 CSS = """
@@ -169,69 +169,89 @@ def _kind_badge(kind):
     return f'<span class="cp-badge {"hw" if kind == "homework" else "cw"}">{KIND_LABELS.get(kind, kind)}</span>'
 
 
-# ------------------------------------------------------------------ button under the header
-def portal_label():
+# ------------------------------------------------------------------ header button and page (inside /institutional)
+def enabled():
+    """The owner's switch in Admin > System & controls."""
+    return billing._truthy(billing.app_setting("feature_college_portal", "true")) is not False
+
+
+def role():
+    """Who is looking: 'owner', 'admin' (Dean, HOD, lab instructor), 'student' or None."""
+    if not _me() or not enabled():
+        return None
+    if _is_owner():
+        return "owner"
+    mem = C.my_membership()
+    return "admin" if C.is_admin_member(mem) else "student" if C.is_student_member(mem) else None
+
+
+def header_label():
+    """(text, help) of the header button for people of a college; None for everybody else."""
     try:
-        from core.admin_tools import looks_like_admin
-        if looks_like_admin():
-            return "🏫 Colleges · Admin"
-        mem = C.my_membership()
-        if C.is_admin_member(mem):
-            return "🏫 College dashboard" if C.college_active(mem["college"]) else "🔒 College dashboard · Preview"
-        if C.is_student_member(mem):
+        who = role()
+        if who == "owner":
+            return "🏫 Colleges", "All colleges and agreements"
+        if who == "admin":
+            return "🏫 My college", "Your college dashboard"
+        if who == "student":
             n = C.pending_count()
-            return f"🏫 My college · {n} task{'s' if n != 1 else ''} to do" if n else "🏫 My college"
+            return f"🏫 My college · {n}" if n else "🏫 My college", f"{n} tasks to do" if n else "Your college"
     except Exception:
         pass
-    return "🏫 For colleges"
+    return None
 
 
-def render_portal_button(page):
-    """The College portal button just below the header (signed-in users)."""
+def render_dashboard(who):
+    """The live workspace: the owner's list, a college admin's dashboard or a student's page."""
     st.markdown(CSS, unsafe_allow_html=True)
-    with st.container(key="orinnco_college"):
-        if st.button(portal_label(), key="open_college_portal"):
-            st.switch_page(page)
-
-
-# ------------------------------------------------------------------ the page
-def render_page():
-    st.markdown(CSS, unsafe_allow_html=True)
-    st.title("🏫 College portal")
-    user = _me()
-    if not user:
-        st.info("Please log in or create a free account to use the College portal.")
-        return
-    owner = _is_owner()
-    if not C.ready():
-        if owner:
-            st.warning("The college tables are not in the database yet. In Supabase, open **SQL Editor**, run "
-                       "`supabase/migrations/20261220120000_college_portal.sql` once, then reload this page.")
-        else:
-            st.info("The College portal is being set up. Please check again soon.")
-        _visitor_info()
+    if who == "owner":
+        _owner_view()
         return
     mem = C.my_membership()
-    if owner:
-        _owner_view()
-    elif C.is_admin_member(mem):
-        if C.college_active(mem["college"]):
-            _dashboard(mem["college"], actor=mem["member"], owner=False)
-        else:
-            _locked_admin_view(mem["college"])
-    elif C.is_student_member(mem):
+    if who == "student":
         _student_view(mem)
+    elif C.college_active(mem["college"]):
+        _dashboard(mem["college"], actor=mem["member"], owner=False)
     else:
-        _visitor_view()
+        st.subheader(f"🔒 {mem['college']['name']}")
+        st.warning("Your plan is paused or has ended. Your students, homework and results are safe. Open "
+                   "**Agreement & payments** above to pay or renew, and this dashboard opens again.")
 
 
-# ------------------------------------------------------------------ visitors
-def _visitor_info():
-    st.markdown(
-        "Each college workspace includes **two admins** (Dean and HOD / Lab instructor), student management, homework "
-        "and classwork, submission review, grades, feedback and student activity tracking. Colleges join with a "
-        "1, 2 or 3 year institutional agreement."
-    )
+# ------------------------------------------------------------------ joining a college
+def render_join(code=""):
+    """Students: join with the college's link (?join=CODE) or by typing the code."""
+    college = None
+    if code:
+        try:
+            college = C.college_by_code(code)
+        except Exception:
+            college = None
+        if not college:
+            st.warning("This joining link does not work any more. Please ask your teacher for a new one.")
+    if college:
+        st.markdown(f"### 🎓 Join {_esc(college['name'])}")
+    if not _me():
+        st.info("Log in or create a free account first. Then you only need your roll number.")
+        if st.button("Log in or sign up to join", type="primary", key="cp_join_login"):
+            from core.topbar import login_dialog
+            login_dialog()
+        return
+    with st.form("cp_join"):
+        if not college:
+            code = st.text_input("College code *", placeholder="e.g. K7M2QX9P", max_chars=12)
+        roll = st.text_input("Your roll number *", placeholder="e.g. 21BMLT045", max_chars=40)
+        if st.form_submit_button("Join my college", type="primary", width="stretch"):
+            try:
+                joined = C.join_with_code(code, roll)
+                st.session_state["auth_flash"] = ("success", f"🎓 You joined {joined['name']}.")
+                st.query_params.clear()
+                st.rerun()
+            except CollegeError as exc:
+                st.warning(str(exc))
+            except Exception:
+                st.error("Could not join right now. Please try again.")
+
 
 def _render_dashboard_preview():
     """Read-only illustrative college dashboard. No real college/student data or actions."""
@@ -290,64 +310,13 @@ def _render_dashboard_preview():
     st.caption("This preview is illustrative. Your live workspace is configured for the exact seat count you purchase.")
 
 
-def _college_preview_section():
+def render_preview():
     st.markdown("#### See how the College Dashboard works")
     st.write("Explore the sample workspace before purchasing. Previewing is free and does not create or change any real records.")
     if st.button("👀 Preview College Dashboard", type="primary", key="cp_open_dashboard_preview"):
         st.session_state["cp_show_dashboard_preview"] = True
     if st.session_state.get("cp_show_dashboard_preview"):
         _render_dashboard_preview()
-
-
-def _college_plans_hub():
-    """Colleges join through an institutional agreement."""
-    context = country_pricing.pricing_context()
-    seat_label = country_pricing.format_price(billing.college_seat_price(context), context["currency"])
-    st.markdown("#### Institutional Partnership")
-    st.markdown(f"From **{seat_label} per student per year**, with a 1, 2 or 3 year agreement.")
-    st.page_link(INSTITUTIONAL_PAGE, label="See prices, apply or open your agreement", icon="🏛️")
-
-
-def _locked_admin_view(college):
-    st.subheader("🔒 College Dashboard · Your College Hub")
-    st.caption(f"College: {college.get('name', 'Your institution')} · Live tools are locked until Premium activation.")
-    overview, preview, plans = st.tabs(["Overview", "Dashboard preview", "Plans & activation"])
-    with overview:
-        st.info("Your college workspace is not active yet. After Premium purchase and ORINNCO activation, student management, assignments, submissions and activity tools unlock here.")
-        st.markdown("**What becomes available:** Students · Homework & classwork · Submissions · Activity · Admin management.")
-    with preview:
-        _college_preview_section()
-    with plans:
-        _college_plans_hub()
-
-
-def _visitor_view():
-    overview, preview, join, plans = st.tabs(
-        ["🏫 Overview", "👀 Dashboard preview", "🎓 Join a college", "💎 College plans"]
-    )
-    with overview:
-        _visitor_info()
-        st.markdown("**Everything for your institution, in one workspace**")
-        st.markdown("- Student enrollment and seat management\n- Homework, classwork and virtual-lab practicals\n- Submission review, grades and feedback\n- Student activity and administrator access")
-    with preview:
-        _college_preview_section()
-    with join:
-        st.markdown("#### Join your college")
-        st.caption("Your teacher shares an 8-character college code. Enter it with your roll number to join.")
-        with st.form("cp_join"):
-            code = st.text_input("College code *", placeholder="e.g. K7M2QX9P", max_chars=12)
-            roll = st.text_input("Your roll number *", placeholder="e.g. 21BMLT045", max_chars=40)
-            if st.form_submit_button("Join college", type="primary"):
-                try:
-                    college = C.join_with_code(code, roll)
-                    st.success(f"You joined {college['name']}. Your Premium through the college is ready.")
-                    st.rerun()
-                except CollegeError as exc:
-                    st.warning(str(exc))
-                except Exception:
-                    st.error("Could not join right now. Please try again.")
-    with plans:
-        _college_plans_hub()
 
 
 # ------------------------------------------------------------------ owner
@@ -572,12 +541,12 @@ def _dashboard(college, actor, owner):
         unsafe_allow_html=True)
     if not C.college_active(college):
         st.error("This college's plan is paused or has ended, so its students do not have Premium now. "
-                 + ("Change it in Owner controls." if owner else "Open Institutions in the header to pay or renew."))
+                 + ("Change it in Owner controls." if owner else "Open Agreement & payments above to pay or renew."))
     if C.college_active(college):
         code_col, btn_col = st.columns([4, 1])
         code_col.markdown(f'Students can join themselves with this college code: <span class="cp-code">{college["join_code"]}</span>',
                           unsafe_allow_html=True)
-        if btn_col.button("New code", key=f"cp_code_{college['id']}", help="Make a new code. The old code stops working."):
+        if btn_col.button("New code", key=f"cp_code_{college['id']}", help="Make a new code. The old code and the old joining link stop working."):
             C.regenerate_join_code(college)
             st.rerun()
     else:
@@ -585,7 +554,8 @@ def _dashboard(college, actor, owner):
 
     names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork", "📥 Submissions",
              "📈 Activity", "👥 Admins"]
-    t = dict(zip(names, st.tabs(names, key=f"cp_tabs_{college['id']}")))
+    t = dict(zip(names, st.tabs(names, key=f"cp_tabs_{college['id']}",
+                                default=None if students else "👩‍🎓 Students")))  # a new college starts by adding students
     with t["📊 Overview"]:
         _overview(college, students, activity, subs, tasks, stats, eng)
     with t["🏆 Leaderboard"]:
@@ -599,7 +569,6 @@ def _dashboard(college, actor, owner):
     with t["📈 Activity"]:
         _activity_tab(members, activity)
     with t["👥 Admins"]:
-        st.page_link(INSTITUTIONAL_PAGE, label="Agreement, payments and renewal", icon="📄")
         st.dataframe(pd.DataFrame([{"Role": ROLE_LABELS[m["role"]], "Name": m.get("full_name") or "", "Email": m["email"],
                                     "Joined": "Yes" if m.get("user_id") else "Invited (not logged in yet)"} for m in admins]),
                      hide_index=True, width="stretch")
@@ -704,89 +673,87 @@ def _admin_leaderboard(college, eng):
                 unsafe_allow_html=True)
 
 
+def _show_added(out):
+    if out["added"]:
+        st.success(f"✅ {len(out['added'])} students added. They have access now.")
+    if out["invited"]:
+        st.info(f"✉️ {len(out['invited'])} students saved. They get access when they sign up or log in with that email.")
+    for e in out["errors"][:30]:
+        st.warning(e)
+
+
+def _add_students(college, students, by):
+    """Three easy ways: share one link, paste a list from Excel, or add one student."""
+    cid = college["id"]
+    left = max(0, int(college["seat_limit"]) - len(students))
+    st.markdown(f"#### Add students · {left} seats left")
+    done = st.session_state.pop(f"cp_added_{cid}", None)
+    if done:
+        _show_added(done)
+    link = f"{billing.site_link('institutional')}?join={college['join_code']}"
+    with st.container(border=True):
+        st.markdown("**1. Easiest: send this link to your class.** Students open it, log in and type only their roll number.")
+        st.code(link, language=None)
+        text = f"Join {college['name']} on ORINNCO virtual lab: {link}"
+        st.link_button("💬 Share on WhatsApp", "https://wa.me/?text=" + quote(text), type="primary")
+    paste, one = st.tabs(["📋 2. Paste your class list", "➕ 3. Add one student"])
+    with paste:
+        key = f"cp_people_{cid}"
+        rows = st.session_state.get(key)
+        if rows is None:
+            st.caption("Copy the rows from Excel or Google Sheets and paste them here. Name, email, roll number and class can be in any order.")
+            text = st.text_area("Class list", height=150, key=f"cp_paste_{cid}", placeholder="Riya Sharma\triya@example.com\t21BMLT045\tBMLT 2nd year")
+            file = st.file_uploader("Or choose a CSV file", type=["csv", "txt"], key=f"cp_csv_{cid}")
+            if st.button("Check the list", type="primary", key=f"cp_check_{cid}"):
+                if file is not None:
+                    raw = file.getvalue()
+                    try:
+                        text = raw.decode("utf-8-sig")
+                    except UnicodeDecodeError:
+                        text = raw.decode("cp1252", errors="replace")
+                found, errors = C.parse_people(text)
+                if found:
+                    st.session_state[key] = found
+                    st.session_state[key + "_e"] = errors
+                    st.rerun()
+                st.warning("No student with an email was found. " + " ".join(errors[:3]))
+        else:
+            for e in st.session_state.get(key + "_e", [])[:10]:
+                st.warning(e)
+            st.caption("Please check the list. You can correct any cell, add a row, or delete one.")
+            edited = st.data_editor(pd.DataFrame(rows, columns=["full_name", "email", "roll_no", "class_name"]), hide_index=True, width="stretch",
+                                    num_rows="dynamic", key=f"cp_edit_people_{cid}",
+                                    column_config={"full_name": "Name", "email": "Email", "roll_no": "Roll number", "class_name": "Class"})
+            people = [{k: str(v or "") for k, v in r.items()} for r in edited.fillna("").to_dict("records") if any(str(v or "").strip() for v in r.values())]
+            a, b = st.columns([3, 1])
+            if a.button(f"Add {len(people)} students", type="primary", width="stretch", key=f"cp_add_people_{cid}", disabled=not people):
+                try:
+                    st.session_state[f"cp_added_{cid}"] = C.add_people(college, people, by=by)
+                    st.session_state.pop(key, None)
+                    st.rerun()
+                except CollegeError as exc:
+                    st.warning(str(exc))
+            if b.button("Start again", width="stretch", key=f"cp_again_{cid}"):
+                st.session_state.pop(key, None)
+                st.rerun()
+    with one:
+        with st.form(f"cp_manual_student_{cid}", clear_on_submit=True):
+            a, b = st.columns(2)
+            row = {"full_name": a.text_input("Student name"), "email": b.text_input("Student email *"),
+                   "roll_no": a.text_input("Roll number *"), "class_name": b.text_input("Class", placeholder="e.g. BMLT 2nd year")}
+            if st.form_submit_button("Add student", type="primary", width="stretch"):
+                try:
+                    st.session_state[f"cp_added_{cid}"] = C.add_people(college, [row], by=by)
+                    st.rerun()
+                except CollegeError as exc:
+                    st.warning(str(exc))
+
+
 def _students_tab(college, students, stats, by):
     if not C.college_active(college):
         st.warning("Student enrollment is available only while the college plan is active. Complete or renew the college purchase to enable these options.")
     else:
-        st.markdown("#### Add students — choose the method that suits your college")
-        manual, bulk, upload, self_join = st.tabs([
-            "➕ Manual add", "📋 Bulk paste", "📁 CSV upload", "🔗 Student self-join"
-        ])
-        with manual:
-            with st.form(f"cp_manual_student_{college['id']}", clear_on_submit=True):
-                c1, c2 = st.columns(2)
-                full_name = c1.text_input("Student full name")
-                email = c2.text_input("Student email *")
-                c3, c4 = st.columns(2)
-                roll = c3.text_input("Roll number *")
-                cls = c4.text_input("Class / batch", placeholder="e.g. BMLT 2nd year")
-                if st.form_submit_button("Add student", type="primary"):
-                    try:
-                        result = C.add_member(college, email, role="student", full_name=full_name,
-                                              class_name=cls, by=by, roll_no=roll)
-                        st.success("Student added." if result == "added" else
-                                   "Invitation saved. Student gets college access after signing in with this email.")
-                        st.rerun()
-                    except CollegeError as exc:
-                        st.warning(str(exc))
-                    except Exception:
-                        st.error("Could not add this student. Please check the details and try again.")
-        with bulk:
-            st.caption("Paste one student per line. Format: email, roll number. You can add a whole class at once.")
-            with st.form(f"cp_add_students_{college['id']}", clear_on_submit=True):
-                emails = st.text_area("Student emails and roll numbers", height=150,
-                                      placeholder="riya@example.com, 21BMLT045\naman@example.com, 21BMLT046")
-                cls = st.text_input("Class / batch for this list (optional)", placeholder="e.g. BMLT 2nd year")
-                if st.form_submit_button("Add student list", type="primary"):
-                    out = C.add_students(college, emails, cls, by=by)
-                    if out["added"]:
-                        st.success(f"Added {len(out['added'])} students.")
-                    if out["invited"]:
-                        st.info(f"Invited {len(out['invited'])}; they receive access after signing in with the invited email.")
-                    for e in out["errors"]:
-                        st.warning(e)
-                    if out["added"] or out["invited"]:
-                        st.rerun()
-        with upload:
-            st.caption("Upload a CSV file with columns: email, roll_no. Optional columns: full_name, class_name.")
-            file = st.file_uploader("Choose student CSV", type=["csv"], key=f"cp_csv_{college['id']}")
-            if file is not None and st.button("Import CSV students", type="primary", key=f"cp_import_csv_{college['id']}"):
-                try:
-                    frame = pd.read_csv(file).fillna("")
-                    frame.columns = [str(c).strip().lower() for c in frame.columns]
-                    if not {"email", "roll_no"}.issubset(set(frame.columns)):
-                        st.error("CSV must contain email and roll_no columns.")
-                    else:
-                        added = invited = 0
-                        errors = []
-                        for _, row in frame.iterrows():
-                            try:
-                                result = C.add_member(
-                                    college, str(row["email"]), role="student",
-                                    full_name=str(row.get("full_name", "")),
-                                    class_name=str(row.get("class_name", "")), by=by,
-                                    roll_no=str(row["roll_no"]),
-                                )
-                                if result == "added":
-                                    added += 1
-                                else:
-                                    invited += 1
-                            except CollegeError as exc:
-                                errors.append(str(exc))
-                        st.success(f"CSV import complete: {added} added, {invited} invited.")
-                        for err in errors[:30]:
-                            st.warning(err)
-                        if added or invited:
-                            st.rerun()
-                except Exception:
-                    st.error("CSV could not be read. Please use a valid UTF-8 CSV with email and roll_no columns.")
-        with self_join:
-            st.caption("Students can create/sign in to their own ORINNCO account and join using the college code and their roll number.")
-            st.markdown(f"**College join code:** {college['join_code']}")
-            join_url = billing.site_link("college")
-            st.markdown(f"[Open ORINNCO College portal]({join_url})")
-            st.code(f"Portal: {join_url}\nCollege code: {college['join_code']}", language="text")
-            st.info("Share both the portal link and college code with students. They must sign in first, then choose Join your college.")
+        _add_students(college, students, by)
     if not students:
         st.caption("No students yet.")
         return
@@ -847,7 +814,7 @@ def _tasks_tab(college, students, tasks, subs, by):
                 m = machines[mi - 1] if mi else None
                 C.create_assignment(college, kind, title, instr, m and m["id"], m and m["name"], cls,
                                     dt.datetime.combine(due_d, due_t), by=by)
-                st.success("Task given. Students see it in their College portal"
+                st.success("Task given. Students see it under My college"
                            + (" and under the result of that machine." if m else "."))
                 st.rerun()
             except CollegeError as exc:
@@ -913,7 +880,7 @@ def _submissions_tab(college, members, students, tasks, subs):
             fb = g2.text_input("Feedback", placeholder="Shown to the student")
             if st.form_submit_button("Save"):
                 C.review_submission(college, these[j]["id"], grade, fb)
-                st.success("Saved. The student sees it in their College portal.")
+                st.success("Saved. The student sees it under My college.")
                 st.rerun()
     missing = [m for m in expected if m["user_id"] not in {s["user_id"] for s in these}]
     if missing:

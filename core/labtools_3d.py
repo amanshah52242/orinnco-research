@@ -11,7 +11,7 @@ import json
 import streamlit as st
 import streamlit.components.v1 as components
 
-from core.lab3d import COMMON_JS, HEAD, THREE_VERSION
+from core.lab3d import COMMON_JS, EXTRA_VERSION, HEAD, THREE_VERSION
 from core.labsound import SOUND_JS, profile_for
 
 BASE_JS = COMMON_JS.split("// ---------- lab bench")[0]
@@ -37,6 +37,7 @@ __COMMON__
 const CFG = __CFG__;
 const P = {};          // animated parts of the model
 const root = new THREE.Group(); scene.add(root);
+Object.assign(window.__LAB, {CFG, P, roots: [root]});
 const BODYC = CFG.color || 0xe2e8f0;
 const dark = mat(0x1f2937, 0.4, 0.5), steel = mat(0xcbd5e1, 0.8, 0.25), blackM = mat(0x0f172a, 0.3, 0.6);
 const G = () => new THREE.Group();
@@ -494,17 +495,23 @@ def page(cfg, height):
                 "e.style.display='flex';e.style.background='rgba(11,16,34,.92)';"
                 "e.textContent='3D could not load (WebGL or internet blocked). The tutorial and test below still work.';}},6000);</script>")
     body = BODY.replace("__COMMON__", BASE_JS + SOUND_JS).replace("__CFG__", json.dumps(cfg))
-    return (HEAD + EXTRA_CSS + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION)
+    return (HEAD + EXTRA_CSS + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION).replace("__XV__", EXTRA_VERSION)
 
 
 def render(m, steps, settings=(), result=None, autoplay=False, height=500, intro=""):
     """Show the 3D machine with its guided procedure."""
-    cfg = dict(arch=m["arch"], color=m.get("color", 0xe2e8f0), name=m["name"], icon=m.get("cat_icon", "🧪"), domains=m["domains"][:4],
+    cfg = dict(id=m["id"], key=f"{m['id']}--0", simpage=m.get("sim"), arch=m["arch"], color=m.get("color", 0xe2e8f0), name=m["name"], icon=m.get("cat_icon", "🧪"), domains=m["domains"][:4],
                kind=m["kind"], mode=m.get("mode"), d=m.get("d", 0.01), chamber=bool(m.get("chamber")),
                steps=[dict(text=s["text"], act=s["act"], why=s.get("why", "")) for s in steps],
                settings=list(settings)[:6], short=m["name"][:18].upper(), autoplay=bool(autoplay),
                result1=(result or {}).get("line1", ""), result2=(result or {}).get("line2", ""),
                runLabel=f"{m['name']} running…", sound=profile_for(m), intro=intro or "Press 'Do next step' or 'Auto demo' and I will guide you.")
+    if height == 470 and hasattr(st, "iframe"):  # COST: the page comes from orinnco.com; the server sends only its settings
+        from core.static_lab import view_url
+        url = view_url(cfg)
+        if url:
+            st.iframe(url, height=height + 4)
+            return
     html = page(cfg, height)
     if hasattr(st, "iframe"):
         st.iframe(html, height=height + 4)

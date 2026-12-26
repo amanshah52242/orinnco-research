@@ -616,7 +616,7 @@ def confirm_college_payment_link(link_id, activate=True, _again=False):
         f"Billing contact: {order.get('buyer_name')} <{order.get('buyer_email')}> {order.get('phone') or ''}\n"
         f"Dean / admin: {order.get('dean_name') or '-'} <{order.get('dean_email')}>\n"
         f"Second admin: {order.get('second_admin_name') or '-'} <{order.get('second_admin_email') or '-'}>\n\n"
-        + ("The college workspace is active. The admins can sign in with these emails and open the College portal."
+        + ("The college workspace is active. The admins can sign in with these emails and open Institutions at the top of ORINNCO."
            if result == "activated" else
            "The payment is verified, but the college could not be switched on automatically:\n" + problem +
            "\n\nOpen Admin > Payments > College plan orders and press Activate after fixing it."))

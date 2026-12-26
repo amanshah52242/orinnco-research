@@ -1,9 +1,4 @@
+"""Old address /college: everything for colleges is on the Institutional page now (/institutional)."""
 import streamlit as st
 
-from core.college_ui import render_page
-
-if not st.session_state.get("sb_user"):
-    st.info("Please log in or create a free account to use the College portal.")
-    st.stop()
-
-render_page()
+st.switch_page("institutional.py", query_params=dict(st.query_params))

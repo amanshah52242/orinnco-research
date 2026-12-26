@@ -12,16 +12,23 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 logging.disable(logging.WARNING)
 
-from core import lab3d, labtools_hands as H  # noqa: E402
+from core import lab3d, labtools_3d as V, labtools_hands as H  # noqa: E402
 from core.labdata import MACHINES  # noqa: E402
 from core.labtools_tests import tests_for  # noqa: E402
-from core.static_lab import cfg_text, digest  # noqa: E402
+from core.static_lab import cfg_text, digest, fingerprint  # noqa: E402
 
 OUT = os.path.join(ROOT, "docs", "lab")
-NOINDEX = '<meta charset="utf-8"><meta name="robots" content="noindex">'
+NOINDEX = '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">'
 LOAD_CFG = ('await (async () => { const q = new URLSearchParams(location.search); '
             'const r = await fetch("cfg/" + encodeURIComponent(q.get("c") || "") + ".json?v=" + encodeURIComponent(q.get("v") || "")); '
             'if (!r.ok) throw new Error("settings not found"); return r.json(); })()')
+
+VIEW_CFG = ('(() => { addEventListener("hashchange", () => location.reload()); '
+            'return JSON.parse(decodeURIComponent(location.hash.slice(3))); })()')
+
+
+def m_has_settings(text):
+    return bool(json.loads(text)["hands"]["params"])
 
 
 def write(path, text):
@@ -45,7 +52,11 @@ def main():
     assert marker in engine
     engine = add_noindex(engine.replace(marker, LOAD_CFG))
     changed += write(os.path.join(OUT, "hands.html"), engine)
-    manifest = {"engine": digest(engine), "hands": {}, "sim": {}}
+    view = V.page({"__STATIC__": 1}, 470)
+    assert marker in view
+    view = add_noindex(view.replace(marker, VIEW_CFG))
+    changed += write(os.path.join(OUT, "view.html"), view)
+    manifest = {"engine": digest(engine), "view": digest(view), "source": fingerprint(), "hands": {}, "sim": {}}
     keep = set()
     for m in MACHINES:
         if m.get("sim"):
@@ -57,7 +68,11 @@ def main():
             path = os.path.join(OUT, "cfg", key + ".json")
             keep.add(path)
             changed += write(path, text)
-    for path in glob.glob(os.path.join(OUT, "cfg", "*.json")):
+            if m_has_settings(text):
+                path = os.path.join(OUT, "var", key + ".json")
+                keep.add(path)
+                changed += write(path, cfg_text(H.variants(m, ti)))
+    for path in glob.glob(os.path.join(OUT, "cfg", "*.json")) + glob.glob(os.path.join(OUT, "var", "*.json")):
         if path not in keep:
             os.remove(path)
             changed += 1

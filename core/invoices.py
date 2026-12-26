@@ -185,7 +185,7 @@ def college_receipt_pdf(order, payment_id=""):
              _plain(order.get("city"), 60)]
     notes = [f"These {seats} seats are added to your running agreement for its remaining {days} days." if extra else
              f"This college plan gives premium access to up to {seats} students for {days} days and does not renew "
-             "automatically. Your college admins add and manage students in the College portal."]
+             "automatically. Your college admins add and manage students on the Institutional page."]
     return _receipt(
         receipt_no=_receipt_no(order.get("id") or order.get("reference_id") or "ORINNCO"),
         paid=order.get("paid_at") or order.get("created_at"),

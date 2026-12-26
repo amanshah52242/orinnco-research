@@ -9,6 +9,7 @@ these functions:
 - a student sees only their own college's tasks and their own submissions.
 Students and admins of an active college get Premium through it (subscriptions.plan = 'college').
 """
+import csv
 import datetime as dt
 import json
 import logging
@@ -494,6 +495,140 @@ def add_students(college, text, class_name="", by=""):
             if "seats are used" in str(exc):
                 break
     return out
+
+
+_HEADERS = {"email": ("email", "e-mail", "mail"), "roll_no": ("roll", "enrol", "enroll", "registration", "reg no", "student id"),
+            "full_name": ("name", "student"), "class_name": ("class", "batch", "course", "section", "year", "semester")}
+
+
+def _cells(line):
+    """One pasted line -> its cells (Excel and Google Sheets paste tabs; CSV files use commas or semicolons)."""
+    if "\t" in line:
+        cells = line.split("\t")
+    elif "," in line or ";" in line:
+        cells = next(csv.reader([line], delimiter="," if "," in line else ";"), [])
+    else:
+        cells = re.split(r"\s{2,}", line)
+        if len(cells) == 1:
+            cells = line.split()
+            mail = next((i for i, c in enumerate(cells) if valid_email(clean_email(c))), None)
+            if mail is not None and len(cells) > 3:  # "Riya Sharma riya@x.in 21BMLT045"
+                cells = [" ".join(cells[:mail]), cells[mail], " ".join(cells[mail + 1:])]
+    return [c.strip().strip('"').strip() for c in cells]
+
+
+def parse_people(text):
+    """A pasted list or CSV text -> ([{email, roll_no, full_name, class_name}], [message]). Columns can be in any order,
+    with or without a heading line. Nothing is saved here."""
+    lines = [x for x in (text or "").lstrip("\ufeff").splitlines() if x.strip()]
+    rows, errors, columns = [], [], None
+    for n, line in enumerate(lines, 1):
+        cells = _cells(line)
+        if n == 1 and not any(valid_email(clean_email(c)) for c in cells):
+            found = {}
+            for i, cell in enumerate(cells):
+                low = cell.lower()
+                key = next((k for k, words in _HEADERS.items() if k not in found.values() and any(w in low for w in words)), None)
+                if key:
+                    found[i] = key
+            if "email" in found.values():
+                columns = found
+                continue
+        row = {"full_name": "", "email": "", "roll_no": "", "class_name": ""}
+        if columns:
+            for i, key in columns.items():
+                row[key] = cells[i] if i < len(cells) else ""
+        else:
+            rest = []
+            for cell in filter(None, cells):
+                if not row["email"] and valid_email(clean_email(cell)):
+                    row["email"] = cell
+                elif not row["roll_no"] and re.search(r"\d", cell) and " " not in cell:
+                    row["roll_no"] = cell
+                elif not row["full_name"] and not re.search(r"\d", cell):
+                    row["full_name"] = cell
+                else:
+                    rest.append(cell)
+            if rest and not row["roll_no"] and re.search(r"\d", rest[0]):
+                row["roll_no"] = rest.pop(0)
+            row["class_name"] = " ".join(rest)
+        row["email"] = clean_email(row["email"])
+        if not valid_email(row["email"]):
+            errors.append(f"Line {n}: no email found ({line.strip()[:60]}).")
+            continue
+        rows.append(row)
+    return rows, errors
+
+
+def add_people(college, rows, by=""):
+    """Add a whole class with few database calls. rows: dicts from parse_people (roll number needed).
+    Returns {'added': [...], 'invited': [...], 'errors': [message, ...]}; good rows are saved even if others have a problem."""
+    if not college_active(college):
+        raise CollegeError("Students can be added only while the plan is active.")
+    out = {"added": [], "invited": [], "errors": []}
+    members = list_members(college["id"])
+    rolls = {(m.get("roll_no") or "").lower() for m in members}
+    left = int(college["seat_limit"]) - seats_used(college["id"], members)
+    emails = list({clean_email(r.get("email")) for r in rows})
+    taken = {}
+    for i in range(0, len(emails), 100):
+        for m in _rows(_db().table("college_members").select("email,college_id").in_("email", emails[i:i + 100])):
+            taken[m["email"]] = m["college_id"]
+    try:
+        users = _users_by_email()
+    except Exception as exc:
+        log.warning("user list not read: %s", exc)
+        users = {}
+    new = []
+    for r in rows:
+        email, roll = clean_email(r.get("email")), clean_roll(r.get("roll_no"))
+        problem = None
+        if not valid_email(email):
+            problem = f"'{email}' is not a valid email."
+        elif email in taken:
+            problem = f"{email} is already in {'this' if taken[email] == college['id'] else 'another'} college."
+        elif not roll:
+            problem = f"{email}: roll number is missing."
+        elif not ROLL_RE.match(roll):
+            problem = f"{email}: roll number '{roll}' is not valid."
+        elif roll.lower() in rolls:
+            problem = f"{email}: roll number {roll} is already used."
+        elif len(new) >= left:
+            out["errors"].append(f"All {college['seat_limit']} seats are used, so {email} and the students after it were not added.")
+            break
+        if problem:
+            out["errors"].append(problem)
+            continue
+        taken[email] = college["id"]
+        rolls.add(roll.lower())
+        user = users.get(email)
+        new.append({"college_id": college["id"], "email": email, "role": "student", "user_id": user["id"] if user else None, "roll_no": roll,
+                    "full_name": ((r.get("full_name") or "").strip() or (user or {}).get("name") or "")[:120] or None,
+                    "class_name": (r.get("class_name") or "").strip()[:80] or None, "added_by": (by or "")[:150] or None})
+    for i in range(0, len(new), 200):
+        batch = new[i:i + 200]
+        try:
+            _db().table("college_members").insert(batch).execute()
+        except Exception as exc:
+            log.warning("student batch not saved: %s", exc)
+            out["errors"].append(f"{len(batch)} students could not be saved. Please try the list again.")
+            continue
+        for m in batch:
+            if m["user_id"]:
+                _grant_college_plan(m["user_id"], college)
+                _log(m["user_id"], college["id"], "joined_college", None, college["name"])
+            out["added" if m["user_id"] else "invited"].append(m["email"])
+    clear_caches()
+    return out
+
+
+def college_by_code(code):
+    """The active college behind a join code or link, or None."""
+    code = re.sub(r"[^A-Za-z0-9]", "", code or "").upper()
+    if len(code) < 6:
+        return None
+    rows = _rows(_db().table("colleges").select("*").eq("join_code", code).limit(1))
+    return rows[0] if rows and college_active(rows[0]) else None
 
 
 def update_member(college, member_id, class_name=None, full_name=None, roll_no=None):

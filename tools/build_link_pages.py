@@ -18,7 +18,7 @@ PAGES = {
     "login": ("/?auth=login", "Opening ORINNCO log in"),
     "signup": ("/?auth=signup", "Opening ORINNCO sign up"),
     "plans": ("/pricing", "Opening ORINNCO plans"),
-    "college": ("/college", "Opening the ORINNCO College portal"),
+    "college": ("/institutional", "Opening ORINNCO for colleges"),
     "institutional": ("/institutional", "Opening ORINNCO Institutional Partnership"),
     "verify": ("verify", "Checking the certificate"),
 }

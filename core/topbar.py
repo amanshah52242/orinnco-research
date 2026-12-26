@@ -479,7 +479,11 @@ def render_topbar():
                 on_change=_search_changed,
             )
 
-        if st.button("🏛️ Institutions", key="topbar_institutional", help="Institutional Partnership: plans and agreements for colleges"):
+        label, tip = "🏛️ Institutions", "Institutional Partnership: plans and agreements for colleges"
+        if user:  # a college member sees their own college here
+            from core.college_ui import header_label
+            label, tip = header_label() or (label, tip)
+        if st.button(label, key="topbar_institutional", help=tip):
             open_target(("page", "institutional.py"))
 
         if user:

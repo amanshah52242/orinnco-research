@@ -6,11 +6,32 @@ instructions (as text, and spoken aloud if voice is on), says when a step is
 wrong, gives hints, and plays machine sounds while it runs.
 These are learning SIMULATIONS. three.js is loaded from the jsDelivr CDN.
 """
+import hashlib
+import json
+import os
+
 import streamlit as st
 import streamlit.components.v1 as components
 
 THREE_VERSION = "0.170.0"
 HEIGHT = 580
+_EXTRA_FILES = ("extra.js", "parts.js", "lang.js", "hi.js")
+
+
+def _extra_version():
+    """Version of the browser-side features in docs/lab (look inside, fault finding, languages ...)."""
+    h = hashlib.sha256()
+    for name in _EXTRA_FILES:
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "lab", name)
+        try:
+            with open(path, "rb") as f:
+                h.update(f.read())
+        except OSError:
+            pass
+    return h.hexdigest()[:10]
+
+
+EXTRA_VERSION = _extra_version()
 
 HEAD = """
 <style>
@@ -98,6 +119,7 @@ const mat = (c, m=0.3, r=0.5) => new THREE.MeshStandardMaterial({color:c, metaln
 const glassMat = (c=0xe0f2fe, o=0.45) => new THREE.MeshStandardMaterial({color:c, transparent:true, opacity:o, roughness:0.1});
 const at = (m, x, y, z, rx=0, ry=0, rz=0) => { m.position.set(x, y, z); m.rotation.set(rx, ry, rz); return m; };
 const $ = id => document.getElementById(id);
+const XT = window.__X = {busy: false};   // switches used by docs/lab/extra.js
 const msg = t => { const m = $('msg'); if (m) m.innerHTML = t; };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 let _lt = 0;
@@ -168,21 +190,23 @@ const Tutor = (() => {
     + '<div id="rwrap"><span id="rlabel"></span><div id="rbar"><i></i></div></div><details><summary>All steps</summary><ol id="tlist"></ol></details>';
   wrap.appendChild(el);
   setInterval(() => { if (steps.length) api.check(undefined, true); }, 600);
-  let steps = [], i = 0, voice = true, idle = null, lastSaid = '';
+  let steps = [], i = 0, voice = true, idle = null, lastSaid = '', lastFb = ['', ''];
+  const TR = t => window.__tr ? window.__tr(t) : t;   // the student's language (docs/lab/extra.js)
   const vbtn = $('tvoice'), sbtn = $('tsound');
   vbtn.onclick = () => { voice = !voice; vbtn.textContent = voice ? '🔊 Voice' : '🔇 Voice'; if (!voice && window.speechSynthesis) speechSynthesis.cancel(); else speak(lastSaid); };
   sbtn.onclick = () => { Sound.on = !Sound.on; sbtn.textContent = Sound.on ? '🎵 Sound' : '🔕 Sound'; };
-  function speak(t) {
-    lastSaid = t; if (!voice || !window.speechSynthesis || !t) return;
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{N}\s.,!?:;%°µ()\/+-]/gu, ' '));
-          u.lang = 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
+  function speak(t, lang) {
+    if (!lang) lastSaid = t; if (!voice || !window.speechSynthesis || !t) return;
+    if (!lang && window.__say) { const s = window.__say(t); t = s.t; lang = s.lang; }
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/[^\p{L}\p{M}\p{N}\s.,!?।:;%°µ()\/+-]/gu, ' '));
+          u.lang = lang || 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
   }
   function render() {
-    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${s.text}</li>`).join('');
-    $('tstep').textContent = i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.';
+    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${TR(s.text)}</li>`).join('');
+    $('tstep').textContent = TR(i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.');
     el.querySelector('#tbar i').style.width = (steps.length ? i / steps.length * 100 : 0) + '%';
   }
-  function fb(t, kind) { const f = $('tfb'); f.textContent = t; f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
+  function fb(t, kind) { const f = $('tfb'); lastFb = [t, kind]; f.textContent = TR(t); f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
   function resetIdle() {
     clearTimeout(idle);
     if (i < steps.length) idle = setTimeout(() => { const h = steps[i].hint || steps[i].text; fb('💡 Hint: ' + h, 'hint'); speak('Hint. ' + h); }, 25000);
@@ -207,9 +231,20 @@ const Tutor = (() => {
       if (frac != null) { $('rlabel').textContent = label || ''; el.querySelector('#rbar i').style.width = clamp(frac, 0, 1) * 100 + '%'; }
     },
     get step() { return i; },
+    get finished() { return steps.length > 1 && i >= steps.length; },
+    say(t, lang) { speak(t, lang); },
+    refresh() { render(); if (lastFb[0]) $('tfb').textContent = TR(lastFb[0]); },
   };
   return api;
 })();
+
+// ---------- extra features (docs/lab/extra.js, runs in the browser; without it the machine works as before) ----------
+window.__LAB = {THREE, scene, camera, renderer, controls, wrap, Tutor, Sound, X: XT, ground: [floor, grid], ready: () => typeof Bench === 'undefined' || Bench.ready};
+setTimeout(() => {
+  const m = /^\/lab\/(sim\/)?([\w-]+)\.html$/.exec(location.pathname);
+  if (m && m[1]) window.__LAB.sim = m[2]; else if (window.__SIM) window.__LAB.sim = window.__SIM;
+  import((m ? location.origin + '/lab/' : 'https://orinnco.com/lab/') + 'extra.js?v=__XV__').then(x => x.start(window.__LAB)).catch(e => console.warn('extras not loaded', e));
+}, 60);
 
 // a small LCD screen drawn on a canvas texture
 function makeScreen(w, h, color=0x4ade80) {
@@ -495,7 +530,7 @@ let lidClosed = false, speed = 0, target = 0, unbalancedRun = false, rpmTouched 
 const RUN_SECONDS = 12;   // a 5-minute spin shown in 12 seconds
 lid.rotation.x = -1.9;
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-renderer.domElement.addEventListener('click', e => {
+renderer.domElement.addEventListener('click', e => { if (XT.busy) return;
   const r = renderer.domElement.getBoundingClientRect();
   mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(mouse, camera);
@@ -1047,7 +1082,7 @@ function wiresShow() {
   wires.forEach(m => m.visible = connected);
 }
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-renderer.domElement.addEventListener('click', e => {
+renderer.domElement.addEventListener('click', e => { if (XT.busy) return;
   const r = renderer.domElement.getBoundingClientRect();
   mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
   const hit = ray.intersectObjects(wells)[0]; if (!hit) return;
@@ -1318,7 +1353,7 @@ window.__lab3d = {camera, spots};
 let order = 0, cleaned = false, relaxed = false, recording = false, recorded = 0, phaseT = 0, x = 0, lastBeat = 0;
 function showCur() { $('cur').textContent = order < 10 ? SPOTS[order][0] : 'all placed ✓'; $('curtxt').textContent = order < 10 ? SPOTS[order][1] : ''; }
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-renderer.domElement.addEventListener('click', e => {
+renderer.domElement.addEventListener('click', e => { if (XT.busy) return;
   const r = renderer.domElement.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
   const hit = ray.intersectObjects(spots)[0]; if (!hit || order >= 10) return;
   if (!cleaned) return Tutor.wrong('Clean the skin first. Oil and sweat give a noisy trace.');
@@ -1506,7 +1541,8 @@ def machine_page(name, height=HEIGHT):
     fallback = ("<script>setTimeout(()=>{if(!window.__lab3d_ok){const e=document.getElementById('err');"
                 "e.style.display='flex';e.style.background='rgba(11,16,34,.92)';"
                 "e.textContent='3D could not load (WebGL or internet blocked). Please check your connection and reload the page.';}},6000);</script>")
-    return (HEAD + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION)
+    name_js = f"<script>window.__SIM={json.dumps(name)}</script>"
+    return (HEAD + name_js + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION).replace("__XV__", EXTRA_VERSION)
 
 
 def render_machine(name, height=HEIGHT):
@@ -1514,7 +1550,7 @@ def render_machine(name, height=HEIGHT):
     st.caption("🧑‍🏫 The tutor (bottom right) guides you step by step. Click 🔊 Voice to hear it, 🎵 Sound for machine sounds.")
     if height == HEIGHT and hasattr(st, "iframe"):  # COST: the page comes from orinnco.com, not this server
         from core.static_lab import sim_url
-        url = sim_url(name, lambda: machine_page(name, height))
+        url = sim_url(name)
         if url:
             st.iframe(url, height=height + 4)
             return

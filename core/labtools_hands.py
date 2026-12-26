@@ -24,7 +24,7 @@ import streamlit.components.v1 as components
 
 from core import labtools_3d, labtools_sim as sim
 from core import labtools_sim2, labtools_sim3  # noqa: F401  (register test kinds)
-from core.lab3d import HEAD, THREE_VERSION
+from core.lab3d import EXTRA_VERSION, HEAD, THREE_VERSION
 from core.labdata import BY_ID
 from core.labsound import SOUND_JS, profile_for
 from core.labtools_practical import conclusion
@@ -178,6 +178,28 @@ def hands_data(mid, ti):
                           steps=[dict(text=s["text"], act=s["act"], why=s.get("why", "")) for s in setup["steps"]]))
 
 
+def variants(m, ti=0):
+    """What wrong settings do: for every sample and setting, the test model's result with that setting too low and too high
+    (or with each other choice). Only the build tool calls this; the browser loads the saved file when it is needed."""
+    vm = tests_for(m)[ti][1]
+    data, out = hands_data(m["id"], ti), {}
+    for smp in data["samples"]:
+        right, per = data["targets"][smp], {}
+        for p in data["params"]:
+            t = right[p["key"]]
+            if p["type"] == "select":
+                values = [o for o in p["options"] if o != t][:5]
+            else:
+                values = [v for v in (_snap((p["lo"] + t) / 2, p), _snap((t + p["hi"]) / 2, p), p["lo"], p["hi"]) if v != t]
+            rows = []
+            for v in dict.fromkeys(values):
+                r = _pack(vm, smp, sim.run_test(vm, smp, dict(right, **{p["key"]: v}), 1))
+                rows.append({"v": v, "r": r})
+            per[p["key"]] = rows
+        out[smp] = per
+    return _jsonable(out)
+
+
 # ---------------------------------------------------------------------------------------------
 # page
 # ---------------------------------------------------------------------------------------------
@@ -241,7 +263,7 @@ const ORDER = ['ppe', 'power', 'calibrate', 'tare', 'open', 'oil', 'flame', 'loa
 const used = new Set(CFG.steps.map(s => s.act));
 if (P.door) { used.add('open'); used.add('close'); }
 const done = CFG.steps.map(() => false);
-let cur = 0, autoOn = false, autoT = 0, mistakes = 0, wrongHere = 0, t0 = 0, started = false, runWas = false;
+let shown = null, cur = 0, autoOn = false, autoT = 0, mistakes = 0, wrongHere = 0, t0 = 0, started = false, runWas = false;
 function doStep() {}
 const vals = {};
 const smp = $('smp');
@@ -286,6 +308,7 @@ function mistake(t) {
   if (wrongHere >= 2 && cur < CFG.steps.length) { unhl(); const b = btn(CFG.steps[cur].act); if (b) b.classList.add('hl'); }
 }
 function settingsOk(act) {
+  if (XT.real) return true;   // real results mode: the setting is used as it is
   const tg = H.targets[smp.value] || {};
   for (const p of H.params) {
     const v = vals[p.key], want = tg[p.key];
@@ -311,9 +334,9 @@ function press(act) {
   }
   if (cur === H.check && !settingsOk(act)) return;
   if (act === 'read' && S.running > 0) { Tutor.warn('The run is not finished yet. Wait for it to complete, then read the result.'); return; }
-  if (act === 'read') { const r = H.results[smp.value]; CFG.result1 = r.line1; CFG.result2 = r.line2; }
+  if (act === 'read') { const r = shown = (XT.result && XT.result(smp.value, vals)) || H.results[smp.value]; CFG.result1 = r.line1; CFG.result2 = r.line2; }
   (A[act] || A.set)();
-  if (act === 'start') started = true;
+  if (act === 'start') { started = true; if (XT.onStart) XT.onStart(vals); }
   if (act === 'load') smp.disabled = true;
   done[cur] = true; cur++; wrongHere = 0; unhl();
   const b = btn(act); if (b) { b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 900); }
@@ -323,7 +346,7 @@ function press(act) {
   if (cur >= CFG.steps.length) finish();
 }
 function showResult() {
-  const r = H.results[smp.value], el = $('res');
+  const r = shown || H.results[smp.value], el = $('res');
   el.innerHTML = `<h4><span>📊 Result: ${smp.value}</span><button id="rx">✕</button></h4><div><b>${r.headline}</b></div>`
     + `<span class="pill ${r.level}">${r.level === 'good' ? '✅ Good' : r.level === 'warn' ? '⚠️ Check' : '❌ Problem'}</span> ${r.verdict}`
     + (r.metrics.length ? '<table>' + r.metrics.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') + '</table>' : '')
@@ -333,9 +356,11 @@ function showResult() {
 }
 function finish() {
   const secs = Math.round((performance.now() - t0) / 1000), mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
-  const grade = mistakes === 0 ? '🏆 Excellent, no mistakes!' : mistakes <= 2 ? '👍 Good, a few mistakes.' : '🔁 Practise again to make fewer mistakes.';
+  const off = XT.real && shown && shown !== H.results[smp.value];
+  const grade = off ? '🔎 The steps were right, but a setting was not. Read the note above, correct it and repeat.' : mistakes === 0 ? '🏆 Excellent, no mistakes!' : mistakes <= 2 ? '👍 Good, a few mistakes.' : '🔁 Practise again to make fewer mistakes.';
   const html = `<div class="score">🏁 Practical complete: ${CFG.steps.length} steps · ${mistakes} mistake${mistakes === 1 ? '' : 's'} · ${mm}:${ss}<br>${grade}</div>`;
   if ($('score')) $('score').innerHTML = html; else { $('res').innerHTML = html; $('res').style.display = 'block'; }
+  if (XT.onFinish) XT.onFinish(mistakes);
   status(grade); S.power = false;   // practical over: the machine is switched off
 }
 function steps() {
@@ -343,6 +368,7 @@ function steps() {
     hint: (k === H.check ? 'Set the machine as the protocol card says, then ' : '') + `press “${LBL[s.act]}”. ` + (s.why || '')}));
 }
 function reset() {
+  shown = null; if (XT.onReset) XT.onReset();
   done.fill(false); cur = 0; mistakes = 0; wrongHere = 0; t0 = 0; started = false; unhl(); smp.disabled = false;
   Object.assign(S, {power: false, open: false, loaded: false, running: 0, done: false, flame: false, fillT: 0, ppe: false});
   if (P.sample) P.sample.visible = false; if (P.flame) P.flame.visible = false; if (P.bands) P.bands.visible = false; if (P.lamp) P.lamp.emissive.setHex(0); draw('', '', '');
@@ -369,12 +395,13 @@ function partAt(e) {
 renderer.domElement.addEventListener('pointerdown', e => { downXY = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointermove', e => { renderer.domElement.style.cursor = partAt(e) ? 'pointer' : ''; });
 renderer.domElement.addEventListener('pointerup', e => {
-  if (!downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 6) return;
+  if (XT.busy || !downXY || Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]) > 6) return;
   const part = partAt(e);
   if (part === 'door') press(S.open ? 'close' : 'open');
   else if (part === 'screen') press(!S.power && used.has('power') && CFG.steps[cur] && CFG.steps[cur].act === 'power' ? 'power' : 'read');
 });
 if (P.doorClosedStart === false) S.open = true;
+Object.assign(window.__LAB, {H, smp, reset, LBL});
 initVals(); protocol();
 Tutor.set(steps(), `This is the ${CFG.name}. ${CFG.intro} Choose the sample, then do every step yourself with the action buttons.`);
 __ANIM__
@@ -388,14 +415,14 @@ def page(cfg, height=HEIGHT):
                 "e.textContent='3D could not load (WebGL or internet blocked). The Use the machine and Tutorial tabs still work.';}},6000);</script>")
     js_build = JS_BUILD.replace("__COMMON__", labtools_3d.BASE_JS + SOUND_JS).replace("__CFG__", json.dumps(cfg))
     body = BODY.replace("__BUILD__", js_build).replace("__ACTIONS__", JS_ACTIONS).replace("__ANIM__", JS_ANIM)
-    return (HEAD + labtools_3d.EXTRA_CSS + CSS + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION)
+    return (HEAD + labtools_3d.EXTRA_CSS + CSS + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION).replace("__XV__", EXTRA_VERSION)
 
 
 def config(m, ti=0):
     """The page settings for one machine and test (also used by the tests)."""
     label, vm = tests_for(m)[ti]
     data = hands_data(m["id"], ti)
-    return dict(arch=vm["arch"], color=vm.get("color", 0xe2e8f0), name=vm["name"], icon=vm.get("cat_icon", "🧪"), domains=vm["domains"][:4],
+    return dict(id=m["id"], key=f"{m['id']}--{ti}", arch=vm["arch"], color=vm.get("color", 0xe2e8f0), name=vm["name"], icon=vm.get("cat_icon", "🧪"), domains=vm["domains"][:4],
                 kind=vm["kind"], mode=vm.get("mode"), d=vm.get("d", 0.01), chamber=bool(vm.get("chamber")),
                 steps=data["steps"], settings=[], short=vm["name"][:18].upper(), autoplay=False, result1="", result2="",
                 runLabel=f"{vm['name']} running…", sound=profile_for(vm), intro=f"Test: {label}.", hands=data)
@@ -414,7 +441,7 @@ def render(m, prefix, height=HEIGHT):
     url = None
     if height == HEIGHT and hasattr(st, "iframe"):  # COST: the page comes from orinnco.com, not this server
         from core.static_lab import hands_url
-        url = hands_url(m["id"], ti, lambda: config(m, ti))
+        url = hands_url(m["id"], ti)
     if url:
         st.iframe(url, height=height + 4)
         return

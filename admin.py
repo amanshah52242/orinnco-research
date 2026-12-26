@@ -913,7 +913,7 @@ if admin_section == admin_sections[8]:
         st.caption("Turn platform sections on or off. Keep them ON unless you are doing maintenance.")
         feature_rows = [
             ("feature_lab_tools", "🧪 Laboratory Tools", "Show or hide Laboratory Tools for everyone."),
-            ("feature_college_portal", "🏫 College Portal", "Show or hide the College Portal for everyone."),
+            ("feature_college_portal", "🏫 College dashboards", "Show or hide the college dashboards on the Institutional page."),
             ("feature_ai_assistant", "🤖 AI Research Assistant", "Show or hide the AI Assistant for everyone."),
         ]
         for key, label, help_text in feature_rows:

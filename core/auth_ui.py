@@ -192,7 +192,7 @@ def _complete_pending_college_join():
     except Exception as exc:
         st.session_state["auth_flash"] = (
             "warning", f"Your ORINNCO account is ready, but college joining could not be completed: {exc} "
-                       "Open College portal after signing in and try Join your college."
+                       "Open Institutions at the top and use Join your college."
         )
         st.session_state.pop("pending_college_join", None)
 
@@ -251,10 +251,11 @@ def render_auth_forms(prefix="auth"):
                                     autocomplete="new-password")
             st.markdown("**Joining through your college?**")
             college_code = st.text_input("College joining code (optional)", key=f"{prefix}_signup_college_code",
+                                         value=(st.query_params.get("join") or "")[:12],
                                          placeholder="Enter the 8-character code shared by your college", max_chars=12)
             roll_no = st.text_input("College roll number (optional)", key=f"{prefix}_signup_roll_no",
                                     placeholder="e.g. 21BMLT045", max_chars=40)
-            st.caption("Already have an ORINNCO account? Sign in first, then open College portal → Join your college.")
+            st.caption("Already have an ORINNCO account? Sign in first, then open Institutions → Join your college.")
             agree = st.checkbox("I agree to the Terms & Conditions and Privacy Policy", key=f"{prefix}_signup_agree")
             submitted = st.form_submit_button("Create free account", type="primary", width="stretch")
         if submitted:

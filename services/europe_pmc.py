@@ -46,6 +46,21 @@ def calculate_relevance(query, title, abstract):
     return score
 
 
+def journal_name(item):
+    """Journal title of a Europe PMC record.
+    'core' results keep it in journalInfo.journal.title ('lite' results use journalTitle);
+    preprints and books name their publisher instead."""
+    journal = (item.get("journalInfo") or {}).get("journal") or {}
+    book = item.get("bookOrReportDetails") or {}
+    return clean_text(
+        item.get("journalTitle")
+        or journal.get("title")
+        or journal.get("medlineAbbreviation")
+        or book.get("publisher")
+        or "Unknown"
+    )
+
+
 def search_papers(query, page_size=DEFAULT_PAGE_SIZE):
 
     if not query or not query.strip():
@@ -105,7 +120,7 @@ def search_papers(query, page_size=DEFAULT_PAGE_SIZE):
                 papers.append({
                     "title": title,
                     "authors": item.get("authorString", "Unknown"),
-                    "journal": item.get("journalTitle", "Unknown"),
+                    "journal": journal_name(item),
                     "year": item.get("pubYear"),
                     "doi": doi,
                     "abstract": abstract,

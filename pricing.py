@@ -45,7 +45,8 @@ def handle_razorpay_return():
         st.balloons()
         st.success("🎉 Payment verified and your **college workspace is active**.")
         st.info("The Dean / admin signs in to ORINNCO with the admin email given in the form (or signs up with it) "
-                "and opens **🏫 College portal** to add students and share the college join code.")
+                "and opens **🏫 College portal** to add students and share the college join code. "
+                "The agreement and receipt are in your private agreement link.")
     elif college_order and result == "paid":
         st.success("🎉 Payment verified. ORINNCO is finishing your college workspace set-up and will contact the "
                    f"billing email shortly. Questions: **{mail}**.")
@@ -62,11 +63,21 @@ def handle_razorpay_return():
         st.warning(f"We could not find this payment in ORINNCO. If money was taken, email **{mail}** with your receipt.")
     else:
         st.warning(f"Razorpay says this payment is **{result}**. If money was taken, wait a minute and refresh this page.")
-    if college_order:
-        for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount", "college_checkout_currency",
-                    "college_checkout_plan", "college_checkout_seats"):
-            st.session_state.pop(key, None)
     st.query_params.clear()
+
+
+def lookup_partner(partner_id):
+    from core.institution import lookup_partner as find
+    return find(partner_id)
+
+
+def show_partner(p, partner_id):
+    until = billing._parse_time(p["until"]).astimezone(billing.IST)
+    who = html.escape(p["name"]) + (f", {html.escape(p['city'])}" if p["city"] else "")
+    if p["valid"]:
+        st.success(f"✅ **Valid ORINNCO partner {html.escape(partner_id.upper())}:** {who} · valid until {until:%d %b %Y}")
+    else:
+        st.warning(f"**{who}** was an ORINNCO partner. This certificate ended on {until:%d %b %Y}.")
 
 
 st.title("💎 ORINNCO Plans")
@@ -76,10 +87,13 @@ handle_razorpay_return()
 _verify_id = st.query_params.get("verify")
 if _verify_id:  # opened from the QR code on a certificate
     try:
-        _cert = lookup_certificate(_verify_id)
+        _partner = lookup_partner(_verify_id)
+        _cert = None if _partner else lookup_certificate(_verify_id)
     except Exception:
-        _cert = None
-    if _cert:
+        _partner = _cert = None
+    if _partner:
+        show_partner(_partner, _verify_id)
+    elif _cert:
         st.success(f"✅ **Valid ORINNCO certificate {html.escape(_verify_id.upper())}:** {html.escape(_cert['full_name'])} · "
                    f"{html.escape(_cert['course_title'])} · score {_cert['score']}% · issued {str(_cert['issued_at'])[:10]}")
     else:
@@ -103,101 +117,9 @@ with tab_plans:
     free_now = billing.free_for_me()
     student_local = billing.local_plan_price("student_year", pricing_region)
     researcher_local = billing.local_plan_price("researcher_year", pricing_region)
-    seat_local = billing.college_seat_price(pricing_region)
     currency = pricing_region["currency"]
     student_display = country_pricing.format_price(student_local, currency)
     researcher_display = country_pricing.format_price(researcher_local, currency)
-    college_seat_display = country_pricing.format_price(seat_local, currency)
-
-    st.session_state["selected_college_plan"] = "Custom"
-    st.markdown("#### 🏫 Custom College Premium")
-    st.caption(f"Choose exactly how many student seats your institution needs. Pricing is {college_seat_display} per student per year.")
-    # The seat count sits outside the form so the price updates the moment it changes.
-    checkout_open = bool(st.session_state.get("college_checkout_url"))
-    students = int(st.number_input(
-        "Number of students (seats) *", min_value=1, max_value=100000, value=50, step=1, key="college_seats",
-        disabled=checkout_open, help="Enter the exact number of students who need ORINNCO access for one year."))
-    college_total = students * seat_local
-    with st.container(border=True):
-        p1, p2, p3 = st.columns(3)
-        p1.metric("Price per student", f"{college_seat_display} / year")
-        p2.metric("Students", f"{students:,}")
-        p3.metric("Total to pay (1 year)", country_pricing.format_price(college_total, currency))
-        st.caption(f"{college_seat_display} × {students:,} students = **{country_pricing.format_price(college_total, currency)}** "
-                   "for one year · all taxes included · no automatic renewal. Razorpay shows this exact amount before you pay.")
-    with st.form("college_plan_checkout_form", clear_on_submit=False):
-        c1, c2 = st.columns(2)
-        institution = c1.text_input("College / university name *", max_chars=150)
-        buyer = c2.text_input("Billing contact name *", max_chars=100)
-        buyer_email = c1.text_input("Billing email *", max_chars=150)
-        phone = c2.text_input("Phone number", max_chars=30)
-        city = st.text_input("City and state", max_chars=100)
-        st.markdown("**College account administrator**")
-        d1, d2 = st.columns(2)
-        dean_name = d1.text_input("Dean / primary admin name *", max_chars=120)
-        dean_email = d2.text_input("Dean / primary admin email *", max_chars=150)
-        st.markdown("**Second administrator (optional)**")
-        a1, a2, a3 = st.columns(3)
-        second_name = a1.text_input("HOD / lab instructor name", max_chars=120)
-        second_email = a2.text_input("Second admin email", max_chars=150)
-        second_role_label = a3.selectbox("Role", ["HOD", "Lab instructor"])
-        submitted = st.form_submit_button(
-            f"Continue to pay {country_pricing.format_price(college_total, currency)}", type="primary", width="stretch",
-            disabled=(not billing.payment_option_added() or checkout_open)
-        )
-    if not billing.payment_option_added():
-        st.warning("College checkout is temporarily unavailable because the payment gateway is not fully configured.")
-    if submitted:
-        valid = (
-            len(institution.strip()) >= 2 and len(buyer.strip()) >= 2
-            and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", buyer_email.strip()) is not None
-            and len(dean_name.strip()) >= 2
-            and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", dean_email.strip()) is not None
-        )
-        if not valid:
-            st.warning("Please complete the institution, billing contact, valid billing email, Dean name and Dean email.")
-        elif second_email.strip() and second_email.strip().lower() == dean_email.strip().lower():
-            st.warning("Use a different email for the second administrator.")
-        else:
-            try:
-                url, reference, amount, checkout_currency = billing.create_college_checkout({
-                    "plan": "Custom", "students": int(students), "institution_name": institution,
-                    "buyer_name": buyer, "buyer_email": buyer_email, "phone": phone, "city": city,
-                    "dean_name": dean_name, "dean_email": dean_email, "second_admin_name": second_name,
-                    "second_admin_email": second_email,
-                    "second_admin_role": "hod" if second_role_label == "HOD" else "lab_instructor",
-                })
-                st.session_state["college_checkout_url"] = url
-                st.session_state["college_checkout_reference"] = reference
-                st.session_state["college_checkout_amount"] = amount
-                st.session_state["college_checkout_currency"] = checkout_currency
-                st.session_state["college_checkout_plan"] = f"Custom · {int(students)} seats"
-                st.session_state["college_checkout_seats"] = int(students)
-                st.rerun()  # lock the seat count and show the payment button
-            except Exception as exc:
-                logging.exception("College checkout creation failed")
-                st.error("We could not create the college payment link. Please check the details and try again.")
-                st.caption(f"Reason: {type(exc).__name__}: {str(exc)[:220]}")
-    if st.session_state.get("college_checkout_url"):
-        paid_currency = st.session_state.get("college_checkout_currency", currency)
-        paid_seats = st.session_state.get("college_checkout_seats") or students
-        paid_total = st.session_state["college_checkout_amount"]
-        per_seat = country_pricing.format_price(paid_total / paid_seats, paid_currency)
-        st.success(
-            f"**Amount to pay: {country_pricing.format_price(paid_total, paid_currency)}** · {paid_seats:,} students × "
-            f"{per_seat} for 1 year · Order {st.session_state['college_checkout_reference']}"
-        )
-        if st.session_state.get("checkout_currency_note"):
-            st.info(st.session_state["checkout_currency_note"])
-        st.link_button("💳 Pay college plan securely with Razorpay", st.session_state["college_checkout_url"],
-                       type="primary", width="stretch")
-        st.caption("After payment, Razorpay returns here. ORINNCO checks the payment with Razorpay and switches the "
-                   "college workspace on straight away.")
-        if st.button("Start a new college order", key="college_checkout_reset"):
-            for key in ("college_checkout_url", "college_checkout_reference", "college_checkout_amount",
-                        "college_checkout_currency", "college_checkout_plan", "college_checkout_seats"):
-                st.session_state.pop(key, None)
-            st.rerun()
 
     cards = st.columns(3)
     with cards[0].container(border=True):
@@ -218,12 +140,14 @@ with tab_plans:
         st.markdown("- **Everything in ORINNCO**\n- Everything in Student\n- Research Project Workspace and BLAST Explorer\n"
                     "- Protein 3D Structure, Structure Analysis and Active Site tools\n- Biological Database Explorer")
 
-    st.markdown("---")
-    st.subheader("🏫 College Premium · Custom seats")
-    st.info(f"No fixed packages. Your institution chooses the exact number of student seats and pays {college_seat_display} per seat per year. The custom checkout form is above.")
+    with st.container(border=True):
+        a, b = st.columns([3, 1], vertical_alignment="center")
+        a.markdown("**🏛️ College, university or research institute?** Get 1 to 3 year agreements with your own dashboard.")
+        if b.button("Institutional Partnership", key="plans_institutional", width="stretch"):
+            st.switch_page("institutional.py")
 
     if free_now:
-        st.info("🎉 Right now **everything is free for everyone**. Individual plans are currently free during launch. College packages can still be purchased separately when Razorpay checkout is configured.")
+        st.info("🎉 Right now **everything is free for everyone**. Individual plans are currently free during launch.")
 
     st.markdown("#### Plan prices" if free_now else "#### Choose your plan")
     cols = st.columns(len(billing.PLANS))
@@ -378,22 +302,25 @@ with tab_mine:
 
 # ---------------- For colleges ----------------
 with tab_college:
-    st.subheader("🏫 ORINNCO College Premium")
-    st.markdown("Give every student access to ORINNCO virtual labs, assignments, submissions and activity tracking.")
-    st.markdown(f"**Custom pricing:** {college_seat_display} per student seat per year in your detected region. Choose the exact number of seats your institution needs — no fixed packages.")
-    st.info("Complete the custom college details in the Plans tab to calculate your total and continue to secure Razorpay checkout.")
+    st.subheader("🏛️ Institutional Partnership")
+    st.markdown("Colleges, universities, laboratories and research institutes join ORINNCO with a 1, 2 or 3 year agreement.")
+    if st.button("See prices and apply", type="primary", key="college_tab_institutional"):
+        st.switch_page("institutional.py")
 
 # ---------------- Verify ----------------
 with tab_verify:
     st.subheader("✅ Verify an ORINNCO certificate")
-    cert_id = st.text_input("Certificate ID (for example ORN-1A2B3C4D)", max_chars=16)
+    cert_id = st.text_input("Certificate or partner ID (for example ORN-1A2B3C4D)", max_chars=16)
     if st.button("Verify") and cert_id:
         try:
-            cert = lookup_certificate(cert_id)
+            partner = lookup_partner(cert_id)
+            cert = None if partner else lookup_certificate(cert_id)
         except Exception:
-            cert = None
+            partner = cert = None
             st.warning("Verification is not available right now.")
-        if cert:
+        if partner:
+            show_partner(partner, cert_id)
+        elif cert:
             st.success(f"Valid certificate: **{cert['full_name']}** completed **{cert['course_title']}** "
                        f"with {cert['score']}% on {str(cert['issued_at'])[:10]}.")
         else:

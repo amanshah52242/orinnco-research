@@ -20,7 +20,7 @@ from core import billing, college as C, college_engage as E, country_pricing
 from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, SECOND_ADMIN_ROLES, TIERS, CollegeError
 
 LAB_PAGE = "lab_tools.py"
-PRICING_PAGE = "pricing.py"
+INSTITUTIONAL_PAGE = "institutional.py"
 OWNER_CACHE = "college_owner_ok"
 
 CSS = """
@@ -227,14 +227,10 @@ def render_page():
 
 # ------------------------------------------------------------------ visitors
 def _visitor_info():
-    context = country_pricing.pricing_context()
-    seat_price = billing.college_seat_price(context)
-    seat_label = country_pricing.format_price(seat_price, context["currency"])
     st.markdown(
-        "Colleges can choose exactly how many student seats they need. College Premium is priced at "
-        f"**{seat_label} per student per year**, with no fixed packages. Each activated college workspace includes "
-        "**two admins** (Dean and HOD / Lab instructor), student management, homework and classwork, "
-        "submission review, grades, feedback and student activity tracking."
+        "Each college workspace includes **two admins** (Dean and HOD / Lab instructor), student management, homework "
+        "and classwork, submission review, grades, feedback and student activity tracking. Colleges join with a "
+        "1, 2 or 3 year institutional agreement."
     )
 
 def _render_dashboard_preview():
@@ -304,19 +300,12 @@ def _college_preview_section():
 
 
 def _college_plans_hub():
-    """Custom seat pricing and activation details inside the College Hub."""
+    """Colleges join through an institutional agreement."""
     context = country_pricing.pricing_context()
-    seat_price = billing.college_seat_price(context)
-    seat_label = country_pricing.format_price(seat_price, context["currency"])
-    example_50 = country_pricing.format_price(seat_price * 50, context["currency"])
-    example_120 = country_pricing.format_price(seat_price * 120, context["currency"])
-    st.markdown("#### College Premium · Custom seats")
-    st.markdown(f"**{seat_label} per student per year.** Choose only the number of seats your institution needs — there are no fixed packages or minimum package sizes.")
-    st.info(f"Example: 50 students = {example_50}/year · 120 students = {example_120}/year. Your exact total is calculated before Razorpay checkout.")
-    try:
-        st.page_link(PRICING_PAGE, label="💎 Choose seats & continue to secure checkout", icon="💎")
-    except Exception:
-        st.markdown("[💎 Choose seats & continue to secure checkout](/pricing)")
+    seat_label = country_pricing.format_price(billing.college_seat_price(context), context["currency"])
+    st.markdown("#### Institutional Partnership")
+    st.markdown(f"From **{seat_label} per student per year**, with a 1, 2 or 3 year agreement.")
+    st.page_link(INSTITUTIONAL_PAGE, label="See prices, apply or open your agreement", icon="🏛️")
 
 
 def _locked_admin_view(college):
@@ -365,8 +354,8 @@ def _visitor_view():
 def _owner_view():
     t_all, t_rec, t_act = st.tabs(["🏫 All colleges", "📋 Records", "📈 Activity across ORINNCO"])
     with t_all:
-        st.caption("A college joins ORINNCO only by buying College Premium on the Pricing page. After Razorpay "
-                   "confirms the payment it is switched on by itself and appears here.")
+        st.caption("A college joins ORINNCO only with a paid institutional agreement (Admin > Agreements). After "
+                   "the payment is confirmed it is switched on by itself and appears here.")
         rows = C.college_overview_rows()
         if not rows:
             st.info("No colleges yet. They appear here as soon as a college buys College Premium.")
@@ -583,7 +572,7 @@ def _dashboard(college, actor, owner):
         unsafe_allow_html=True)
     if not C.college_active(college):
         st.error("This college's plan is paused or has ended, so its students do not have Premium now. "
-                 + ("Change it in Owner controls." if owner else "Please write to orinnco@zohomail.in to renew."))
+                 + ("Change it in Owner controls." if owner else "Open Institutions in the header to pay or renew."))
     if C.college_active(college):
         code_col, btn_col = st.columns([4, 1])
         code_col.markdown(f'Students can join themselves with this college code: <span class="cp-code">{college["join_code"]}</span>',
@@ -610,6 +599,7 @@ def _dashboard(college, actor, owner):
     with t["📈 Activity"]:
         _activity_tab(members, activity)
     with t["👥 Admins"]:
+        st.page_link(INSTITUTIONAL_PAGE, label="Agreement, payments and renewal", icon="📄")
         st.dataframe(pd.DataFrame([{"Role": ROLE_LABELS[m["role"]], "Name": m.get("full_name") or "", "Email": m["email"],
                                     "Joined": "Yes" if m.get("user_id") else "Invited (not logged in yet)"} for m in admins]),
                      hide_index=True, width="stretch")

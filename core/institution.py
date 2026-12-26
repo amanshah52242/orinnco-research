@@ -1,0 +1,561 @@
+"""ORINNCO Institutional Partnership: quotations, agreements, yearly payments and renewal reminders.
+
+Flow: the institution applies -> the owner approves (price can be changed) -> the authorised person accepts the
+agreement -> payment -> the College portal workspace is switched on. Nothing here runs until the page is opened;
+the renewal check runs at most twice a day in the background.
+
+Agreements live in the table institution_contracts, payments in college_plan_orders (with contract_id).
+"""
+import datetime as dt
+import hmac
+import logging
+import math
+import re
+import secrets
+import threading
+import uuid
+from decimal import ROUND_HALF_UP, Decimal
+from urllib.parse import urlencode
+
+import streamlit as st
+
+from core import billing, country_pricing
+
+log = logging.getLogger("orinnco.institution")
+TABLE = "institution_contracts"
+YEAR_DAYS = 365
+MAX_SEATS = 20000
+# OWNER: discount when all the years are paid at once (you can change it for each agreement when you approve it).
+ADVANCE_DISCOUNT = {1: 0, 2: 8, 3: 10}
+PAY_EARLY_DAYS = 90          # the next yearly payment opens this many days before the due date
+REMINDER_DAYS = (30, 60, 90)
+PILOT_SEATS = 30            # free pilot: at most this many students, for 2 to 4 weeks
+PILOT_DAYS = (14, 21, 28)
+MAX_CAMPUSES = 10
+MAX_EXTRA_SEATS = 5000
+TERMS_VERSION = "2026-12"
+TYPES = ["Government", "Government-aided", "Private", "Research institute", "Laboratory", "Other"]
+STATUS = {"submitted": "🕓 Waiting for ORINNCO approval", "approved": "✍️ Ready to accept", "signed": "💳 Payment pending",
+          "active": "✅ Active", "rejected": "Not approved", "cancelled": "Cancelled"}
+
+
+class ContractError(ValueError):
+    """A problem to show to the person as it is."""
+
+
+def _db():
+    return billing.service_client()
+
+
+def _now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def ready():
+    """False until the migration has been run and the service key is set."""
+    try:
+        billing.service_client().table(TABLE).select("id").limit(1).execute()
+        return True
+    except Exception as exc:
+        log.info("institution agreements not ready: %s", exc)
+        return False
+
+
+# ------------------------------------------------------------------ price
+def advance_discount(years, model):
+    return ADVANCE_DISCOUNT.get(int(years), 0) if model == "advance" else 0
+
+
+def quote(seats, years, model, rate, currency="INR", discount=None, tax=0):
+    """Every number of a quotation. One payment covers one year (annual) or the whole term (advance)."""
+    years = int(years)
+    unit = Decimal(1).scaleb(-country_pricing.currency_exponent(currency))
+
+    def money(x):
+        return x.quantize(unit, ROUND_HALF_UP)
+    discount = Decimal(str(advance_discount(years, model) if discount is None else discount))
+    annual = money(Decimal(str(rate)) * int(seats))
+    payments = 1 if model == "advance" else years
+    base = annual * (years if model == "advance" else 1)
+    off = money(base * discount / 100)
+    tax_amount = money((base - off) * Decimal(str(tax or 0)) / 100)
+    due = base - off + tax_amount
+    return {"annual": annual, "payments": payments, "base": base, "discount": off, "tax": tax_amount, "due": due,
+            "total": due * payments, "before_tax": (base - off) * payments, "full_price": annual * years,
+            "saved": off * payments}
+
+
+def seats_now(c):
+    return int(c["seats"]) + int(c.get("added_seats") or 0)
+
+
+def contract_quote(c, signed=False):
+    """signed=True: exactly what was accepted. Otherwise with the seats added later (for the next yearly payments)."""
+    return quote(c["seats"] if signed else seats_now(c), c["duration_years"], c["payment_model"], c["rate"], c["currency"],
+                 c["discount_percent"], c["tax_percent"])
+
+
+def seat_quote(c, extra):
+    """Pro-rata price of more seats: only for the days left in the period that is already paid."""
+    end = billing._parse_time(c.get("paid_until"))
+    if c["status"] != "active" or c.get("kind") == "pilot" or not end or end <= _now():
+        raise ContractError("Seats can be added only while the agreement is active.")
+    extra = int(extra or 0)
+    if not 1 <= extra <= MAX_EXTRA_SEATS:
+        raise ContractError(f"Please choose between 1 and {MAX_EXTRA_SEATS:,} more students.")
+    days = max(1, math.ceil((end - _now()).total_seconds() / 86400))
+    unit = Decimal(1).scaleb(-country_pricing.currency_exponent(c["currency"]))
+    amount = (Decimal(str(c["rate"])) * extra * days / YEAR_DAYS * (100 - Decimal(str(c["discount_percent"]))) / 100
+              * (100 + Decimal(str(c["tax_percent"]))) / 100).quantize(unit, ROUND_HALF_UP)
+    return {"extra": extra, "days": days, "amount": max(amount, Decimal(1)), "open": True, "number": 1, "of": 1}
+
+
+def money(amount, currency):
+    text = country_pricing.format_price(amount, currency)
+    if currency == "INR":  # Indian grouping: 2,23,500
+        whole, dot, rest = text[1:].replace(",", "").partition(".")
+        head, tail = whole[:-3], whole[-3:]
+        text = "₹" + (re.sub(r"(?<=\d)(?=(\d\d)+$)", ",", head) + "," if head else "") + tail + dot + rest
+    return text
+
+
+# ------------------------------------------------------------------ apply
+def _clean(data, key, size):
+    return re.sub(r"\s+", " ", str(data.get(key) or "")).strip()[:size]
+
+
+def parse_campuses(text, total_seats, main_email):
+    """One campus per line: name, students, admin name, admin email. Returns a list, or raises with a clear message."""
+    out, emails, names = [], {main_email}, set()
+    for n, line in enumerate([x for x in (text or "").splitlines() if x.strip()], 1):
+        parts = [re.sub(r"\s+", " ", p).strip() for p in line.split(",")]
+        if len(parts) != 4 or not re.fullmatch(r"\d{1,6}", parts[1]) or int(parts[1]) < 1 or min(len(parts[0]), len(parts[2])) < 2:
+            raise ContractError(f"Campus line {n}: please write it as: campus name, students, admin name, admin email")
+        email = parts[3].lower()
+        if not re.fullmatch(billing.EMAIL_RE, email) or email in emails:
+            raise ContractError(f"Campus line {n}: please use a valid admin email that is different for every campus.")
+        if parts[0].casefold() in names:
+            raise ContractError(f"Campus line {n}: this campus is already in the list.")
+        emails.add(email)
+        names.add(parts[0].casefold())
+        out.append({"name": parts[0][:80], "seats": int(parts[1]), "admin_name": parts[2][:120], "admin_email": email[:150]})
+    if len(out) > MAX_CAMPUSES:
+        raise ContractError(f"Please list up to {MAX_CAMPUSES} other campuses.")
+    if out and sum(c["seats"] for c in out) >= total_seats:
+        raise ContractError("The students of the other campuses must be fewer than the total number of students, "
+                            "because the main campus needs seats too.")
+    return out
+
+
+def submit_application(data):
+    """Save an application. The price is worked out here, never taken from the browser. Returns the agreement."""
+    row = {k: _clean(data, k, n) for k, n in (("institution_name", 150), ("contact_name", 100), ("designation", 100),
+                                              ("admin_name", 120), ("phone", 30), ("city", 100), ("departments", 500),
+                                              ("message", 1000))}
+    row["contact_email"] = _clean(data, "contact_email", 150).lower()
+    row["admin_email"] = _clean(data, "admin_email", 150).lower() or row["contact_email"]
+    row["admin_name"] = row["admin_name"] or row["contact_name"]
+    if min(len(row["institution_name"]), len(row["contact_name"]), len(row["designation"]), len(row["admin_name"])) < 2:
+        raise ContractError("Please fill in the institution name, contact person and designation.")
+    for key, label in (("contact_email", "official email"), ("admin_email", "portal admin email")):
+        if not re.fullmatch(billing.EMAIL_RE, row[key]):
+            raise ContractError(f"Please enter a valid {label}.")
+    seats, years, model = int(data.get("seats") or 0), int(data.get("years") or 0), data.get("model")
+    pilot = data.get("kind") == "pilot"
+    if pilot:
+        years, model = 1, "annual"
+    if not 1 <= seats <= MAX_SEATS:
+        raise ContractError(f"Please choose between 1 and {MAX_SEATS:,} students. For more, write to {billing.support_email()}.")
+    if years not in ADVANCE_DISCOUNT or model not in ("annual", "advance"):
+        raise ContractError("Please choose the agreement duration and payment method.")
+    if pilot:
+        if seats > PILOT_SEATS:
+            raise ContractError(f"A free pilot is for up to {PILOT_SEATS} students.")
+        if any(c.get("kind") == "pilot" and c["status"] in ("submitted", "active") for e in {row["contact_email"], row["admin_email"]}
+               for c in mine(e)):
+            raise ContractError("Your institution already has a pilot. Please apply for an agreement to continue.")
+    scope = "departments" if data.get("scope") == "departments" else "all"
+    if scope == "departments" and len(row["departments"]) < 2:
+        raise ContractError("Please write the departments this licence is for.")
+    campuses = [] if pilot else parse_campuses(data.get("campuses"), seats, row["admin_email"])
+    since = (_now() - dt.timedelta(days=1)).isoformat()
+    recent = (_db().table(TABLE).select("id").eq("contact_email", row["contact_email"]).gte("created_at", since)
+              .limit(3).execute().data or [])
+    if len(recent) >= 3:
+        raise ContractError("We already have your applications from today. ORINNCO will contact you soon.")
+    context = country_pricing.pricing_context()
+    rate = billing.college_seat_price(context)
+    start = data.get("start_date")
+    row.update(institution_type=data.get("institution_type") if data.get("institution_type") in TYPES else "Other",
+               seats=seats, duration_years=years, payment_model=model,
+               start_date=start.isoformat() if isinstance(start, dt.date) else None,
+               country=context["country"], currency=context["currency"], list_rate=rate, rate=rate,
+               discount_percent=advance_discount(years, model), tax_percent=0, status="submitted",
+               access_token=secrets.token_urlsafe(32), terms_version=TERMS_VERSION, years_paid=0,
+               added_seats=0, kind="pilot" if pilot else "agreement", scope=scope, campuses=campuses,
+               partner_id="ORN-P-" + secrets.token_hex(4).upper())
+    for key in ("phone", "city", "departments", "message"):
+        row[key] = row[key] or None
+    saved = _db().table(TABLE).insert(row).execute().data[0]
+    q = contract_quote(saved)
+    billing._notify_owner(
+        f"New {'pilot request' if pilot else 'institutional application'}: {saved['institution_name']} ({seats} students)",
+        f"{summary(saved)}\nContact: {row['contact_name']}, {row['designation']} <{row['contact_email']}> {row['phone'] or ''}\n"
+        + ("Free pilot" if pilot else f"Total: {money(q['total'], saved['currency'])}") + "\n\nOpen Admin > Agreements to answer it.")
+    return saved
+
+
+def summary(c):
+    if c.get("kind") == "pilot":
+        return f"{c.get('contract_no') or ''} · {c['institution_name']} · free pilot · {c['seats']} students".strip(" ·")
+    model = "full advance payment" if c["payment_model"] == "advance" else "yearly payments"
+    if c["duration_years"] == 1:
+        model = "one payment"
+    return (f"{c.get('contract_no') or ''} · {c['institution_name']} · {seats_now(c):,} students · "
+            f"{c['duration_years']} year{'s' if c['duration_years'] > 1 else ''} · {model}").strip(" ·")
+
+
+# ------------------------------------------------------------------ read
+def get(contract_id):
+    rows = _db().table(TABLE).select("*").eq("id", contract_id).limit(1).execute().data or []
+    return rows[0] if rows else None
+
+
+def by_link(contract_no, token):
+    """The agreement behind the private link in the approval email, or None."""
+    if not re.fullmatch(r"ORN-INST-\d{4}-\d{4,8}", contract_no or "") or not token:
+        return None
+    rows = _db().table(TABLE).select("*").eq("contract_no", contract_no).limit(1).execute().data or []
+    return rows[0] if rows and hmac.compare_digest(rows[0]["access_token"].encode(), token.encode()) else None
+
+
+def mine(email):
+    """Agreements where the signed-in person is the contact or the portal admin."""
+    email, found = (email or "").strip().lower(), {}
+    if email:
+        for col in ("contact_email", "admin_email"):
+            for r in _db().table(TABLE).select("*").eq(col, email).limit(20).execute().data or []:
+                found[r["id"]] = r
+    return sorted(found.values(), key=lambda r: str(r["created_at"]), reverse=True)
+
+
+def all_contracts():
+    return _db().table(TABLE).select("*").order("created_at", desc=True).limit(500).execute().data or []
+
+
+def payments(contract_id):
+    return (_db().table("college_plan_orders").select("*").eq("contract_id", contract_id)
+            .order("created_at", desc=True).limit(50).execute().data or [])
+
+
+def private_link(c):
+    return f"{billing.app_url()}/institutional?" + urlencode({"agreement": c["contract_no"], "key": c["access_token"]})
+
+
+# ------------------------------------------------------------------ owner decisions, acceptance
+def _change(c, allowed, values):
+    """Update only if the status is still what the person saw. Returns the new row."""
+    rows = (_db().table(TABLE).update(values).eq("id", c["id"]).in_("status", allowed).execute().data or [])
+    if not rows:
+        raise ContractError("This agreement was changed meanwhile. Please reload the page.")
+    return rows[0]
+
+
+def approve(c, by, seats=None, rate=None, discount=None, tax=None):
+    """Owner approves (or, before it is accepted, corrects) the quotation. Returns (agreement, emailed)."""
+    if c.get("kind") == "pilot":
+        raise ContractError("A pilot is started with the pilot button.")
+    if seats is not None and seats <= sum(x["seats"] for x in c.get("campuses") or []):
+        raise ContractError("The total must be more than the seats of the other campuses together.")
+    values = {"status": "approved", "approved_at": _now().isoformat(), "approved_by": (by or "ORINNCO")[:150]}
+    for key, value, low, high in (("seats", seats, 1, 100000), ("rate", rate, 0.01, 1e7),
+                                  ("discount_percent", discount, 0, 90), ("tax_percent", tax, 0, 50)):
+        if value is not None:
+            if not low <= value <= high:
+                raise ContractError(f"{key.replace('_', ' ').capitalize()} is out of range.")
+            values[key] = value
+    new = _change(c, ["submitted", "approved"], values)
+    q = contract_quote(new)
+    return new, _mail(new, f"Your ORINNCO agreement {new['contract_no']} is ready", "Your partnership is approved",
+                      "Please open your private link, read the agreement and accept it. Payment opens after that.",
+                      [("Agreement", new["contract_no"]), ("Students", f"{new['seats']:,}"),
+                       ("Duration", f"{new['duration_years']} year(s)"), ("First payment", money(q["due"], new["currency"]))])
+
+
+def start_pilot(c, by, days):
+    """Owner starts a free pilot: a real workspace that ends by itself. Buying later continues in the same workspace."""
+    from core import college
+    if c.get("kind") != "pilot" or int(days) not in PILOT_DAYS:
+        raise ContractError("Please choose 14, 21 or 28 days.")
+    end = _now() + dt.timedelta(days=int(days))
+    new = _change(c, ["submitted"], {"status": "active", "approved_at": _now().isoformat(), "approved_by": (by or "ORINNCO")[:150],
+                                     "starts_at": _now().isoformat(), "paid_until": end.isoformat()})
+    try:
+        room = college.create_college(c["institution_name"], "custom", c["seats"], end, c["admin_email"], c["admin_name"],
+                                      city=c.get("city") or "", note=f"Free pilot · {c['contract_no']}", by=by)
+        _db().table("colleges").update({"contract_id": c["id"]}).eq("id", room["id"]).execute()
+        new = _change(new, ["active"], {"college_id": room["id"]})
+    except Exception as exc:
+        _db().table(TABLE).update({"status": "submitted", "paid_until": None, "starts_at": None}).eq("id", c["id"]).execute()
+        if isinstance(exc, college.CollegeError):
+            raise ContractError(str(exc)) from exc
+        raise
+    last = f"{end.astimezone(billing.IST):%d %b %Y}"
+    return new, _mail(new, "Your free ORINNCO pilot has started", "Your free pilot is active",
+                      f"Please sign in to ORINNCO with {new['admin_email']} (or sign up with it) and open the College portal "
+                      "to add students.", [("Students", new["seats"]), ("Pilot ends on", last), ("Cost", "Free")])
+
+
+def close(c, status):
+    """Owner: reject an application, or cancel an agreement that is not paid yet."""
+    return _change(c, ["submitted", "approved", "signed"], {"status": status})
+
+
+def accept(c, name, designation, seen):
+    """The authorised person accepts. `seen` is the agreement as shown to them, so a price changed
+    by the owner in the meantime can never be accepted by mistake."""
+    name, designation = _clean({"n": name}, "n", 120), _clean({"n": designation}, "n", 120)
+    if not re.search(r"[A-Za-z]{2}", name) or not re.search(r"[A-Za-z]{2}", designation):
+        raise ContractError("Please type your full name and designation in English letters.")
+    fresh = get(c["id"])
+    if not fresh or any(str(fresh[k]) != str(seen[k]) for k in ("approved_at", "seats", "rate", "discount_percent", "tax_percent")):
+        raise ContractError("The agreement was updated. Please reload the page and read it again.")
+    new = _change(c, ["approved"], {"status": "signed", "signatory_name": name, "signatory_designation": designation,
+                                    "signed_at": _now().isoformat()})
+    billing._notify_owner(f"Agreement accepted: {new['institution_name']}",
+                          f"{summary(new)}\nAccepted by {name}, {designation}.\nPayment is open for them now.")
+    return new
+
+
+# ------------------------------------------------------------------ payment
+def next_payment(c):
+    """The payment the institution owes next, or None when everything is paid. `open` = can be paid now."""
+    if c["status"] not in ("signed", "active") or c.get("kind") == "pilot":
+        return None
+    paid = int(c.get("years_paid") or 0)
+    if paid >= c["duration_years"]:
+        return None
+    advance = c["payment_model"] == "advance"
+    due_at = billing._parse_time(c.get("paid_until")) if paid else None
+    return {"number": 1 if advance else paid + 1, "of": 1 if advance else c["duration_years"],
+            "years": c["duration_years"] if advance else 1, "amount": contract_quote(c)["due"], "due_at": due_at,
+            "open": due_at is None or _now() >= due_at - dt.timedelta(days=PAY_EARLY_DAYS)}
+
+
+def _order_row(c, pay, amount_minor, currency, country):
+    return {"institution_name": c["institution_name"], "buyer_name": c["contact_name"], "buyer_email": c["contact_email"],
+            "phone": c.get("phone"), "city": c.get("city"), "tier": "custom", "seat_limit": pay.get("extra") or seats_now(c),
+            "dean_email": c["admin_email"], "dean_name": c["admin_name"], "second_admin_role": "hod",
+            "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": currency, "country": country,
+            "contract_id": c["id"], "extra_seats": pay.get("extra", 0),
+            "term_days": pay["days"] if pay.get("extra") else pay["years"] * YEAR_DAYS}
+
+
+def _payable(contract_id, extra=0):
+    c = get(contract_id)
+    if c and extra:
+        return c, seat_quote(c, extra)
+    pay = next_payment(c) if c else None
+    if not pay:
+        raise ContractError("There is nothing to pay on this agreement now.")
+    return c, pay
+
+
+def _settle_open_orders(c, seats=False):
+    """Never two live links for one payment. Returns the link that is still open, or None.
+    Raises if a payment has just been found."""
+    for order in payments(c["id"]):
+        if order["status"] not in ("pending", "paid") or bool(order.get("extra_seats")) != seats:
+            continue
+        status = billing.confirm_college_payment_link(order["payment_link_id"]) if order.get("payment_link_id") else order["status"]
+        if status in ("activated", "paid"):
+            raise ContractError("This payment has already been received. Please reload the page.")
+        if status in ("created", "partially_paid", "currency_mismatch"):
+            return order
+    return None
+
+
+def _cancel_link(order):
+    billing._razorpay("POST", f"/payment_links/{order['payment_link_id']}/cancel")
+    _db().table("college_plan_orders").update({"status": "cancelled"}).eq("id", order["id"]).execute()
+
+
+def start_payment(contract_id, extra=0):
+    """The Razorpay link for the next payment. The amount always comes from the accepted agreement."""
+    if not billing.payment_option_added():
+        raise ContractError("Online payment is not available right now. Please write to " + billing.support_email() + ".")
+    c, pay = _payable(contract_id, extra)
+    if not pay["open"]:
+        raise ContractError("The next payment is not open yet.")
+    order = _settle_open_orders(c, bool(extra))
+    if order and int(order.get("extra_seats") or 0) == int(extra):
+        return order["short_url"]
+    if order:  # another number of seats was chosen before
+        _cancel_link(order)
+    reference = "ornc_" + uuid.uuid4().hex[:20]
+    customer = {"name": c["contact_name"], "email": c["contact_email"]}
+    phone = re.sub(r"[^0-9+]", "", c.get("phone") or "")[:20]
+    if len(re.sub(r"\D", "", phone)) >= 8:
+        customer["contact"] = phone
+    payload = {
+        "accept_partial": False, "reference_id": reference, "customer": customer,
+        "description": f"ORINNCO {c['contract_no']} · " + (f"{extra} more students" if extra else
+                                                             f"payment {pay['number']} of {pay['of']} · {seats_now(c)} students"),
+        "notify": {"sms": False, "email": False}, "reminder_enable": False,
+        "notes": {"reference_id": reference, "product": "institution_agreement", "agreement": c["contract_no"]},
+        "callback_url": billing.app_url() + "/pricing", "callback_method": "get",
+    }
+    if extra:  # the pro-rata price is for today, so this link closes after 3 days
+        payload["expire_by"] = int((_now() + dt.timedelta(days=3)).timestamp())
+
+    def price(context):
+        if context["currency"] == c["currency"]:
+            return pay["amount"]
+        # Razorpay refused the local currency: the same agreement in rupees (keeps any agreed discount).
+        share = Decimal(str(c["rate"])) / Decimal(str(c["list_rate"]))
+        rupees = dict(c, currency="INR", rate=billing.college_seat_price(billing.INDIA_CONTEXT) * share)
+        return seat_quote(rupees, extra)["amount"] if extra else contract_quote(rupees)["due"]
+    st.session_state.pop("checkout_currency_note", None)
+    link, context, _amount, minor = billing._new_payment_link(
+        payload, price, {"country": c["country"], "currency": c["currency"], "rate": 1.0})
+    _db().table("college_plan_orders").insert(dict(
+        _order_row(c, pay, minor, context["currency"], context["country"]), reference_id=reference,
+        payment_link_id=link["id"], short_url=link["short_url"], status="pending", method="razorpay")).execute()
+    return link["short_url"]
+
+
+def record_offline(contract_id, bank_ref, extra=0):
+    """Owner: the money came by bank transfer, cheque or DD. Switches the workspace on."""
+    bank_ref = _clean({"r": bank_ref}, "r", 80)
+    if len(bank_ref) < 4:
+        raise ContractError("Enter the bank reference (UTR), cheque or DD number.")
+    c, pay = _payable(contract_id, extra)
+    if not pay["open"]:
+        raise ContractError("The next payment is not open yet.")
+    order = _settle_open_orders(c, bool(extra))
+    if order:  # close the online link first, so the same bill cannot be paid twice
+        _cancel_link(order)
+    minor = country_pricing.minor_units(pay["amount"], c["currency"])
+    order = _db().table("college_plan_orders").insert(dict(
+        _order_row(c, pay, minor, c["currency"], c["country"]), reference_id="ornb_" + uuid.uuid4().hex[:20],
+        status="paid", method="offline", offline_ref=bank_ref, paid_at=_now().isoformat())).execute().data[0]
+    billing.activate_college_order(order["id"])
+    billing._send_college_receipt_email(order, bank_ref)
+    return get(contract_id)
+
+
+# ------------------------------------------------------------------ partner certificate, yearly receipts
+def is_partner(c):
+    end = billing._parse_time(c.get("paid_until"))
+    return bool(c["status"] == "active" and c.get("kind") != "pilot" and end and end > _now())
+
+
+def lookup_partner(partner_id):
+    """Public check of a partner certificate. Gives only the name, city, number and dates; never the private key."""
+    partner_id = (partner_id or "").strip().upper()
+    if not re.fullmatch(r"ORN-P-[0-9A-F]{8}", partner_id):
+        return None
+    rows = _db().table(TABLE).select("*").eq("partner_id", partner_id).limit(1).execute().data or []
+    if not rows or rows[0].get("kind") == "pilot" or not rows[0].get("paid_until"):
+        return None
+    c = rows[0]
+    return {"name": c["institution_name"], "city": c.get("city") or "", "valid": is_partner(c), "until": c["paid_until"]}
+
+
+def year_receipts():
+    """(start of this Indian financial year, rupees received in it, number of payments in other currencies)."""
+    today = _now().astimezone(billing.IST).date()
+    start = dt.date(today.year if today.month >= 4 else today.year - 1, 4, 1)
+    since = dt.datetime.combine(start, dt.time(), tzinfo=billing.IST).astimezone(dt.timezone.utc).isoformat()
+    rupees = other = 0
+    for table, paid in (("payments", ["paid"]), ("college_plan_orders", ["paid", "activated"])):
+        for r in (_db().table(table).select("amount_minor,currency,status,paid_at").in_("status", paid)
+                  .gte("paid_at", since).limit(10000).execute().data or []):
+            if (r.get("currency") or "INR") == "INR":
+                rupees += int(r["amount_minor"])
+            else:
+                other += 1
+    return start, rupees / 100, other
+
+
+# ------------------------------------------------------------------ email and renewal reminders
+def _mail(c, subject, title, intro, rows):
+    """Short branded email with the private link. True if it was sent."""
+    if not billing.mail_ready():
+        return False
+    from html import escape
+    link = private_link(c)
+    table = "".join(f"<tr><td style='padding:6px 0;color:#626c82'>{escape(k)}</td><td style='padding:6px 0;text-align:right'>"
+                    f"<b>{escape(str(v))}</b></td></tr>" for k, v in rows)
+    html = ("<div style='max-width:560px;margin:auto;font-family:Arial,sans-serif;color:#161c2d;font-size:14px;line-height:1.6'>"
+            "<div style='background:#0b1022;color:#fff;padding:18px 24px;font-size:20px;font-weight:bold'>&#127760; ORINNCO</div>"
+            f"<div style='padding:22px 24px'><h2 style='margin:0 0 10px'>{escape(title)}</h2>"
+            f"<p>Dear {escape(c['contact_name'])},</p><p>{escape(intro)}</p><table width='100%'>{table}</table>"
+            f"<p style='margin:22px 0'><a href='{escape(link)}' style='background:#1f80e6;color:#fff;padding:12px 20px;"
+            "border-radius:8px;text-decoration:none;font-weight:bold'>Open the agreement</a></p>"
+            "<p style='color:#626c82'>This link is private to your institution. Please do not share it publicly.<br>"
+            f"Questions: {escape(billing.support_email())}</p></div></div>")
+    text = f"{title}\n\nDear {c['contact_name']},\n{intro}\n\n" + "\n".join(f"{k}: {v}" for k, v in rows) + f"\n\n{link}"
+    try:
+        billing._deliver(c["contact_email"], subject, text, html)
+        return True
+    except Exception:
+        log.exception("Agreement email failed for %s", c.get("contract_no"))
+        return False
+
+
+def send_due_reminders():
+    """Email institutions 90, 60 and 30 days before the next payment or the end date. Each one is sent once."""
+    if not billing.mail_ready():
+        return 0
+    now, sent = _now(), 0
+    rows = (_db().table(TABLE).select("*").eq("status", "active").gte("paid_until", now.isoformat())
+            .lte("paid_until", (now + dt.timedelta(days=max(REMINDER_DAYS))).isoformat()).limit(200).execute().data or [])
+    for c in rows:
+        end = billing._parse_time(c["paid_until"])
+        pilot = c.get("kind") == "pilot"
+        if pilot and end - now > dt.timedelta(days=7):
+            continue
+        stage = 7 if pilot else next(d for d in REMINDER_DAYS if end - now <= dt.timedelta(days=d))
+        old, key = c.get("reminder_key"), f"{end:%Y-%m-%d}/{stage}"
+        if old == key:
+            continue
+        claim = _db().table(TABLE).update({"reminder_key": key}).eq("id", c["id"])
+        claim = claim.is_("reminder_key", "null") if old is None else claim.eq("reminder_key", old)
+        if not claim.execute().data:  # another copy of the app took it
+            continue
+        pay, day = next_payment(c), f"{end.astimezone(billing.IST):%d %b %Y}"
+        if pay:
+            ok = _mail(c, f"ORINNCO: yearly payment due on {day}", "Your next yearly payment is open",
+                       f"Year {pay['number']} of your agreement starts after {day}. Nothing is deducted automatically: "
+                       "please pay from your private link when your institution approves it.",
+                       [("Agreement", c["contract_no"]), ("Due date", day), ("Amount", money(pay["amount"], c["currency"]))])
+        elif pilot:
+            ok = _mail(c, f"ORINNCO: your free pilot ends on {day}", "Your pilot is ending soon",
+                       f"Your free pilot ends on {day}. To continue in the same workspace, please apply for an agreement on the "
+                       f"ORINNCO Institutional page with the same admin email ({c['admin_email']}).", [("Pilot ends on", day)])
+        else:
+            ok = _mail(c, f"ORINNCO: your agreement ends on {day}", "Time to plan your renewal",
+                       f"Your agreement ends on {day}. To continue without a break, please apply for a new term on the "
+                       "ORINNCO Institutional page.", [("Agreement", c["contract_no"]), ("End date", day)])
+        if ok:
+            sent += 1
+        else:
+            _db().table(TABLE).update({"reminder_key": old}).eq("id", c["id"]).execute()
+    return sent
+
+
+@st.cache_resource(ttl=12 * 3600, show_spinner=False)
+def start_reminder_check():
+    """Called on every page run, but really works only once in 12 hours for the whole server, in the background."""
+    if not billing._secret("SUPABASE_SERVICE_ROLE_KEY"):
+        return False
+
+    def work():
+        try:
+            send_due_reminders()
+        except Exception as exc:
+            log.info("renewal reminders skipped: %s", exc)
+    threading.Thread(target=work, daemon=True, name="orinnco-reminders").start()
+    return True

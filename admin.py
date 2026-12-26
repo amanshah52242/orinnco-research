@@ -157,14 +157,14 @@ support_tickets = at.fetch("support_tickets")
 admin_sections = [
     "📊 Overview", "👥 Users & Premium", "💡 Ideas", "💬 Feedback",
     "🛟 Support tickets", "🏫 College enquiries", "🧪 Equipment enquiries",
-    "💳 Payments & certificates", "⚙️ System & controls"
+    "💳 Payments & certificates", "⚙️ System & controls", "📄 Agreements"
 ]
 # The same left drawer as the main ☰ menu, with the sections in groups.
 ADMIN_MENU = [
     ("📊 OVERVIEW", ["📊 Overview"]),
     ("👥 PEOPLE & PREMIUM", ["👥 Users & Premium", "🛟 Support tickets", "💬 Feedback", "💡 Ideas"]),
     ("📨 ENQUIRIES", ["🏫 College enquiries", "🧪 Equipment enquiries"]),
-    ("💳 MONEY", ["💳 Payments & certificates"]),
+    ("💳 MONEY", ["📄 Agreements", "💳 Payments & certificates"]),
     ("⚙️ SYSTEM", ["⚙️ System & controls"]),
 ]
 ADMIN_COUNTS = {"🛟 Support tickets": len(support_tickets), "💬 Feedback": len(feedback_items),
@@ -767,6 +767,11 @@ if admin_section == admin_sections[7]:
                                     "Score %": c["score"], "Issued": _d(c["issued_at"])} for c in certs]),
                      width="stretch", hide_index=True)
 
+
+# ---------------- Institutional agreements ----------------
+if admin_section == admin_sections[9]:
+    from core.institution_ui import render_admin
+    render_admin((st.session_state.get("sb_user") or {}).get("email", "ORINNCO"))
 
 # ---------------- User feedback ----------------
 if admin_section == admin_sections[3]:

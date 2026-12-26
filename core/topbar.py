@@ -109,6 +109,12 @@ header[data-testid="stHeader"] * { pointer-events: none; }
 .st-key-topbar_profile button [data-testid="stIconMaterial"],
 .st-key-topbar_profile button svg { display: none !important; }
 
+/* Institutional partnership */
+.st-key-topbar_institutional button {
+    color: #fff !important; font-weight: 700 !important; border: 1px solid rgba(125,211,252,0.45) !important;
+    background: linear-gradient(100deg, #0e7490, #6d28d9) !important;
+}
+
 /* Popovers in the header */
 [data-testid="stPopoverBody"] { background: #0f1424 !important; border: 1px solid #2b3550 !important; border-radius: 14px !important; }
 [data-testid="stPopoverBody"] [data-testid="stCaptionContainer"] { color: #7dd3fc !important; }
@@ -174,10 +180,15 @@ header[data-testid="stHeader"] * { pointer-events: none; }
     .st-key-topbar_brand button p { font-size: 17px !important; letter-spacing: 3px !important; }\n    .st-key-topbar_brand button::before { font-size: 19px; }
     .orinnco-sub, .st-key-topbar_sound, .st-key-topbar_plan { display: none !important; }
     .st-key-orinnco_topbar button { min-height: 34px !important; padding: 2px 10px !important; font-size: 13px !important; }
+    .st-key-topbar_signup button p { font-size: 0 !important; }
+    .st-key-topbar_signup button p::before { content: "Sign up"; font-size: 13px; }
+    .st-key-topbar_institutional button p { font-size: 0 !important; }
+    .st-key-topbar_institutional button p::before { content: "🏛️"; font-size: 17px; }
     .st-key-topbar_profile button { width: 36px !important; height: 36px !important; min-height: 36px !important; padding: 0 !important; }
     .block-container { padding-top: 128px !important; padding-left: 12px !important; padding-right: 12px !important; }
 }
-@media (max-width: 380px) {
+@media (max-width: 400px) {
+    .st-key-topbar_brand button p { font-size: 15px !important; letter-spacing: 1.5px !important; }
     .st-key-topbar_upgrade button p { font-size: 0 !important; }
     .st-key-topbar_upgrade button p::before { content: "⭐ Pro"; font-size: 13px; }
 }
@@ -267,6 +278,7 @@ def run_pending_action():
 # ------------------------------------------------------------------
 def search_items(user, is_admin):
     """Every feature a person can search for: (label, target)."""
+    from core.billing import PLANS
     items = [("🏠 Dashboard · all tools", ("page", HOME))]
     for group, _, tools in TOOL_GROUPS:
         for _, icon, name, desc, target, premium in tools:
@@ -283,7 +295,9 @@ def search_items(user, is_admin):
     for icon, name, desc, target in PREMIUM_FEATURES:
         items.append((f"{icon} {name} ⭐ · Premium · {desc}", target))
     items += [
-        ("💎 Plans & pricing · Student ₹49/year · Researcher ₹149/year", ("page", "pricing.py")),
+        (f"💎 Plans & pricing · Student ₹{PLANS['student_year']['price']}/year · Researcher ₹{PLANS['researcher_year']['price']}/year",
+         ("page", "pricing.py")),
+        ("🏛️ Institutional Partnership · colleges, universities, agreements", ("page", "institutional.py")),
         ("✅ Verify a certificate · Plans", ("page", "pricing.py")),
         ("⚖️ Privacy, terms & refund policy · Legal", ("page", "legal.py")),
     ]
@@ -464,6 +478,9 @@ def render_topbar():
                 placeholder="🔍  Search tools and features...", label_visibility="collapsed",
                 on_change=_search_changed,
             )
+
+        if st.button("🏛️ Institutions", key="topbar_institutional", help="Institutional Partnership: plans and agreements for colleges"):
+            open_target(("page", "institutional.py"))
 
         if user:
             sound_toggle_button()

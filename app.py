@@ -50,8 +50,9 @@ legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_pa
 pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pricing")
 admin_page = st.Page("admin.py", title="Admin", icon="🛠️", url_path="admin")
 lab_page = st.Page("lab_tools.py", title="Laboratory Tools", icon="🧪", url_path="lab-tools")
+institutional_page = st.Page("institutional.py", title="Institutional Partnership", icon="🏛️", url_path="institutional")
 college_page = st.Page("college_portal.py", title="College portal", icon="🏫", url_path="college")
-# LOGIN_GATE: before login only the home page (login / sign up), the policies and the plans exist.
+# LOGIN_GATE: before login only the home page (login / sign up), the policies, the plans and the institutional page exist.
 # Every tool, Laboratory Tools included, needs an account.
 logged_in = bool(st.session_state.get("sb_user"))
 if logged_in:
@@ -63,7 +64,7 @@ if logged_in:
         pass
     nav_pages = [
         student_hub, idea_page, education, feedback_page, profile_page,
-        legal_page, pricing_page,
+        legal_page, pricing_page, institutional_page,
     ]
     if feature_lab_tools:
         nav_pages.append(lab_page)
@@ -73,7 +74,7 @@ if logged_in:
         nav_pages.append(admin_page)
     pg = st.navigation(all_pages + nav_pages, position="hidden")
 else:
-    pg = st.navigation([home, legal_page, pricing_page], position="hidden")
+    pg = st.navigation([home, legal_page, pricing_page, institutional_page], position="hidden")
 
 render_topbar()
 
@@ -138,10 +139,16 @@ if logged_in:
 
 render_sound()
 render_dock()
-render_college_enquiry_button()
+if pg.url_path != institutional_page.url_path:  # that page has its own application form
+    render_college_enquiry_button()
 if logged_in and feature_ai_assistant:
     render_ai_button()
 # Footer with legal links. Drawn before the page so it also shows on the login page;
 # core/footer.py moves it to the bottom of the screen.
 render_footer(legal_page)
+try:  # agreement renewal emails: once in 12 hours for the whole server, in the background
+    from core.institution import start_reminder_check
+    start_reminder_check()
+except Exception:
+    pass
 pg.run()

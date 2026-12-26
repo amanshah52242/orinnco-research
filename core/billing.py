@@ -21,7 +21,6 @@ import hashlib
 import hmac
 import logging
 import os
-import re
 import time
 import uuid
 
@@ -38,7 +37,7 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 # ------------------------------------------------------------------
 # Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {
-    "student_year": {"name": "Student · 1 year", "price": 99, "days": 365, "plan": "pro", "kind": "student",
+    "student_year": {"name": "Student · 1 year", "price": 129, "days": 365, "plan": "pro", "kind": "student",
                      "note": "All 182 lab machines without limits, every 3D lab and certificates"},
     "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 149, "days": 365, "plan": "researcher",
                         "kind": "researcher",
@@ -54,10 +53,9 @@ LEGACY_PLANS = {
 # The owner can change it with the app setting "free_lab_credits".
 FREE_LAB_CREDITS = 15
 
-# College Premium is fully custom: institutions choose their exact seat count.
-# One seat costs the same as the Student plan (one student, one year).
-COLLEGE_PLANS = []
-COLLEGE_SEAT_PLAN = "student_year"
+# Colleges join through an institutional agreement (core/institution.py). One seat costs the same as the
+# Researcher plan (one student, one year) and gives the same: every lab and every research tool.
+COLLEGE_SEAT_PLAN = "researcher_year"
 
 # OWNER: launch switch.
 #   True  = everything is FREE for everyone (all 3D labs and certificates). No payment buttons.
@@ -70,7 +68,7 @@ FREE_LAUNCH = True
 # 3D machines that stay free for everyone (by function name). Every other *_3d tool needs Pro.
 FREE_3D_TOOLS = {"microscope_3d"}
 PRO_PLANS = {"pro", "college", "researcher"}   # unlimited labs, 3D labs, certificates
-RESEARCHER_PLANS = {"researcher"}               # plus every research and bioinformatics tool
+RESEARCHER_PLANS = {"researcher", "college"}               # plus every research and bioinformatics tool
 PLAN_NAMES = {"pro": "Student plan", "college": "College plan", "researcher": "Researcher / PhD plan"}
 PLAN_CACHE_SECONDS = 300
 
@@ -305,7 +303,7 @@ def is_pro():
 def is_researcher():
     """Every research and bioinformatics tool too (Researcher / PhD plan, or free launch)."""
     row = get_subscription()
-    if has_paid_plan(row) and row.get("plan") in RESEARCHER_PLANS:
+    if (has_paid_plan(row) and row.get("plan") in RESEARCHER_PLANS) or has_college_access():
         return True
     return _free_now(row)
 
@@ -557,59 +555,6 @@ def create_checkout(plan_id):
     return link["short_url"]
 
 
-def create_college_checkout(data):
-    """Create a custom-seat Razorpay link. Server-calculated price: one Student plan per seat per year."""
-    if not payment_option_added():
-        raise RuntimeError("Online payments are not configured yet.")
-    seats = int(data.get("students") or 0)
-    if seats < 1 or seats > 100000:
-        raise ValueError("Choose between 1 and 100000 student seats.")
-    institution = (data.get("institution_name") or "").strip()
-    buyer = (data.get("buyer_name") or "").strip()
-    buyer_email = (data.get("buyer_email") or "").strip().lower()
-    dean_email = (data.get("dean_email") or "").strip().lower()
-    if len(institution) < 2 or len(buyer) < 2:
-        raise ValueError("Enter the institution name and your name.")
-    if not re.fullmatch(EMAIL_RE, buyer_email):
-        raise ValueError("Enter a valid billing email.")
-    if not re.fullmatch(EMAIL_RE, dean_email):
-        raise ValueError("Enter a valid Dean / college admin email.")
-    second_email = (data.get("second_admin_email") or "").strip().lower()
-    if second_email and (not re.fullmatch(EMAIL_RE, second_email) or second_email == dean_email):
-        raise ValueError("Enter a different valid HOD / lab instructor email.")
-    st.session_state.pop("checkout_currency_note", None)
-    reference = "ornc_" + uuid.uuid4().hex[:20]
-    customer = {"name": buyer[:100], "email": buyer_email}
-    phone = re.sub(r"[^0-9+]", "", str(data.get("phone") or ""))[:20]
-    if len(re.sub(r"\D", "", phone)) >= 8:
-        customer["contact"] = phone
-    payload = {
-        "accept_partial": False, "reference_id": reference,
-        "description": f"ORINNCO Custom College Premium · {seats} seats · {institution[:80]}",
-        "customer": customer,
-        "notify": {"sms": False, "email": False}, "reminder_enable": False,
-        "notes": {"reference_id": reference, "product": "college_plan", "plan": "Custom", "seats": str(seats)},
-        "callback_url": app_url() + "/pricing", "callback_method": "get",
-    }
-    link, context, amount, amount_minor = _new_payment_link(
-        payload, lambda ctx: seats * college_seat_price(ctx), country_pricing.pricing_context())
-    order = {
-        "reference_id": reference, "payment_link_id": link["id"],
-        "institution_name": institution[:150], "buyer_name": buyer[:100], "buyer_email": buyer_email,
-        "phone": (data.get("phone") or "").strip()[:30] or None,
-        "city": (data.get("city") or "").strip()[:100] or None,
-        "tier": "custom", "seat_limit": seats, "dean_email": dean_email,
-        "dean_name": (data.get("dean_name") or "").strip()[:120] or None,
-        "second_admin_email": second_email or None,
-        "second_admin_name": (data.get("second_admin_name") or "").strip()[:120] or None,
-        "second_admin_role": data.get("second_admin_role") if data.get("second_admin_role") in ("hod", "lab_instructor") else "hod",
-        "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": context["currency"],
-        "country": context["country"], "status": "pending",
-    }
-    service_client().table("college_plan_orders").insert(order).execute()
-    return link["short_url"], reference, amount, context["currency"]
-
-
 def _money_text(row):
     currency = (row.get("currency") or "INR").upper()
     exponent = country_pricing.currency_exponent(currency)
@@ -830,13 +775,17 @@ def _send_college_receipt_email(order, payment_id=""):
         number = receipt_number(row)
         amount = _money_text(row)
         mail = support_email()
+        years = max(int(order.get("term_days") or 365) // 365, 1)
+        term = f"{years} Year{'s' if years > 1 else ''}"
+        if order.get("extra_seats"):
+            term = "additional seats"
         subject = f"Your ORINNCO College Premium receipt ({number})"
-        text = ("Payment received. Thank you!\n\nCollege: " + str(order.get("institution_name")) + "\nPlan: College Premium - 1 Year ("
+        text = ("Payment received. Thank you!\n\nCollege: " + str(order.get("institution_name")) + "\nPlan: College Premium - " + term + " ("
                 + str(order.get("seat_limit")) + " student seats)\nAmount: " + amount + "\nReceipt no.: " + number
                 + "\nPaid on: " + paid_on_text(row) + "\n\nYour payment receipt is attached as a PDF.\n"
                 "Questions or refunds: " + mail + "\n\nORINNCO Research - https://orinnco.com")
         html = receipt_email_html(amount, [("College", str(order.get("institution_name") or "-")),
-                                           ("Plan", f"College Premium - 1 Year ({order.get('seat_limit')} seats)"),
+                                           ("Plan", f"College Premium - {term} ({order.get('seat_limit')} seats)"),
                                            ("Receipt no.", number), ("Paid on", paid_on_text(row)), ("Payment ID", payment_id or "-")],
                                   "Your college order is verified. Here are your payment details.", mail)
         _deliver(recipient, subject, text, html, (f"ORINNCO_Receipt_{number}.pdf", pdf))

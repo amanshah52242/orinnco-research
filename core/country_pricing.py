@@ -202,7 +202,7 @@ def _rounded_local_price(base_inr, country, currency, rate, kind=None):
     # Fixed local market prices for the countries where ORINNCO has selected a launch price.
     # kind = "student" (also the college seat price) or "researcher"; without it, the INR amount decides.
     if kind is None:
-        kind = {99: "student", 149: "researcher"}.get(base_inr)
+        kind = {99: "student", 129: "student", 149: "researcher"}.get(base_inr)
     if kind == "student" and country in LOCAL_STUDENT_PRICES:
         return LOCAL_STUDENT_PRICES[country]
     if kind == "researcher" and country in LOCAL_RESEARCHER_PRICES:

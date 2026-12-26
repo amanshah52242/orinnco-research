@@ -173,23 +173,29 @@ def college_receipt_pdf(order, payment_id=""):
     if str(order.get("status", "")).lower() not in {"paid", "activated"}:
         raise ValueError("A receipt is available only for a verified successful payment.")
     seats = max(int(order.get("seat_limit") or 1), 1)
+    days = int(order.get("term_days") or 365)
+    years = max(days // 365, 1)
+    offline = order.get("method") == "offline"
+    extra = int(order.get("extra_seats") or 0)
+    title = "Additional student seats" if extra else f"College Premium - {years} Year{'s' if years > 1 else ''}"
     total = int(order.get("amount_minor") or order.get("amount_paise") or 0)
     inst = _plain(order.get("institution_name"), 90) or "College"
     contact = _plain(order.get("buyer_name"), 80)
     lines = [(contact + " (billing contact)") if contact else "", _plain(order.get("buyer_email"), 100),
              _plain(order.get("city"), 60)]
-    notes = [f"This college plan gives premium access to up to {seats} students for 365 days and does not renew "
+    notes = [f"These {seats} seats are added to your running agreement for its remaining {days} days." if extra else
+             f"This college plan gives premium access to up to {seats} students for {days} days and does not renew "
              "automatically. Your college admins add and manage students in the College portal."]
     return _receipt(
         receipt_no=_receipt_no(order.get("id") or order.get("reference_id") or "ORINNCO"),
         paid=order.get("paid_at") or order.get("created_at"),
         billed_name=inst, billed_lines=lines,
-        item=("College Premium - 1 Year", f"Student seats for {inst}"[:60], "365 days", seats, total),
+        item=(title, f"Student seats for {inst}"[:60], f"{days} days", seats, total),
         currency=order.get("currency"), total_minor=total,
-        payment_id=payment_id, ref=order.get("reference_id") or order.get("id"), country="", notes=notes)
+        payment_id=payment_id, ref=order.get("reference_id") or order.get("id"), country="", notes=notes, offline=offline)
 
 
-def _receipt(receipt_no, paid, billed_name, billed_lines, item, currency, total_minor, payment_id, ref, country, notes):
+def _receipt(receipt_no, paid, billed_name, billed_lines, item, currency, total_minor, payment_id, ref, country, notes, offline=False):
     currency = _plain(currency or "INR", 3).upper()
     desc, detail, validity, qty, line_total = item
     amount = _money(total_minor, currency)
@@ -290,7 +296,8 @@ def _receipt(receipt_no, paid, billed_name, billed_lines, item, currency, total_
     pdf.set_draw_color(*LINE)
     pdf.rect(16, y, 178, 38, "D")
     _label(pdf, 21, y + 4, "Payment details")
-    details = [("Payment method", "Online payment via Razorpay"), ("Razorpay payment ID", payment_id),
+    details = [("Payment method", "Bank transfer / cheque / DD" if offline else "Online payment via Razorpay"),
+               ("Bank reference" if offline else "Razorpay payment ID", payment_id),
                ("Order reference", ref), ("Currency", currency + (f"  (paid from {country})" if country else ""))]
     for i, (k, v) in enumerate(details):
         _text(pdf, 21, y + 11 + i * 6, k, 9, color=MUTED, w=48)
@@ -302,7 +309,7 @@ def _receipt(receipt_no, paid, billed_name, billed_lines, item, currency, total_
     notes = list(notes) + [
         "Refunds: see the refund rules on the Plans page, then email " + SELLER["email"]
         + " from your login email with this receipt number.",
-        "This is a computer-generated receipt for a verified online payment and does not need a signature."]
+        "This is a computer-generated receipt for a verified payment and does not need a signature."]
     pdf.set_text_color(*INK)
     pdf.set_font("Helvetica", "", 8.5)
     ny = y + 6

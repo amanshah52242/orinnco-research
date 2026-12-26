@@ -59,7 +59,7 @@ PREMIUM_FEATURES = [
     ("🔬", "3D Virtual Lab", "Every 3D lab machine with the guided tutor", ("page", "education_hub.py")),
     ("🎓", "Certificates", "Completion certificates (PDF) with a verify ID", ("page", "pricing.py")),
     ("🤖", "AI Research Assistant", "Ask research questions from any page", ("action", "ai")),
-    ("🏫", "For colleges", "Plans for departments and campuses", ("page", "pricing.py")),
+    ("🏫", "For colleges", "Institutional Partnership: 1 to 3 year agreements", ("page", "institutional.py")),
 ]
 
 

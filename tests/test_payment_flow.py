@@ -5,7 +5,7 @@ import uuid
 import pytest
 import requests
 
-from core import billing, country_pricing
+from core import billing, country_pricing, institution
 
 
 # ------------------------------------------------------------------ fakes
@@ -33,6 +33,10 @@ class _Query:
         self.filters.append(lambda r: str(r.get(key) or "") >= value)
         return self
 
+    def lte(self, key, value):
+        self.filters.append(lambda r: str(r.get(key) or "") <= value)
+        return self
+
     def in_(self, key, values):
         self.filters.append(lambda r: r.get(key) in values)
         return self
@@ -53,6 +57,8 @@ class _Query:
         if self.action == "insert":
             row = dict(self.values)
             row.setdefault("id", str(uuid.uuid4()))
+            if self.table == "institution_contracts":
+                row.setdefault("contract_no", f"ORN-INST-2027-{len(rows) + 1:04d}")
             row.setdefault("created_at", dt.datetime.now(dt.timezone.utc).isoformat())
             rows.append(row)
             return _Result([row])
@@ -81,7 +87,8 @@ class _Rpc:
 
 class FakeDB:
     def __init__(self):
-        self.tables = {"payments": [], "college_plan_orders": [], "subscriptions": []}
+        self.tables = {"payments": [], "college_plan_orders": [], "subscriptions": [],
+                       "institution_contracts": []}
         self.rpc_calls = []
         self.college_fails = None
 
@@ -102,6 +109,15 @@ class FakeDB:
                 return _Rpc(self.college_fails)
             order = next(o for o in self.tables["college_plan_orders"] if o["id"] == args["p_order_id"])
             order.update(status="activated", college_id="college-1")
+            for c in self.tables["institution_contracts"]:
+                if c["id"] == order.get("contract_id") and order.get("extra_seats"):
+                    c["added_seats"] += order["extra_seats"]
+                    continue
+                if c["id"] == order.get("contract_id"):
+                    start = billing._parse_time(c.get("paid_until")) or dt.datetime.now(dt.timezone.utc)
+                    c.update(status="active", college_id="college-1", reminder_key=None,
+                             years_paid=c["years_paid"] + order["term_days"] // 365,
+                             paid_until=(start + dt.timedelta(days=order["term_days"])).isoformat())
             return _Rpc("college-1")
         raise AssertionError(name)
 
@@ -112,11 +128,14 @@ class FakeRazorpay:
 
     def __call__(self, method, path, **kwargs):
         if method == "POST":
-            body = kwargs["json"]
-            if body["currency"] in self.refuse_currency:
+            body = kwargs.get("json") or {}
+            if body.get("currency") in self.refuse_currency:
                 resp = requests.Response()
                 resp.status_code = 400
                 raise requests.HTTPError("Currency is not supported", response=resp)
+            if path.endswith("/cancel"):
+                self.links[path.split("/")[2]]["status"] = "cancelled"
+                return {}
             link_id = "plink_" + uuid.uuid4().hex[:14]
             self.created.append(body)
             self.links[link_id] = {"id": link_id, "status": "created", "currency": body["currency"],
@@ -148,11 +167,19 @@ def env(monkeypatch):
     return db, rzp, notes, session, monkeypatch
 
 
-def _college_form(**extra):
-    data = {"students": 50, "institution_name": "Test College", "buyer_name": "Buyer",
-            "buyer_email": "buyer@clg.in", "dean_name": "Dr Dean", "dean_email": "dean@clg.in", "phone": "+91 98765 43210"}
-    data.update(extra)
-    return data
+def _signed(**extra):
+    """An institution that applied, was approved and accepted its agreement."""
+    data = {"institution_name": "Test College", "institution_type": "Private", "contact_name": "Buyer", "designation": "Principal",
+            "contact_email": "buyer@clg.in", "admin_name": "Dr Dean", "admin_email": "dean@clg.in",
+            "phone": "+91 98765 43210", "seats": 50, "years": 1, "model": "annual"}
+    c = institution.submit_application(dict(data, **extra))
+    c, _ = institution.approve(c, "owner@orinnco")
+    return institution.accept(c, "Dr Asha Rao", "Principal", c)
+
+
+def _college_order(db, **extra):
+    institution.start_payment(_signed(**extra)["id"])
+    return db.tables["college_plan_orders"][-1]
 
 
 # ------------------------------------------------------------------ individual plans
@@ -161,9 +188,9 @@ def test_student_checkout_and_return_switches_plan_on(env):
     url = billing.create_checkout("student_year")
     assert url.startswith("https://rzp.io/")
     body = rzp.created[-1]
-    assert (body["amount"], body["currency"]) == (9900, "INR")
+    assert (body["amount"], body["currency"]) == (12900, "INR")
     pay = db.tables["payments"][-1]
-    assert pay["status"] == "created" and pay["amount_minor"] == 9900
+    assert pay["status"] == "created" and pay["amount_minor"] == 12900
 
     assert billing.confirm_payment_link(pay["payment_link_id"]) == "created"
     rzp.pay(pay["payment_link_id"])
@@ -197,7 +224,7 @@ def test_foreign_currency_refused_falls_back_to_inr(env):
     monkeypatch.setattr(country_pricing, "pricing_context", lambda: dict(usd))
     rzp.refuse_currency.add("USD")
     billing.create_checkout("student_year")
-    assert rzp.created[-1]["currency"] == "INR" and rzp.created[-1]["amount"] == 9900
+    assert rzp.created[-1]["currency"] == "INR" and rzp.created[-1]["amount"] == 12900
     assert db.tables["payments"][-1]["currency"] == "INR"
     assert "INR" in session["checkout_currency_note"]
     assert not country_pricing.foreign_currency_enabled()  # prices now show in INR too
@@ -245,11 +272,10 @@ def test_pending_payment_is_found_once_per_sign_in(env):
 # ------------------------------------------------------------------ colleges
 def test_college_payment_activates_college_and_tells_owner(env):
     db, rzp, notes, *_ = env
-    url, ref, amount, currency = billing.create_college_checkout(_college_form())
-    assert (amount, currency) == (50 * 99, "INR")
-    assert rzp.created[-1]["amount"] == 495000
+    order = _college_order(db)
+    notes.clear()
+    assert rzp.created[-1]["amount"] == 50 * 149 * 100 and rzp.created[-1]["currency"] == "INR"
     assert rzp.created[-1]["customer"]["contact"] == "+919876543210"
-    order = db.tables["college_plan_orders"][-1]
     assert billing.confirm_college_payment_link(order["payment_link_id"]) == "created"
     rzp.pay(order["payment_link_id"])
     assert billing.confirm_college_payment_link(order["payment_link_id"]) == "activated"
@@ -262,8 +288,7 @@ def test_college_payment_activates_college_and_tells_owner(env):
 def test_college_activation_failure_waits_for_owner_and_retries(env):
     db, rzp, notes, *_ = env
     db.college_fails = RuntimeError("The Dean email is already a student in another ORINNCO college")
-    billing.create_college_checkout(_college_form())
-    order = db.tables["college_plan_orders"][-1]
+    order = _college_order(db)
     rzp.pay(order["payment_link_id"])
     assert billing.confirm_college_payment_link(order["payment_link_id"]) == "paid"
     assert order["status"] == "paid"
@@ -274,8 +299,7 @@ def test_college_activation_failure_waits_for_owner_and_retries(env):
 
 def test_expired_college_link_is_cancelled(env):
     db, rzp, *_ = env
-    billing.create_college_checkout(_college_form())
-    order = db.tables["college_plan_orders"][-1]
+    order = _college_order(db)
     rzp.links[order["payment_link_id"]]["status"] = "expired"
     assert billing.confirm_college_payment_link(order["payment_link_id"]) == "expired"
     assert order["status"] == "cancelled"
@@ -284,19 +308,19 @@ def test_expired_college_link_is_cancelled(env):
 def test_owner_recheck_switches_on_everything_paid(env):
     db, rzp, *_ = env
     billing.create_checkout("student_year")
-    billing.create_college_checkout(_college_form())
+    _college_order(db)
     for row in db.tables["payments"] + db.tables["college_plan_orders"]:
         rzp.pay(row["payment_link_id"])
     result = billing.recheck_all_pending(days=30)
     assert result["plans_activated"] == 1 and result["colleges_activated"] == 1 and result["errors"] == 0
 
 
-def test_college_seat_costs_one_student_plan():
+def test_college_seat_costs_one_researcher_plan():
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     india = {"country": "IN", "currency": "INR", "rate": 1.0}
-    assert billing.college_seat_price(lk) == billing.local_plan_price("student_year", lk) == 399
-    assert billing.college_seat_price(india) == 99
-    assert billing.local_plan_price("researcher_year", lk) == 599
+    assert billing.college_seat_price(lk) == billing.local_plan_price("researcher_year", lk) == 599
+    assert billing.college_seat_price(india) == 149
+    assert billing.local_plan_price("student_year", india) == 129
 
 
 def test_invoice_amounts_use_checkout_exponents():

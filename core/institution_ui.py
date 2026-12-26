@@ -1,0 +1,447 @@
+"""Screens of the Institutional Partnership: the public page, the agreement view and the owner's list."""
+import datetime as dt
+import html
+import logging
+
+import streamlit as st
+
+from core import billing, country_pricing
+from core import institution as I
+
+CSS = """
+<style>
+.inst-hero { padding: 26px 30px; border-radius: 20px; border: 1px solid rgba(125,211,252,.28); margin-bottom: 8px;
+    background: linear-gradient(120deg, rgba(23,105,170,.38), rgba(112,69,181,.34)); }
+.inst-hero h1 { margin: 0 0 8px; padding: 0; font-size: clamp(1.6rem, 4vw, 2.5rem); line-height: 1.2; color: #f8fbff; }
+.inst-hero p { margin: 0; color: #cbd5f5; font-size: 1.05rem; }
+.inst-hero strong { color: #fde68a; }
+</style>
+"""
+MODELS = {"annual": "Yearly payments", "advance": "Full advance payment"}
+
+
+def _date(value):
+    d = billing._parse_time(value)
+    return f"{d.astimezone(billing.IST):%d %b %Y}" if d else "-"
+
+
+def _status(c):
+    if c.get("kind") == "pilot" and c["status"] in ("submitted", "active"):
+        return "🧪 Pilot requested" if c["status"] == "submitted" else "🧪 Free pilot"
+    return I.STATUS[c["status"]]
+
+
+def _problem(exc, what):
+    """Show a clear message; details of unexpected errors go to the server log only."""
+    if isinstance(exc, I.ContractError):
+        st.warning(str(exc))
+    else:
+        logging.exception("Institutional: %s", what)
+        st.error(f"This could not be done right now. Please try again, or write to {billing.support_email()}.")
+
+
+# ------------------------------------------------------------------ the public page
+def render_page():
+    st.markdown(CSS, unsafe_allow_html=True)
+    number, key = st.query_params.get("agreement"), st.query_params.get("key")
+    if number:
+        try:
+            contract = I.by_link(number, key)
+        except Exception:
+            logging.exception("Agreement link could not be read")
+            contract = None
+        if contract:
+            if st.button("← Institutional Partnership", key="inst_back"):
+                st.query_params.clear()
+                st.rerun()
+            _agreement(contract)
+            return
+        st.error("This agreement link is not valid. Please use the full link from the ORINNCO email.")
+
+    context = country_pricing.pricing_context()
+    rate = billing.college_seat_price(context)
+    st.markdown('<div class="inst-hero"><h1>Empowering Institutions. Advancing Research.</h1>'
+                '<p>Virtual labs, bioinformatics and research tools for your whole institution. '
+                f'From <strong>{html.escape(I.money(rate, context["currency"]))}</strong> per student per year, '
+                'with 1 to 3 year agreements.</p></div>', unsafe_allow_html=True)
+    user = st.session_state.get("sb_user") or {}
+    if user.get("email"):
+        _my_agreements(user["email"])
+    _calculator_and_form(context, rate, user)
+
+    st.markdown("#### What your institution receives")
+    left, right = st.columns(2)
+    left.markdown("- Student accounts for every licensed seat\n- Virtual laboratory with tests and practicals\n"
+                  "- Research and bioinformatics tools\n- Certificates for students")
+    right.markdown("- College dashboard with a Dean and an HOD or lab instructor\n- Homework, classwork, grades and feedback\n"
+                   "- Student activity reports\n- Separate dashboards for every campus\n- Partner certificate, receipts and renewal reminders")
+    st.markdown("#### How it works")
+    st.markdown("1. Apply with your student count.\n2. ORINNCO checks it and approves the quotation.\n"
+                "3. Your authorised person reads and accepts the agreement.\n4. After payment, the college dashboard and "
+                "student seats switch on.")
+    st.link_button("📘 Read the brochure", billing.site_link("brochure"), width="stretch")
+    st.caption("Applying is free and does not sign anything. Nothing is ever deducted automatically.")
+
+
+def _my_agreements(email):
+    try:
+        rows = I.mine(email) if I.ready() else []
+    except Exception:
+        logging.exception("Agreements could not be listed")
+        rows = []
+    if not rows:
+        return
+    st.markdown("#### Your agreements")
+    for c in rows:
+        with st.container(border=True):
+            a, b = st.columns([4, 1], vertical_alignment="center")
+            a.markdown(f"**{c['contract_no']}** · {html.escape(c['institution_name'])} · {_status(c)}")
+            if b.button("Open", key=f"inst_open_{c['id']}", width="stretch"):
+                st.query_params.from_dict({"agreement": c["contract_no"], "key": c["access_token"]})
+                st.rerun()
+
+
+@st.fragment  # changing the numbers redraws only this part, not the whole app
+def _calculator_and_form(context, rate, user):
+    done = st.session_state.get("inst_done")
+    if done:
+        st.success(f"Application **{done['no']}** received. ORINNCO will check it and write to **{done['email']}**.")
+        if st.button("Send another application", key="inst_again"):
+            st.session_state.pop("inst_done")
+            st.rerun(scope="fragment")
+        return
+    currency = context["currency"]
+    with st.container(border=True):
+        st.markdown("#### Price calculator")
+        a, b, c = st.columns(3)
+        seats = int(a.number_input("Number of students", 1, I.MAX_SEATS, 500, step=50, key="inst_seats"))
+        years = b.radio("Agreement duration", [1, 2, 3], index=2, horizontal=True, key="inst_years",
+                        format_func=lambda y: f"{y} year{'s' if y > 1 else ''}")
+        model = "annual"
+        if years > 1:
+            model = c.radio("Payment", list(MODELS), format_func=MODELS.get, key="inst_model")
+        else:
+            c.markdown("**Payment**  \nOne payment for the year")
+        q = I.quote(seats, years, model, rate, currency)
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Per year", I.money(q["annual"], currency))
+        m2.metric("First payment", I.money(q["due"], currency))
+        m3.metric(f"Total for {years} year{'s' if years > 1 else ''}", I.money(q["total"], currency))
+        if q["discount"]:
+            st.caption(f"✅ {I.advance_discount(years, model)}% advance discount: you save {I.money(q['saved'], currency)}.")
+        elif years > 1:
+            st.caption(f"Pay all {years} years in advance and save {I.ADVANCE_DISCOUNT[years]}%.")
+        st.caption("Estimate before any applicable tax. ORINNCO confirms the final price in your agreement.")
+
+    if not st.session_state.get("inst_form"):
+        a, b = st.columns(2)
+        for col, label, kind in ((a, "Apply for Partnership", "agreement"), (b, "Try a free pilot first", "pilot")):
+            if col.button(label, type="primary" if kind == "agreement" else "secondary", width="stretch", key=f"inst_apply_{kind}"):
+                st.session_state["inst_form"] = kind
+                st.rerun(scope="fragment")
+        st.caption(f"Free pilot: up to {I.PILOT_SEATS} students for 2 to 4 weeks, after ORINNCO approves it.")
+        return
+    pilot = st.session_state["inst_form"] == "pilot"
+    if st.button("Apply for a full agreement instead" if pilot else "Ask for a free pilot instead", key="inst_switch"):
+        st.session_state["inst_form"] = "agreement" if pilot else "pilot"
+        st.rerun(scope="fragment")
+    if not I.ready():
+        st.info(f"Online applications open soon. Until then, please write to **{billing.support_email()}**.")
+        return
+    with st.form("inst_application"):
+        st.markdown("#### Free pilot request" if pilot else "#### Partnership application")
+        if pilot:
+            seats = int(st.number_input("Students in the pilot *", 1, I.PILOT_SEATS, 25))
+        else:
+            st.caption(f"{seats:,} students · {years} year{'s' if years > 1 else ''} · "
+                       + (MODELS[model] if years > 1 else "One payment") + ". Change these in the calculator above.")
+        a, b = st.columns(2)
+        data = {
+            "institution_name": a.text_input("Institution name *", max_chars=150),
+            "institution_type": b.selectbox("Institution type *", I.TYPES),
+            "contact_name": a.text_input("Contact person *", max_chars=100, value=user.get("full_name") or ""),
+            "designation": b.text_input("Designation *", max_chars=100, placeholder="Principal, Director, HOD..."),
+            "contact_email": a.text_input("Official email *", max_chars=150, value=user.get("email") or ""),
+            "phone": b.text_input("Phone", max_chars=30),
+            "city": a.text_input("City and state", max_chars=100),
+            "start_date": b.date_input("Preferred start date", value=None, min_value=dt.date.today(),
+                                       max_value=dt.date.today() + dt.timedelta(days=365), format="DD/MM/YYYY"),
+        }
+        data["scope"] = st.radio("This licence is for", ["all", "departments"], horizontal=True,
+                                 format_func={"all": "Whole institution", "departments": "Selected departments"}.get)
+        data["departments"] = st.text_input("Departments (needed for selected departments)", max_chars=500,
+                                            placeholder="Biochemistry, Biotechnology, BMLS...")
+        if not pilot:
+            with st.expander("More than one campus?"):
+                st.caption("Write the other campuses, one per line. Their students are part of the total above, and each campus "
+                           "gets its own dashboard.")
+                data["campuses"] = st.text_area("Campus name, students, admin name, admin email", max_chars=2000, height=90,
+                                                placeholder="City Campus, 120, Dr Meera Singh, meera@college.edu")
+        st.markdown("**Who will manage the college dashboard?** Leave empty if it is the contact person.")
+        a, b = st.columns(2)
+        data["admin_name"] = a.text_input("Dean / admin name", max_chars=120)
+        data["admin_email"] = b.text_input("Dean / admin email", max_chars=150)
+        data["message"] = st.text_area("Anything else we should know?", max_chars=1000, height=80)
+        sent = st.form_submit_button("Send application", type="primary", width="stretch")
+    if sent:
+        try:
+            saved = I.submit_application(dict(data, seats=seats, years=years, model=model, kind=st.session_state["inst_form"]))
+            st.session_state["inst_done"] = {"no": saved["contract_no"], "email": saved["contact_email"]}
+            st.session_state.pop("inst_form", None)
+            st.rerun(scope="fragment")
+        except Exception as exc:
+            _problem(exc, "application")
+
+
+# ------------------------------------------------------------------ one agreement
+def _pdf_button(c, key):
+    """The PDF is made only after a click, so opening a page stays light."""
+    state = f"inst_pdf_{c['id']}_{c['status']}_{c.get('approved_at')}"
+    if state in st.session_state:
+        st.download_button("⬇️ Download agreement (PDF)", st.session_state[state], f"{c['contract_no']}.pdf",
+                           "application/pdf", key=key + "_dl", width="stretch")
+    elif st.button("📄 Prepare agreement PDF", key=key, width="stretch"):
+        from core.institution_pdf import agreement_pdf
+        st.session_state[state] = agreement_pdf(c, I.contract_quote(c, signed=True))
+        st.rerun()
+
+
+def _agreement(c):
+    q, cur, status = I.contract_quote(c), c["currency"], c["status"]
+    st.title(f"🏫 {c['institution_name']}")
+    ended = status == "active" and billing._parse_time(c.get("paid_until")) and billing._parse_time(c["paid_until"]) <= I._now()
+    st.markdown(f"**{c['contract_no']}** · {'⏸️ Access ended, payment or renewal needed' if ended else _status(c)}")
+    if c.get("kind") == "pilot":
+        if status == "submitted":
+            st.info("ORINNCO is checking your pilot request and will write to your official email.")
+        elif status == "active":
+            st.metric("Pilot ends on", _date(c["paid_until"]))
+            st.success(f"Your free pilot is for {c['seats']} students. The admin signs in with **{c['admin_email']}** and opens the "
+                       "College portal. To continue later, apply with the same admin email, and your students and work stay.")
+        else:
+            st.warning(f"This pilot request is closed. Questions: {billing.support_email()}")
+        return
+    a, b, d, e = st.columns(4)
+    a.metric("Students", f"{I.seats_now(c):,}")
+    b.metric("Duration", f"{c['duration_years']} year{'s' if c['duration_years'] > 1 else ''}")
+    d.metric("Each payment" if q["payments"] > 1 else "Payment", I.money(q["due"], cur))
+    e.metric("Access until" if c.get("paid_until") else "Total value",
+             _date(c["paid_until"]) if c.get("paid_until") else I.money(q["total"], cur))
+
+    if status == "submitted":
+        st.info("ORINNCO is checking your application. The agreement will be sent to your official email.")
+        return
+    if status in ("rejected", "cancelled"):
+        st.warning(f"This agreement is closed. Questions: {billing.support_email()}")
+        return
+    if status == "approved":
+        from core.institution_pdf import terms
+        with st.expander("📜 Read the agreement", expanded=True):
+            st.markdown(f"**Price:** {I.money(c['rate'], cur)} per student per year × {c['seats']:,} students"
+                        + (f", less {c['discount_percent']:g}% discount" if q["discount"] else "")
+                        + (f", plus {c['tax_percent']:g}% tax" if q["tax"] else "")
+                        + f". **Total: {I.money(q['total'], cur)}.**")
+            for i, (title, text) in enumerate(terms(c, q, lambda x: f"{cur} {x:,}"), 1):
+                st.markdown(f"**{i}. {title}.** {text}")
+        _pdf_button(c, "inst_pdf_read")
+        with st.form("inst_accept"):
+            a, b = st.columns(2)
+            name = a.text_input("Your full name (in English) *", max_chars=120)
+            role = b.text_input("Your designation *", max_chars=120)
+            agree = st.checkbox("I have read the agreement, and I am authorised to accept it for this institution.")
+            if st.form_submit_button("Accept agreement", type="primary", width="stretch"):
+                if not agree:
+                    st.warning("Please tick the box to accept.")
+                else:
+                    try:
+                        I.accept(c, name, role, c)
+                        st.rerun()
+                    except Exception as exc:
+                        _problem(exc, "acceptance")
+        return
+
+    pay = I.next_payment(c)
+    if pay:
+        with st.container(border=True):
+            st.markdown(f"#### Payment {pay['number']} of {pay['of']}: {I.money(pay['amount'], cur)}")
+            if pay["due_at"]:
+                st.caption(f"Due by {_date(c['paid_until'])}.")
+            url = st.session_state.get(f"inst_pay_{c['id']}_{pay['number']}")
+            if not pay["open"]:
+                st.caption(f"This payment opens {I.PAY_EARLY_DAYS} days before the due date. We will email you.")
+            elif url:
+                if st.session_state.get("checkout_currency_note"):
+                    st.info(st.session_state["checkout_currency_note"])
+                st.link_button("💳 Pay securely on Razorpay", url, type="primary", width="stretch")
+            elif st.button("Continue to payment", type="primary", width="stretch", key="inst_pay"):
+                try:
+                    st.session_state[f"inst_pay_{c['id']}_{pay['number']}"] = I.start_payment(c["id"])
+                    st.rerun()
+                except Exception as exc:
+                    _problem(exc, "payment link")
+            st.caption(f"To pay by bank transfer or cheque, write to {billing.support_email()} with your agreement number.")
+    if status == "active":
+        st.success("Your college workspace is active. The portal admin signs in with "
+                   f"**{c['admin_email']}** and opens the College portal.")
+        if st.session_state.get("sb_user"):
+            try:
+                st.page_link("college_portal.py", label="Open the college dashboard", icon="🏫")
+            except Exception:
+                pass
+    if I.is_partner(c):
+        _more_seats(c)
+        state = f"inst_partner_{c['id']}_{c['paid_until']}"
+        if state in st.session_state:
+            st.download_button("⬇️ Download partner certificate", st.session_state[state], f"ORINNCO_Partner_{c['partner_id']}.pdf",
+                               "application/pdf", key="inst_partner_dl", width="stretch")
+        elif st.button("🏅 Prepare partner certificate", key="inst_partner", width="stretch"):
+            from core.institution_pdf import partner_certificate_pdf
+            st.session_state[state] = partner_certificate_pdf(c)
+            st.rerun()
+    _pdf_button(c, "inst_pdf_final")
+    paid = [o for o in I.payments(c["id"]) if o["status"] in ("paid", "activated")]
+    if paid:
+        from core.payment_reporting import format_payment
+        st.markdown("#### Payment history")
+        for o in paid:
+            a, b = st.columns([3, 1], vertical_alignment="center")
+            a.markdown(f"{_date(o.get('paid_at'))} · **{format_payment(o)}** · {o['reference_id']}")
+            key = f"inst_rcpt_{o['id']}"
+            if key in st.session_state:
+                b.download_button("⬇️ Receipt", st.session_state[key], f"ORINNCO_Receipt_{o['reference_id']}.pdf",
+                                  "application/pdf", key=key + "_dl", width="stretch")
+            elif b.button("Receipt", key=key + "_make", width="stretch"):
+                from core.invoices import college_receipt_pdf
+                st.session_state[key] = college_receipt_pdf(o, o.get("offline_ref") or "")
+                st.rerun()
+
+
+@st.fragment
+def _more_seats(c):
+    with st.expander("➕ Add more students"):
+        extra = int(st.number_input("How many more students?", 1, I.MAX_EXTRA_SEATS, 50, key="inst_extra"))
+        try:
+            q = I.seat_quote(c, extra)
+        except I.ContractError as exc:
+            st.warning(str(exc))
+            return
+        st.markdown(f"**{I.money(q['amount'], c['currency'])}** for the {q['days']} days left in your paid period.")
+        if c["payment_model"] == "annual" and c["years_paid"] < c["duration_years"]:
+            st.caption("Your next yearly payments will include these students.")
+        url = st.session_state.get(f"inst_seats_{c['id']}_{extra}")
+        if url:
+            st.link_button("💳 Pay securely on Razorpay", url, type="primary", width="stretch")
+        elif st.button(f"Add {extra} students", key="inst_extra_go", width="stretch"):
+            try:
+                st.session_state[f"inst_seats_{c['id']}_{extra}"] = I.start_payment(c["id"], extra)
+                st.rerun(scope="fragment")
+            except Exception as exc:
+                _problem(exc, "more seats")
+
+
+# ------------------------------------------------------------------ owner (Admin > Agreements)
+def render_admin(by):
+    st.subheader("📄 Institutional agreements")
+    if not I.ready():
+        st.warning("Run `supabase/migrations/20261227000000_institution_contracts.sql` once in Supabase > SQL Editor, "
+                   "then reload this page after 5 minutes.")
+        return
+    note = st.session_state.pop("inst_admin_note", None)
+    if note:
+        st.success(note)
+    try:
+        start, rupees, other = I.year_receipts()
+        text = (f"Received since {start:%d %b %Y}: **{I.money(round(rupees, 2), 'INR')}**"
+                + (f" and {other} payments in other currencies" if other else "") + ". GST registration limit for services: ₹20 lakh a year.")
+        (st.error if rupees >= 1500000 else st.caption)(text + (" You are close to it: please register for GST now." if rupees >= 1500000 else ""))
+    except Exception:
+        logging.exception("Yearly receipts could not be read")
+    rows = I.all_contracts()
+    if not rows:
+        st.info("No applications yet. They appear here when an institution applies on the Institutional page.")
+        return
+    waiting = sum(c["status"] == "submitted" for c in rows)
+    st.caption(f"{len(rows)} agreements · {waiting} waiting for your approval · "
+               f"{sum(c['status'] == 'active' for c in rows)} active")
+    found = {c["id"]: c for c in rows}  # picked by id, so it stays open when its status changes
+    pick = st.selectbox("Open an agreement", list(found), key="inst_admin_pick",
+                        format_func=lambda i: f"{_status(found[i])} · {found[i]['contract_no']} · {found[i]['institution_name']}")
+    with st.container(border=True):
+        _admin_one(found[pick], by)
+
+
+def _admin_one(c, by):
+    q, cur, status, cid = I.contract_quote(c), c["currency"], c["status"], c["id"]
+    pilot = c.get("kind") == "pilot"
+    st.markdown(f"{_status(c)} · **{html.escape(I.summary(c))}**")
+    st.text(f"Contact: {c['contact_name']}, {c['designation']} · {c['contact_email']} · {c.get('phone') or '-'}\n"
+            f"Portal admin: {c['admin_name']} · {c['admin_email']}\n"
+            f"Type: {c['institution_type']} · City: {c.get('city') or '-'} · "
+            f"{'Only departments' if c.get('scope') == 'departments' else 'Whole institution, departments'}: {c.get('departments') or '-'}\n"
+            + "".join(f"Campus: {x['name']} · {x['seats']} students · {x['admin_name']} · {x['admin_email']}\n" for x in c.get("campuses") or [])
+            + f"Start: {c.get('start_date') or 'on payment'} · Message: {c.get('message') or '-'}")
+    if not pilot:
+        st.markdown(f"Each payment **{I.money(q['due'], cur)}** × {q['payments']} · Total **{I.money(q['total'], cur)}**")
+
+    def act(work, message):
+        try:
+            result = work()
+            st.session_state["inst_admin_note"] = message(result) if callable(message) else message
+            st.rerun()
+        except Exception as exc:
+            _problem(exc, "owner action")
+            if not isinstance(exc, I.ContractError):
+                st.caption(f"{type(exc).__name__}: {str(exc)[:220]}")
+
+    if pilot and status == "submitted":
+        with st.form(f"inst_pilot_{cid}"):
+            days = st.selectbox("Pilot length", I.PILOT_DAYS, index=2, format_func=lambda d: f"{d // 7} weeks")
+            if st.form_submit_button("Start the free pilot", type="primary"):
+                act(lambda: I.start_pilot(c, by, days), lambda r: "The pilot is running" + (" and the institution was emailed." if r[1] else
+                                                                                           ". The email was not sent, so please tell them yourself."))
+    if status in ("submitted", "approved") and not pilot:
+        with st.form(f"inst_approve_{cid}"):
+            a, b, d, e = st.columns(4)
+            seats = a.number_input("Students", 1, 100000, int(c["seats"]))
+            rate = b.number_input(f"Price per student / year ({cur})", min_value=0.01, value=float(c["rate"]))
+            discount = d.number_input("Discount %", 0.0, 90.0, float(c["discount_percent"]))
+            tax = e.number_input("Tax (GST) %", 0.0, 50.0, float(c["tax_percent"]),
+                                 help="Keep 0 unless ORINNCO is registered for GST.")
+            if st.form_submit_button("Approve and email the agreement" if status == "submitted" else "Save and email again",
+                                     type="primary"):
+                act(lambda: I.approve(c, by, int(seats), rate, discount, tax),
+                    lambda r: "Approved. The agreement was emailed." if r[1] else
+                    "Approved, but the email was not sent. Copy the private link below and send it yourself.")
+    if status in ("approved", "signed", "active"):
+        st.caption("Private link for the institution (anyone with it can open this agreement):")
+        st.code(I.private_link(c), language=None)
+        if not pilot:
+            _pdf_button(c, f"inst_admin_pdf_{cid}")
+    pay = I.next_payment(c)
+    if pay and pay["open"]:
+        with st.form(f"inst_offline_{cid}_{pay['number']}"):
+            st.markdown(f"**Payment {pay['number']} of {pay['of']}** received by bank transfer, cheque or DD?")
+            ref = st.text_input("Bank reference (UTR) / cheque number", max_chars=80)
+            sure = st.checkbox(f"I have {I.money(pay['amount'], cur)} in the bank account.")
+            if st.form_submit_button("Record payment and switch on"):
+                if sure:
+                    act(lambda: I.record_offline(cid, ref), "Payment recorded. The college workspace is active.")
+                else:
+                    st.warning("Tick the box after you have checked the bank account.")
+    if I.is_partner(c):
+        with st.expander("More seats paid by bank transfer or cheque"):
+            extra = int(st.number_input("More students", 1, I.MAX_EXTRA_SEATS, 50, key=f"inst_adm_extra_{cid}"))
+            amount = I.money(I.seat_quote(c, extra)["amount"], cur)
+            with st.form(f"inst_extra_offline_{cid}_{c.get('added_seats')}", clear_on_submit=True):
+                ref = st.text_input("Bank reference (UTR) / cheque number", max_chars=80, key=f"inst_adm_ref_{cid}")
+                sure = st.checkbox(f"I have {amount} in the bank account.")
+                if st.form_submit_button("Add the seats"):
+                    if sure:
+                        act(lambda: I.record_offline(cid, ref, extra), f"{extra} seats added.")
+                    else:
+                        st.warning("Tick the box after you have checked the bank account.")
+    if status in ("submitted", "approved", "signed"):
+        word = "Reject application" if status == "submitted" else "Cancel agreement"
+        sure = st.checkbox(f"Yes, {word.lower()}", key=f"inst_close_sure_{cid}")
+        if st.button(word, key=f"inst_close_{cid}", disabled=not sure):
+            act(lambda: I.close(c, "rejected" if status == "submitted" else "cancelled"), "The agreement is closed.")

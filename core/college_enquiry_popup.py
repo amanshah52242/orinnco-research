@@ -81,7 +81,7 @@ def college_enquiry_dialog():
         clean_email = email.strip()
         if len(institution.strip()) < 2 or len(contact_name.strip()) < 2:
             st.warning("Please enter your institution name and your name.")
-        elif not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", clean_email):
+        elif not re.fullmatch(billing.EMAIL_RE, clean_email):
             st.warning("Please enter a valid email address.")
         elif len(message.strip()) < 5:
             st.warning("Please add a short message so our team can assist you.")

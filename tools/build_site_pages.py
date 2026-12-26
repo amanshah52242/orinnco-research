@@ -350,7 +350,7 @@ def build_sitemap(paths):
 
 def build():
     build_legal()
-    paths = build_machines() + build_courses() + build_about() + ["/legal/"]
+    paths = build_machines() + build_courses() + build_about() + ["/legal/", "/brochure/"]
     build_sitemap(paths)
     return paths
 

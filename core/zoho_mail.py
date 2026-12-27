@@ -19,8 +19,9 @@ import requests
 import streamlit as st
 
 SCOPE = "ZohoMail.messages.CREATE"
-DEFAULT_ACCOUNT_ID = "8458147000000002001"   # orinnco@zohomail.in (not a secret)
-DEFAULT_FROM = "orinnco@zohomail.in"
+# (account id, address), tried in this order: a Zoho connection can only send from its own mailbox, so the new address
+# is used as soon as it is connected and the old one keeps working until then. The ids are not secrets.
+MAILBOXES = (("8553010000000002001", "hello@orinnco.com"), ("8458147000000002001", "orinnco@zohomail.in"))
 
 
 class ZohoMailError(RuntimeError):
@@ -45,8 +46,16 @@ def mail_api():
     return _secret("ZOHO_MAIL_API", "https://mail.zoho.in/api").rstrip("/")
 
 
-def sender():
-    return _secret("ZOHO_MAIL_FROM", DEFAULT_FROM)
+def mailboxes():
+    """The mailboxes to try. Secrets fix one mailbox; otherwise the one that worked last with this connection, or all."""
+    account, address = _secret("ZOHO_MAIL_ACCOUNT_ID"), _secret("ZOHO_MAIL_FROM")
+    if account or address:
+        known = next((m for m in MAILBOXES if account == m[0] or (not account and address == m[1])), MAILBOXES[0])
+        return [(account or known[0], address or known[1])]
+    cache = _token_cache()
+    if cache.get("mailbox") and cache.get("for") == _secret("ZOHO_REFRESH_TOKEN"):
+        return [cache["mailbox"]]
+    return list(MAILBOXES)
 
 
 def configured():
@@ -75,14 +84,18 @@ def exchange_code(code, client_id, client_secret):
 
 @st.cache_resource(show_spinner=False)
 def _token_cache():
-    return {"token": "", "until": 0.0}
+    return {"token": "", "until": 0.0, "for": "", "mailbox": None}
 
 
 def _access_token():
     cache = _token_cache()
+    refresh = _secret("ZOHO_REFRESH_TOKEN")
+    if cache.get("for") != refresh:   # a new connection was saved: forget the old token and mailbox
+        cache.update(token="", until=0.0, mailbox=None)
+        cache["for"] = refresh
     if cache["token"] and time.time() < cache["until"]:
         return cache["token"]
-    data = _token_request({"refresh_token": _secret("ZOHO_REFRESH_TOKEN"), "client_id": _secret("ZOHO_CLIENT_ID"),
+    data = _token_request({"refresh_token": refresh, "client_id": _secret("ZOHO_CLIENT_ID"),
                            "client_secret": _secret("ZOHO_CLIENT_SECRET"), "grant_type": "refresh_token"})
     cache["token"] = data["access_token"]
     cache["until"] = time.time() + max(60, int(data.get("expires_in", 3600)) - 300)
@@ -103,12 +116,12 @@ def _check(resp, what):
     return data.get("data")
 
 
-def _account_url(token_free_path):
-    return f"{mail_api()}/accounts/{_secret('ZOHO_MAIL_ACCOUNT_ID', DEFAULT_ACCOUNT_ID)}{token_free_path}"
+def _account_url(account, token_free_path):
+    return f"{mail_api()}/accounts/{account}{token_free_path}"
 
 
-def _upload(token, filename, content):
-    resp = requests.post(_account_url("/messages/attachments"), params={"fileName": filename},
+def _upload(token, account, filename, content):
+    resp = requests.post(_account_url(account, "/messages/attachments"), params={"fileName": filename},
                          data=content, timeout=60,
                          headers={"Authorization": "Zoho-oauthtoken " + token,
                                   "Content-Type": "application/octet-stream"})
@@ -122,12 +135,24 @@ def send(to, subject, html=None, text=None, attachments=()):
     if not configured():
         raise ZohoMailError("Zoho Mail API is not connected.")
     token = _access_token()
-    body = {"fromAddress": sender(), "toAddress": to, "subject": subject,
+    error = None
+    for mailbox in mailboxes():
+        try:
+            _send_from(mailbox, token, to, subject, html, text, attachments)
+            _token_cache()["mailbox"] = mailbox
+            return True
+        except ZohoMailError as exc:   # Zoho refused, so nothing was sent: try the next mailbox (never after a timeout)
+            error = exc
+    raise error
+
+
+def _send_from(mailbox, token, to, subject, html, text, attachments):
+    account, address = mailbox
+    body = {"fromAddress": address, "toAddress": to, "subject": subject,
             "content": html if html is not None else (text or ""),
             "mailFormat": "html" if html is not None else "plaintext"}
     if attachments:
-        body["attachments"] = [_upload(token, name, content) for name, content in attachments]
-    resp = requests.post(_account_url("/messages"), json=body, timeout=30,
+        body["attachments"] = [_upload(token, account, name, content) for name, content in attachments]
+    resp = requests.post(_account_url(account, "/messages"), json=body, timeout=30,
                          headers={"Authorization": "Zoho-oauthtoken " + token})
     _check(resp, "send the email")
-    return True

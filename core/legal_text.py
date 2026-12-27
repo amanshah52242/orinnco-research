@@ -141,6 +141,7 @@ ACCEPTABLE = f"""
 **Last updated:** {LAST_UPDATED}
 
 When using {SITE_NAME} you must **not**:
+
 - Break any law, or upload content you do not have the right to share.
 - Upload other people's personal data without their consent.
 - Use the tools to design or improve biological weapons, toxins or anything harmful to people, animals or the environment.

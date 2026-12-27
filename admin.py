@@ -79,7 +79,7 @@ with st.expander("🔑 Change my login email"):
     st.caption("Log in with a different email from now on. Your account, data and password stay the same, "
                "and the new email works at once (no confirmation mail).")
     with st.form("admin_change_email"):
-        new_login = st.text_input("New login email", placeholder="orinnco@zohomail.in")
+        new_login = st.text_input("New login email", placeholder="hello@orinnco.com")
         login_pw = st.text_input("Current password", type="password", autocomplete="current-password")
         change_login = st.form_submit_button("Change login email", type="primary")
     if change_login:
@@ -95,7 +95,7 @@ with st.expander("🔑 Change my login email"):
     st.caption("Supabase sends a link to the new email (and to your current email too if 'Secure email change' is on "
                "in Supabase). Open the link in each mail; then log in with the new email and your same password.")
     with st.form("admin_change_email_link"):
-        new_login2 = st.text_input("New login email ", placeholder="orinnco@zohomail.in")
+        new_login2 = st.text_input("New login email ", placeholder="hello@orinnco.com")
         login_pw2 = st.text_input("Current password ", type="password", autocomplete="current-password")
         send_link = st.form_submit_button("Send confirmation link")
     if send_link:
@@ -663,16 +663,18 @@ if admin_section == admin_sections[7]:
     m[2].metric("Certificates", at.count_rows("certificates") or 0)
     with st.expander("📧 Invoice & notice emails" + (f" · connected ({billing.mail_route()})" if billing.mail_ready()
                                                      else " · not set up"), expanded=not billing.mail_ready()):
-        st.caption("Payment invoices to students and your college-payment alerts are sent from orinnco@zohomail.in. "
+        st.caption("Payment invoices to students and your college-payment alerts are sent from hello@orinnco.com once that mailbox is "
+                   "connected below; until then they go from orinnco@zohomail.in. "
                    "The free Zoho plan blocks SMTP, so the app uses the Zoho Mail API.")
-        if not billing.mail_ready():
+        if not billing.mail_ready() or st.toggle("Connect a different Zoho mailbox", key="admin_zoho_reconnect"):
             st.markdown(
-                "1. Open **[api-console.zoho.in](https://api-console.zoho.in)** and sign in as orinnco@zohomail.in.\n"
+                "1. Open **[api-console.zoho.in](https://api-console.zoho.in)** and sign in as hello@orinnco.com.\n"
                 "2. **Get Started → Self Client → Create Now → Create → OK.**\n"
                 "3. **Client Secret** tab: copy the **Client ID** and **Client Secret** into the boxes below.\n"
                 "4. **Generate Code** tab: Scope `ZohoMail.messages.CREATE`, Time Duration **10 minutes**, any "
                 "description → **Create**. Copy the code into the box below and press **Connect** within 10 minutes.\n"
                 "5. Copy the three lines this page shows into **Streamlit → Manage app → Settings → Secrets**, "
+                "replacing any old ZOHO_ lines (also remove ZOHO_MAIL_FROM and ZOHO_MAIL_ACCOUNT_ID if they are there), "
                 "press **Save**, then come back and press **Send test email**.")
             with st.form("zoho_mail_connect"):
                 z_id = st.text_input("Client ID")

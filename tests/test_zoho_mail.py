@@ -44,7 +44,7 @@ def zoho(monkeypatch):
     for k, v in {"ZOHO_CLIENT_ID": "cid", "ZOHO_CLIENT_SECRET": "csec", "ZOHO_REFRESH_TOKEN": "rt1"}.items():
         monkeypatch.setenv(k, v)
     monkeypatch.delenv("SMTP_PASSWORD", raising=False)
-    zoho_mail._token_cache().update(token="", until=0.0)
+    zoho_mail._token_cache().update({"token": "", "until": 0.0, "for": "", "mailbox": None})
     return fake
 
 
@@ -60,8 +60,8 @@ def test_send_with_pdf_uses_india_api_and_caches_token(zoho):
     pdf = b"%PDF-1.4 invoice"
     assert zoho_mail.send("s@x.in", "Invoice", html="<b>hi</b>", attachments=[("ORINNCO_Payment_Invoice.pdf", pdf)])
     sent = zoho.calls[-1]
-    assert sent[0] == "https://mail.zoho.in/api/accounts/8458147000000002001/messages"
-    assert sent[2]["fromAddress"] == "orinnco@zohomail.in" and sent[2]["mailFormat"] == "html"
+    assert sent[0] == "https://mail.zoho.in/api/accounts/8553010000000002001/messages"
+    assert sent[2]["fromAddress"] == "hello@orinnco.com" and sent[2]["mailFormat"] == "html"
     assert sent[2]["attachments"] == [{"storeName": "S1", "attachmentPath": "/p/1",
                                        "attachmentName": "ORINNCO_Payment_Invoice.pdf"}]
     zoho_mail.send("owner@x.in", "Notice", text="plain")
@@ -76,7 +76,7 @@ def test_zoho_error_is_reported(zoho):
 
 
 def test_billing_uses_zoho_for_owner_notice_and_test_email(zoho, monkeypatch):
-    monkeypatch.setenv("SUPPORT_EMAIL", "orinnco@zohomail.in")
+    monkeypatch.setenv("SUPPORT_EMAIL", "hello@orinnco.com")
     assert billing.mail_ready() and billing.mail_route() == "Zoho Mail API"
     assert billing._notify_owner("College payment activated: X", "details")
     assert zoho.calls[-1][2]["subject"] == "[ORINNCO] College payment activated: X"
@@ -89,3 +89,30 @@ def test_nothing_set_up_means_no_email(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     assert not billing.mail_ready()
     assert billing.send_test_email() == (False, "Email is not set up yet.")
+
+
+def test_old_mailbox_is_used_until_the_new_one_is_connected(zoho, monkeypatch):
+    real = zoho.post
+
+    def only_old(url, **kw):   # the saved connection belongs to the old mailbox
+        if "/accounts/8553010000000002001/" in url:
+            zoho.fail_send = True
+            try:
+                return real(url, **kw)
+            finally:
+                zoho.fail_send = False
+        return real(url, **kw)
+    monkeypatch.setattr(zoho_mail.requests, "post", only_old)
+    assert zoho_mail.send("s@x.in", "Receipt", text="x")
+    assert zoho.calls[-1][2]["fromAddress"] == "orinnco@zohomail.in"
+    assert zoho_mail.mailboxes() == [zoho_mail.MAILBOXES[1]]          # remembered
+    monkeypatch.setattr(zoho_mail.requests, "post", real)
+    monkeypatch.setenv("ZOHO_REFRESH_TOKEN", "rt-new")                # the owner connects hello@orinnco.com
+    assert zoho_mail.send("s@x.in", "Receipt", text="x")
+    assert zoho.calls[-1][2]["fromAddress"] == "hello@orinnco.com"
+
+
+def test_owner_can_log_in_with_new_or_old_email(monkeypatch):
+    from core import admin_tools
+    monkeypatch.delenv("ADMIN_EMAILS", raising=False)
+    assert {"hello@orinnco.com", "orinnco@zohomail.in"} <= set(admin_tools.admin_emails())

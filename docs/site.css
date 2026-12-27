@@ -50,3 +50,7 @@ footer{border-top:1px solid var(--line);padding:26px 0;color:var(--muted);font-s
 footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
 footer a{color:var(--muted);margin-right:14px}
 @media (max-width:640px){.toc{columns:1}header{position:static}.nav{gap:10px;padding:8px 20px}.nav nav{order:3;flex:0 0 100%;gap:14px;padding-bottom:4px}.nav nav a{font-size:.88rem}.logo{flex:1;letter-spacing:.14em}.nav .btn.sm{padding:6px 11px;font-size:.84rem}}
+.legal table{width:100%;border-collapse:collapse;margin:1em 0;font-size:.95em}
+.legal th,.legal td{border:1px solid rgba(148,163,184,.28);padding:9px 11px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.legal th{background:rgba(56,189,248,.1)}
+@media(max-width:560px){.legal table{font-size:.84em}.legal th,.legal td{padding:7px 8px}}

@@ -673,7 +673,7 @@ def _smtp_send(msg):
     import ssl
     host = _secret("SMTP_HOST", "smtp.zoho.in")
     port = int(_secret("SMTP_PORT", "465") or 465)
-    username = _secret("SMTP_USERNAME", "orinnco@zohomail.in")
+    username = _secret("SMTP_USERNAME", "hello@orinnco.com")
     password = _secret("SMTP_PASSWORD")
     if port == 465:
         with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=20) as smtp:
@@ -688,7 +688,7 @@ def _smtp_send(msg):
 
 
 def _sender():
-    sender = _secret("SMTP_FROM_EMAIL", "orinnco@zohomail.in")
+    sender = _secret("SMTP_FROM_EMAIL", "hello@orinnco.com")
     return f"{_secret('SMTP_FROM_NAME', 'ORINNCO Research')} <{sender}>"
 
 

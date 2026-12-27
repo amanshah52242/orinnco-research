@@ -10,7 +10,8 @@ import streamlit as st
 from core.auth import get_authenticated_supabase_client
 from core.billing import _secret, service_client
 
-DEFAULT_ADMIN_EMAILS = "orinnco@zohomail.in"  # the owner logs in with this email (changed on 2026-12-20)
+# The owner's login emails. The old one stays until the owner has moved the login to the new one (Admin > Change my login email).
+DEFAULT_ADMIN_EMAILS = "hello@orinnco.com,orinnco@zohomail.in"
 
 # Tables counted on the Overview tab: (table, label, emoji)
 ACTIVITY_TABLES = [

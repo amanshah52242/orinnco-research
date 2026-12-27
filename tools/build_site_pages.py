@@ -104,7 +104,7 @@ LEGAL_SECTIONS = [
 
 def build_legal():
     toc = "".join(f'<li><a href="#{a}">{E(t)}</a></li>' for a, t, _ in LEGAL_SECTIONS)
-    parts = [f'<h2 id="{a}">{E(t)}</h2>\n' + markdown.markdown(fn().strip(), extensions=["sane_lists"])
+    parts = [f'<h2 id="{a}">{E(t)}</h2>\n' + markdown.markdown(fn().strip(), extensions=["sane_lists", "tables"])
              for a, t, fn in LEGAL_SECTIONS]
     body = (f'<div class="legal"><h1>Legal &amp; Policies</h1><p class="muted">{E(L.SITE_NAME)} &middot; '
             f'{E(L.SITE_URL)}</p><ol class="toc">{toc}</ol>' + "\n".join(parts) + "</div>")

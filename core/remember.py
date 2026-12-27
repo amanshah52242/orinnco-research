@@ -1,4 +1,4 @@
-"""Keep me logged in (30 days). The browser keeps a random code in a cookie; the database keeps only its SHA-256 hash.
+"""Keep me logged in (5 days). The browser keeps a random code in a cookie; the database keeps only its SHA-256 hash.
 On a new visit the server looks the code up and starts a fresh Supabase session for that user. Passwords and Supabase
 tokens are never stored in the browser. Log out, a password change and "Sign out of all devices" make the code useless."""
 import datetime as dt
@@ -10,7 +10,7 @@ import secrets
 import streamlit as st
 
 COOKIE = "orinnco_keep"
-DAYS = 30
+DAYS = 5
 MAX_DEVICES = 10
 TABLE = "remembered_logins"
 SCRIPT_KEY = "_keep_cookie_script"
@@ -58,7 +58,7 @@ def render_cookie():
 
 
 def remember(user_id):
-    """After a login: remember this browser for 30 days. Never blocks the login."""
+    """After a login: remember this browser for 5 days. Never blocks the login."""
     code = secrets.token_urlsafe(32)
     try:
         db = _db()

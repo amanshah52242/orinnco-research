@@ -128,7 +128,7 @@ COOKIES = f"""
 
 #### What we use
 - **Essential cookies / session storage:** needed to keep you logged in and to run the website. These are set by Streamlit and Supabase.
-- **Keep me logged in (optional):** if you tick this box when you sign in, one cookie with a random code keeps you logged in on that device for 30 days. It does not contain your password. Log out to remove it.
+- **Keep me logged in (optional):** if you tick this box when you sign in, one cookie with a random code keeps you logged in on that device for 5 days. It does not contain your password. Log out to remove it.
 - **No advertising cookies.** We do not use tracking or ad cookies.
 
 #### Hosting provider

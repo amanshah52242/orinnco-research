@@ -42,11 +42,14 @@ div[data-testid="stMetric"] {
 </style>
 """, unsafe_allow_html=True)
 
+from core import bio_handoff  # noqa: E402
+bio_handoff.banner("app_pages/Protein_Sequence_Explorer.py")
+
 st.subheader("Search protein by UniProt accession")
 
 accession = st.text_input(
     "UniProt Accession ID",
-    value="P26222",
+    value=bio_handoff.preset("uniprot", "P26222"),
     placeholder="Example: P26222"
 )
 

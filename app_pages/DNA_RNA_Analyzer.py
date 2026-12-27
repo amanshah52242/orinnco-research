@@ -32,6 +32,9 @@ div[data-testid="stMetric"] {
 </style>
 """, unsafe_allow_html=True)
 
+from core import bio_handoff  # noqa: E402
+bio_handoff.banner("app_pages/DNA_RNA_Analyzer.py")
+
 sequence_type = st.radio(
     "Select sequence type",
     ["DNA", "RNA"],
@@ -43,7 +46,7 @@ uploaded_file = st.file_uploader(
     type=["fasta", "fa", "txt"]
 )
 
-default_sequence = "ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG"
+default_sequence = bio_handoff.preset("dna", "ATGGCCATTGTAATGGGCCGCTGAAAGGGTGCCCGATAG")
 
 if uploaded_file:
     try:

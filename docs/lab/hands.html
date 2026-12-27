@@ -346,7 +346,7 @@ window.__LAB = {THREE, scene, camera, renderer, controls, wrap, Tutor, Sound, X:
 setTimeout(() => {
   const m = /^\/lab\/(sim\/)?([\w-]+)\.html$/.exec(location.pathname);
   if (m && m[1]) window.__LAB.sim = m[2]; else if (window.__SIM) window.__LAB.sim = window.__SIM;
-  import((m ? location.origin + '/lab/' : 'https://orinnco.com/lab/') + 'extra.js?v=82f92331c9').then(x => x.start(window.__LAB)).catch(e => console.warn('extras not loaded', e));
+  import((m ? location.origin + '/lab/' : 'https://orinnco.com/lab/') + 'extra.js?v=d42c965073').then(x => x.start(window.__LAB)).catch(e => console.warn('extras not loaded', e));
 }, 60);
 
 // a small LCD screen drawn on a canvas texture

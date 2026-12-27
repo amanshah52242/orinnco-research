@@ -521,8 +521,10 @@ def _record_tab(m):
     name = c1.text_input("Name on the record", value=user.get("full_name") or "", key=f"exrec_name_{m['id']}", max_chars=60)
     inst = c2.text_input("College / institute", value=user.get("institution") or "", key=f"exrec_inst_{m['id']}", max_chars=80)
     roll = c3.text_input("Roll no. (optional)", key=f"exrec_roll_{m['id']}", max_chars=30)
+    from core.glp import TEMPLATES
+    template = st.selectbox("Record template", list(TEMPLATES), format_func=TEMPLATES.get, key=f"exrec_tpl_{m['id']}")
     settings = _settings_lines(setup["params"], run["values"]) if run else None
-    pdf = lab_record_pdf(vm, pr, run, settings, name, inst, label if len(tests) > 1 else "", roll)
+    pdf = lab_record_pdf(vm, pr, run, settings, name, inst, label if len(tests) > 1 else "", roll, template=template)
     if st.download_button("⬇️ Download practical record (PDF)", pdf, file_name=f"ORINNCO_Record_{m['id']}.pdf",
                           mime="application/pdf", type="primary", key=f"exrec_dl_{m['id']}"):
         try:
@@ -976,10 +978,12 @@ def _machine(m, prefix="exprep"):
     top = st.columns([1, 5])
     top[0].button("← Machines", key=f"{prefix}_back", on_click=_pick, args=(None,), use_container_width=True)
     top[1].markdown(f"### {m['cat_icon']} {m['name']}")
-    from core import troubleshoot
+    from core import qa_audit, troubleshoot
     names = ["🎮 Operate in 3D", "🧪 Run a test", "📄 Lab record", "🎤 Viva practice", "⏱️ Exam mode", "🏅 Certificate"]
     if troubleshoot.has_cases(m["id"]):
         names.insert(4, "🛠️ Troubleshoot")
+    if qa_audit.has_cases(m["id"]):
+        names.insert(5, "🔎 QA Audit")
     tabs = dict(zip(names, st.tabs(names, key=f"{prefix}_tabs_{m['id']}", on_change="rerun")))
 
     def is_open(n):
@@ -1001,6 +1005,9 @@ def _machine(m, prefix="exprep"):
     if "🛠️ Troubleshoot" in tabs and is_open("🛠️ Troubleshoot"):
         with tabs["🛠️ Troubleshoot"]:
             troubleshoot.render(m)
+    if "🔎 QA Audit" in tabs and is_open("🔎 QA Audit"):
+        with tabs["🔎 QA Audit"]:
+            qa_audit.render(m)
     if is_open("⏱️ Exam mode"):
         with tabs["⏱️ Exam mode"]:
             _exam_tab(m, prefix)

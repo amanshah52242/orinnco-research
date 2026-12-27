@@ -115,8 +115,8 @@ def _grid(pdf, table, max_rows=14):
         _para(pdf, f"(+ {len(table) - max_rows} more rows in the CSV download)", 8, MUTED)
 
 
-def _glp_box(pdf, name, mode, student, roll, sample, when):
-    """SOP / GLP header: instrument ID, calibration, reagent lot, mode, performed by, checked by."""
+def _glp_box(pdf, name, mode, student, roll, sample, when, template="glp"):
+    """SOP / GLP header: instrument ID, calibration, reagent lot, mode, UTC time, performed by, reviewed by."""
     from core.glp import glp_rows
     pdf.ln(3)
     y0 = pdf.get_y()
@@ -124,9 +124,9 @@ def _glp_box(pdf, name, mode, student, roll, sample, when):
     pdf.set_draw_color(*NAVY)
     pdf.set_text_color(*NAVY)
     pdf.set_font("Helvetica", "B", 10)
-    pdf.cell(0, 7, "  SOP / GLP record", border=1, fill=True, new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 7, "  Practical sheet" if template == "university" else "  SOP / GLP record", border=1, fill=True, new_x="LMARGIN", new_y="NEXT")
     pdf.set_draw_color(*LINE)
-    for k, v in glp_rows(name, mode, student, roll, sample, when):
+    for k, v in glp_rows(name, mode, student, roll, sample, when, template):
         pdf.set_text_color(*MUTED)
         pdf.set_font("Helvetica", "", 9)
         pdf.cell(62, 7, "  " + _t(k, 60), border=1)
@@ -137,12 +137,12 @@ def _glp_box(pdf, name, mode, student, roll, sample, when):
     pdf.rect(pdf.l_margin, y0, pdf.w - pdf.l_margin - pdf.r_margin, pdf.get_y() - y0)
 
 
-def lab_record_pdf(machine, pr, run=None, settings=None, student="", institution="", test_label="", roll="", mode="Practice"):
+def lab_record_pdf(machine, pr, run=None, settings=None, student="", institution="", test_label="", roll="", mode="Practice", template="glp"):
     """machine: the machine (or test variant) dict; pr: practical() dict; run: the saved test run from the
     'Run a test' tab (res, sample, values, skipped, time) or None for a blank record to fill by hand;
     settings: list of "Label: value unit" lines."""
     name = _t(machine.get("name"), 80)
-    now = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30)))
+    now = dt.datetime.now(dt.timezone.utc)
     pdf = _PDF(unit="mm", format="A4")
     pdf.title_text = name
     pdf.set_margins(14, 28, 14)
@@ -161,7 +161,7 @@ def lab_record_pdf(machine, pr, run=None, settings=None, student="", institution
     if run:
         info.append(("Sample / task", run.get("sample", "")))
     _kv_table(pdf, info, 50)
-    _glp_box(pdf, name, mode, student, roll, (run or {}).get("sample", ""), (run or {}).get("time"))
+    _glp_box(pdf, name, mode, student, roll, (run or {}).get("sample", ""), (run or {}).get("time"), template)
 
     _heading(pdf, "Aim")
     _para(pdf, pr["aim"])

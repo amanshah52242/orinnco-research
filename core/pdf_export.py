@@ -23,7 +23,7 @@ LOGO = os.path.join(ROOT, "assets", "orinnco-globe.png")
 FONTS = os.path.join(ROOT, "assets", "fonts")
 NAVY, INK, MUTED, LINE, HEAD, BLUE, CYAN = (11, 16, 34), (24, 30, 48), (100, 110, 132), (218, 225, 238), (234, 241, 255), (31, 110, 220), (111, 205, 255)
 ZEBRA = (247, 249, 253)
-IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+UTC = dt.timezone.utc
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U0000FE00-\U0000FE0F\U0000200D\U00002B00-\U00002BFF\U0001F900-\U0001F9FF]")
 
 
@@ -93,8 +93,8 @@ class Doc:
         p.set_text_color(*NAVY); p.font(17, True); p.multi_cell(0, 8, p.t(title, 200), align="L", new_x="LMARGIN", new_y="NEXT")
         if subtitle:
             p.set_text_color(*MUTED); p.font(10); p.multi_cell(0, 5.4, p.t(subtitle, 400), align="L", new_x="LMARGIN", new_y="NEXT")
-        when = when or dt.datetime.now(IST)
-        meta = f"Generated {when.strftime('%d %b %Y, %I:%M %p')} IST"
+        when = when or dt.datetime.now(UTC)
+        meta = f"Generated {when.strftime('%d %b %Y, %H:%M')} UTC"
         if user: meta += f"  ·  Prepared for {p.t(user, 80)}"
         p.ln(1); p.set_text_color(*BLUE); p.font(8.2); p.cell(0, 5, meta, new_x="LMARGIN", new_y="NEXT")
         p.set_draw_color(*CYAN); p.set_line_width(0.6); p.line(14, p.get_y() + 1.5, 60, p.get_y() + 1.5); p.set_line_width(0.2)

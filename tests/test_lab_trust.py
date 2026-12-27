@@ -59,9 +59,15 @@ def test_glp_rows():
     assert instrument_code("Real-Time PCR Machine (qPCR)") == "QPCR"
     assert instrument_code("Refrigerated Centrifuge") == "RC"
     rows = dict(glp_rows("HPLC System", "Exam", "Ananya Singh", "BT-21", "Caffeine"))
-    assert rows["Instrument ID"].startswith("ORIN-HPLC-01") and "virtual" in rows["Calibration due"]
-    assert rows["Mode"] == "Exam" and "Ananya Singh" in rows["Performed by (name, roll no.)"] and "BT-21" in rows["Performed by (name, roll no.)"]
-    assert "signature" in "".join(rows) and "Date:" in rows["Checked by (faculty signature, date)"]
+    assert rows["Instrument ID"].startswith("ORIN-HPLC-01") and "virtual" in rows["Calibration due date"]
+    assert rows["Mode"] == "Exam" and rows["Performed by"] == "Ananya Singh (ID BT-21)" and "Reviewed by (signature, date)" in rows
+    uni = dict(glp_rows("HPLC System", student="Ananya Singh", roll="BT-21", template="university"))
+    assert "BT-21" in uni["Performed by (name, roll no.)"] and "Marks" in uni
+
+
+def test_glp_timestamp_is_always_utc():
+    for when in ("2026-12-27 10:15 UTC", "2026-12-27 10:15", "2026-12-27T15:45:00+05:30", "2026-12-27T10:15:09.123456+00:00"):
+        assert dict(glp_rows("HPLC System", when=when))["Timestamp"] == "2026-12-27 10:15 UTC", when
 
 
 def test_lab_record_pdf_has_glp_box():

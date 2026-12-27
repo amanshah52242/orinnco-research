@@ -31,9 +31,12 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+from core import bio_handoff  # noqa: E402
+bio_handoff.banner("app_pages/Protein_Structure_Analysis.py")
+
 pdb_id = st.text_input(
     "Enter PDB ID",
-    value="1EG1",
+    value=bio_handoff.preset("pdb", "1EG1"),
     placeholder="Example: 1EG1"
 )
 

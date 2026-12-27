@@ -46,7 +46,7 @@ def save_result(m, sample, values, res, title=""):
             return True, "Saved to your account. Find it under 'My saved results'."
         except Exception as e:  # table missing or network problem
             log.warning("lab result not saved to Supabase: %s", e)
-    rec["created_at"] = pd.Timestamp.now().strftime("%Y-%m-%d %H:%M")
+    rec["created_at"] = pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC")
     rec["id"] = f"local-{len(st.session_state.get(LOCAL, []))}"
     st.session_state.setdefault(LOCAL, []).insert(0, rec)
     msg = "Saved for this session. Sign in to keep results in your account." if not uid else \

@@ -36,6 +36,9 @@ div[data-testid="stMetric"] {
 </style>
 """, unsafe_allow_html=True)
 
+from core import bio_handoff  # noqa: E402
+bio_handoff.banner("app_pages/BLAST_Explorer.py")
+
 tab1, tab2 = st.tabs([
     "🔬 BLAST Search",
     "📚 BLAST Research Library"
@@ -57,6 +60,7 @@ with tab1:
 
     sequence = st.text_area(
         "Paste biological sequence",
+        value=bio_handoff.preset("dna") if program == "blastn" else "",
         height=160,
         placeholder="Paste DNA or protein sequence..."
     )

@@ -215,6 +215,8 @@ def _show_result(m, rec_key, prefix, pr):
     elif res.get("table"):
         download("⬇️ Data (PDF)", lambda: data_doc(m["name"], pd.DataFrame(res["table"]), sample), f"ORINNCO_{m['id']}_data.pdf",
                  key=f"{prefix}_csv_{m['id']}", container=c4, use_container_width=True)
+    from core.bio_handoff import send_box
+    send_box(m, prefix)
     try:  # a student with homework / classwork on this machine can submit this result to their college
         from core.college_ui import render_submit_box
         render_submit_box(m, data, prefix)
@@ -306,7 +308,7 @@ def _use_tab(m, prefix):
                 from core.billing import note_credit_used
                 note_credit_used()
             st.session_state[rec_key] = dict(res=res, sample=sample, values=values, test=tlabel, ti=ti, skipped=skipped,
-                                             time=pd.Timestamp.now().strftime("%Y-%m-%d %H:%M"), run=run_no)
+                                             time=pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"), run=run_no)
             bar.empty()
     data = st.session_state.get(rec_key)
     if data and data.get("ti") != ti:

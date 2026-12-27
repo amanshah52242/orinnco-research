@@ -11,7 +11,8 @@ from core import billing, country_pricing
 from core.invoices import payment_invoice_pdf
 from core.legal_text import refund_text
 from core.certificates import (COURSES, PASS_MARK, certificate_pdf, issue_certificate,
-                               lookup_certificate, my_certificates, score)
+                               lookup_certificate, my_certificates, score, cert_kind, practical_scorecard,
+                               scorecard_rows)
 
 user = st.session_state.get("sb_user")
 
@@ -80,6 +81,25 @@ def show_partner(p, partner_id):
         st.warning(f"**{who}** was an ORINNCO partner. This certificate ended on {until:%d %b %Y}.")
 
 
+def show_certificate(cert):
+    """A valid certificate on the verify page. A Verified Practical Certificate also shows its scorecard."""
+    kind = cert_kind(cert)
+    when = str(cert["issued_at"])[:10]
+    if cert.get("course_id") == "practical_verified":
+        card = practical_scorecard(cert["id"])
+        st.success(f"✅ **Valid {kind} {html.escape(cert['id'].upper())}** · **{html.escape(cert['full_name'])}** · issued {when}")
+        st.markdown("**Practical Proof Scorecard** (no-hint exam, one row per machine)")
+        if card:
+            st.dataframe(scorecard_rows(card), hide_index=True, width="stretch")
+            st.caption(f"Machines: {len(card)} · average accuracy {cert['score']}% · safety mistakes: "
+                       f"{sum(c['safety'] for c in card)}")
+        else:
+            st.caption(html.escape(cert["course_title"]) + f" · average accuracy {cert['score']}%")
+        return
+    st.success(f"✅ **Valid {kind} {html.escape(cert['id'].upper())}:** {html.escape(cert['full_name'])} · "
+               f"{html.escape(cert['course_title'])} · score {cert['score']}% · issued {when}")
+
+
 st.title("💎 ORINNCO Plans")
 pricing_region = country_pricing.pricing_context()
 st.caption(f"Learn lab skills with 3D virtual machines and a tutor. Prices shown for {pricing_region['country']} in {pricing_region['currency']}. Your checkout uses the same currency.")
@@ -94,8 +114,7 @@ if _verify_id:  # opened from the QR code on a certificate
     if _partner:
         show_partner(_partner, _verify_id)
     elif _cert:
-        st.success(f"✅ **Valid ORINNCO certificate {html.escape(_verify_id.upper())}:** {html.escape(_cert['full_name'])} · "
-                   f"{html.escape(_cert['course_title'])} · score {_cert['score']}% · issued {str(_cert['issued_at'])[:10]}")
+        show_certificate(_cert)
     else:
         st.error(f"No ORINNCO certificate with the ID {html.escape(_verify_id[:16])} was found.")
 if billing.free_for_me():
@@ -321,8 +340,7 @@ with tab_verify:
         if partner:
             show_partner(partner, cert_id)
         elif cert:
-            st.success(f"Valid certificate: **{cert['full_name']}** completed **{cert['course_title']}** "
-                       f"with {cert['score']}% on {str(cert['issued_at'])[:10]}.")
+            show_certificate(cert)
         else:
             st.error("No certificate with this ID was found.")
 
@@ -330,5 +348,5 @@ with tab_verify:
 with tab_policy:
     mail = billing.support_email()
     st.subheader("Pricing, refund and cancellation policy")
-    st.markdown(refund_text(mail))
+    st.markdown(refund_text(mail, launch_free=billing.free_launch()))
     st.page_link("legal.py", label="⚖️ Privacy Policy, Terms and other policies")

@@ -311,7 +311,7 @@ browser, on a phone or a laptop, with no download. ORINNCO was started on {FOUND
 <span class="muted">Founder of ORINNCO &middot; Gorakhpur, Uttar Pradesh, India</span></p>
 <p style="margin:.6em 0 0"><strong>Education:</strong> {EDUCATION}, {UNIVERSITY[0]}</p>
 <p style="margin:.4em 0 0">{FOUNDER} founded ORINNCO on {FOUNDED[1]} and builds and runs it: the 3D lab, the hands-on
-practicals, the certificate courses and the college portal.</p>
+practicals, the certificate courses and the college dashboard.</p>
 <p style="margin:.6em 0 0"><a class="btn sm ghost" href="{FOUNDER_LINKEDIN}" rel="me">LinkedIn</a></p></div></div>
 <h2>Contact</h2>
 <ul><li>Email: <a href="mailto:{L.CONTACT_EMAIL}">{L.CONTACT_EMAIL}</a></li>{social_li}
@@ -337,10 +337,37 @@ practicals, the certificate courses and the college portal.</p>
     return ["/about/"]
 
 
+def build_other_courses():
+    """Courses outside the lab sciences (engineering, commerce, law, UPSC ...): kept on their own page so the
+    home page can focus on lab courses."""
+    from core import edu_data as ED
+    cats = [k for k in ED.CATEGORIES if "Engineering" in k or "Commerce" in k]
+    secs = []
+    for k in cats:
+        label = k.split(" ", 1)[1] if " " in k else k
+        cards = "".join(f'<div class="card"><h3 style="margin:0 0 .3em">{E(c["name"])}</h3>'
+                        f'<p class="muted" style="margin:0 0 .4em">{E(c.get("duration", ""))}</p><p style="margin:0">{E(c.get("about", ""))}</p></div>'
+                        for c in ED.CATEGORIES[k])
+        secs.append(f'<h2>{E(label)}</h2><div class="grid">{cards}</div>')
+    n = sum(len(ED.CATEGORIES[k]) for k in cats)
+    body = f"""<h1>Other courses in the Education Hub</h1>
+<p>ORINNCO is made for lab courses: <strong>Biotechnology, Biochemistry, Microbiology, B.Pharm and BMLT</strong>, along with
+medical, nursing and allied health courses. The Education Hub also covers the {n} courses below, with subjects year by year,
+entrance exams, free official resources, practice questions, FAQs and careers.</p>
+<p><a class="btn" href="/signup/">Open the Education Hub (free account) &rarr;</a> <a class="btn ghost" href="/#lab-courses">Lab courses</a></p>
+{"".join(secs)}"""
+    write("/other-courses/", page("Other courses: engineering, commerce, law, UPSC and more – ORINNCO",
+                                  "Engineering, BCA, B.Com, BBA, law, design, architecture, UPSC, hotel management and journalism "
+                                  "in the ORINNCO Education Hub: subjects, entrance exams, resources and careers.",
+                                  "/other-courses/", body))
+    return ["/other-courses/"]
+
+
 # ------------------------------------------------------------------ sitemap
 def build_sitemap(paths):
     today = dt.date.today().isoformat()
-    rows = [("/", "weekly", "1.0")] + [(p, "monthly", "0.8" if p.count("/") <= 2 else "0.6") for p in paths]
+    rows = [("/", "weekly", "1.0")] + ([("/body/", "monthly", "0.9")] if (DOCS / "body").exists() else []) \
+        + [(p, "monthly", "0.8" if p.count("/") <= 2 else "0.6") for p in paths]
     urls = "\n".join(f"  <url>\n    <loc>{SITE}{p}</loc>\n    <lastmod>{today}</lastmod>\n"
                      f"    <changefreq>{f}</changefreq>\n    <priority>{pr}</priority>\n  </url>" for p, f, pr in rows)
     (DOCS / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -350,7 +377,7 @@ def build_sitemap(paths):
 
 def build():
     build_legal()
-    paths = build_machines() + build_courses() + build_about() + ["/legal/", "/brochure/"]
+    paths = build_machines() + build_courses() + build_about() + build_other_courses() + ["/legal/", "/brochure/"]
     build_sitemap(paths)
     return paths
 

@@ -305,7 +305,7 @@ function unhl() { document.querySelectorAll('#acts button.hl').forEach(b => b.cl
 
 function mistake(t) {
   mistakes++; wrongHere++; Tutor.wrong(t);
-  if (wrongHere >= 2 && cur < CFG.steps.length) { unhl(); const b = btn(CFG.steps[cur].act); if (b) b.classList.add('hl'); }
+  if (!window.__EXAMON && wrongHere >= 2 && cur < CFG.steps.length) { unhl(); const b = btn(CFG.steps[cur].act); if (b) b.classList.add('hl'); }
 }
 function settingsOk(act) {
   if (XT.real) return true;   // real results mode: the setting is used as it is
@@ -314,7 +314,7 @@ function settingsOk(act) {
     const v = vals[p.key], want = tg[p.key];
     const ok = p.type === 'select' ? v === want : Math.abs(v - want) <= tol(p);
     if (!ok) {
-      const w = $('w_' + p.key); w.classList.remove('flash'); void w.offsetWidth; w.classList.add('flash'); setTimeout(() => w.classList.remove('flash'), 2500);
+      if (!window.__EXAMON) { const w = $('w_' + p.key); w.classList.remove('flash'); void w.offsetWidth; w.classList.add('flash'); setTimeout(() => w.classList.remove('flash'), 2500); }
       mistake(`${p.label} is ${fmt(v, p)}. For ${smp.value} the protocol says ${fmt(want, p)}. Change it, then press “${LBL[act]}” again.`);
       return false;
     }
@@ -358,6 +358,7 @@ function finish() {
   const secs = Math.round((performance.now() - t0) / 1000), mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
   const off = XT.real && shown && shown !== H.results[smp.value];
   const grade = off ? '🔎 The steps were right, but a setting was not. Read the note above, correct it and repeat.' : mistakes === 0 ? '🏆 Excellent, no mistakes!' : mistakes <= 2 ? '👍 Good, a few mistakes.' : '🔁 Practise again to make fewer mistakes.';
+  if (window.__EXAMON) { if (XT.onFinish) XT.onFinish(mistakes); S.power = false; return; }   // exam mode: the tutor shows the exam result
   const html = `<div class="score">🏁 Practical complete: ${CFG.steps.length} steps · ${mistakes} mistake${mistakes === 1 ? '' : 's'} · ${mm}:${ss}<br>${grade}</div>`;
   if ($('score')) $('score').innerHTML = html; else { $('res').innerHTML = html; $('res').style.display = 'block'; }
   if (XT.onFinish) XT.onFinish(mistakes);

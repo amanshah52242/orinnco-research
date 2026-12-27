@@ -34,7 +34,8 @@ def test_sitemap_has_the_new_pages():
     xml = (DOCS / "sitemap.xml").read_text(encoding="utf-8")
     for path in ("/machines/", "/courses/", "/about/", "/legal/", "/machines/laboratory-centrifuge/"):
         assert f"<loc>https://orinnco.com{path}</loc>" in xml
-    assert xml.count("<loc>") == len(MACHINES) + 7   # home, machines, courses, about, legal, brochure, body
+    assert "<loc>https://orinnco.com/other-courses/</loc>" in xml
+    assert xml.count("<loc>") == len(MACHINES) + 8   # home, machines, courses, about, legal, brochure, body, other courses
 
 
 def test_brochure_matches_app_prices():

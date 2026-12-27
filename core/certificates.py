@@ -95,9 +95,45 @@ def lookup_certificate(cert_id):
     cert_id = (cert_id or "").strip().upper()
     if not cert_id.startswith("ORN-") or len(cert_id) > 16:
         return None
-    rows = (service_client().table("certificates").select("id,full_name,course_title,score,issued_at")
+    rows = (service_client().table("certificates").select("id,full_name,course_id,course_title,score,issued_at")
             .eq("id", cert_id).limit(1).execute().data)
     return rows[0] if rows else None
+
+
+def cert_kind(cert):
+    """The certificate's type, as printed on it and shown on the verify page."""
+    cid = str(cert.get("course_id", ""))
+    if cid == "practical_verified":
+        return "Verified Practical Certificate"
+    if cid.startswith("skill_"):
+        return "Lab Skill Certificate"
+    return "Course Quiz Certificate"
+
+
+def practical_scorecard(cert_id):
+    """Machines on a Verified Practical Certificate: [{machine, accuracy, seconds, safety}]."""
+    import json
+    from core.labdata import MACHINES
+    try:
+        rows = (service_client().table("user_activity").select("detail").eq("kind", "practical_card")
+                .eq("machine_id", cert_id).limit(1).execute().data) or []
+        card = json.loads(rows[0]["detail"]) if rows else []
+    except Exception:
+        return []
+    out = []
+    for item in card:
+        try:
+            k, acc, secs, safety = (int(x) for x in item[:4])
+            out.append({"machine": MACHINES[k]["name"], "accuracy": acc, "seconds": secs, "safety": safety})
+        except (ValueError, TypeError, IndexError):
+            continue
+    return out
+
+
+def scorecard_rows(card):
+    """The scorecard as table rows for the app."""
+    return [{"Machine": c["machine"], "Accuracy": f"{c['accuracy']}%", "Time": f"{c['seconds'] // 60}:{c['seconds'] % 60:02d}",
+             "Safety mistakes": c["safety"]} for c in card]
 
 
 def _latin(text):
@@ -142,8 +178,7 @@ def certificate_pdf(cert):
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "B", 24)
     pdf.set_xy(0, 64)
-    pdf.cell(297, 12, "Lab Skill Certificate" if str(cert.get("course_id", "")).startswith("skill_")
-             else "Certificate of Completion", align="C")
+    pdf.cell(297, 12, cert_kind(cert), align="C")
     pdf.set_font("Helvetica", "", 13)
     pdf.set_xy(0, 82)
     pdf.cell(297, 8, "This is to certify that", align="C")
@@ -154,19 +189,23 @@ def certificate_pdf(cert):
     pdf.cell(297, 14, _latin(cert["full_name"]), align="C")
 
     skill = str(cert.get("course_id", "")).startswith("skill_")
+    practical = cert.get("course_id") == "practical_verified"
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "", 13)
     pdf.set_xy(0, 114)
-    pdf.cell(297, 8, "has passed the timed hands-on practical exam (no hints) for" if skill
-             else "has successfully completed the virtual lab course", align="C")
-    pdf.set_font("Helvetica", "B", 16)
+    pdf.cell(297, 8, "has passed the no-hint practical exam, with no safety mistakes, on these machines:" if practical
+             else "has passed the timed hands-on practical exam (no hints) for" if skill
+             else "has passed the final quiz of the virtual lab course", align="C")
+    pdf.set_font("Helvetica", "B", 16 if not practical else 13)
     pdf.set_xy(20, 124)
-    pdf.multi_cell(257, 9, _latin(cert["course_title"]), align="C")
+    title = cert["course_title"].split(":", 1)[-1].strip() if practical else cert["course_title"]
+    pdf.multi_cell(257, 9 if not practical else 7, _latin(title), align="C")
     pdf.set_font("Helvetica", "", 12)
     pdf.set_xy(0, 146)
     extra = f"  -  about {hours} hours of guided practice" if hours else (f"  -  {generated}" if generated else "")
-    pdf.cell(297, 7, f"Exam score: {cert['score']}%  -  safety gear, order of steps, machine settings and time" if skill
-             else f"Final assessment score: {cert['score']}%{extra}", align="C")
+    pdf.cell(297, 7, f"Average accuracy: {cert['score']}%  -  safety mistakes: 0  -  scorecard for each machine on the verify page" if practical
+             else f"Exam score: {cert['score']}%  -  safety gear, order of steps, machine settings and time" if skill
+             else f"Final quiz score: {cert['score']}%{extra}", align="C")
 
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(169, 185, 221)

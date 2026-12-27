@@ -54,6 +54,29 @@
   #benchbtn{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:3;padding:5px 11px;border-radius:8px;border:1px solid #fbbf24;background:#2a1f05;color:#fde68a;cursor:pointer;font-size:12px}
   #tutor{z-index:5}
   #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;color:#fca5a5}
+  /* exam mode: no hints, no step list, every mistake is recorded */
+  #tmodes{display:flex;gap:4px;margin-top:6px}
+  #tmodes button{flex:1;margin:0;padding:4px 6px;font-size:11.5px}
+  #tmodes button.on{background:#fbbf24;color:#1a1204;border-color:#fbbf24;font-weight:700}
+  #texam{display:none;margin-top:6px;font-size:12px;color:#fde68a;align-items:center;justify-content:space-between}
+  #texam button{margin:0;padding:3px 8px;font-size:11.5px;border-color:#fbbf24}
+  body.exam #texam{display:flex} body.exam #tutor details{display:none} body.exam #why{display:none}
+  body.exam #tutor{border-color:#fbbf24}
+  #xexam{position:absolute;inset:0;z-index:9;display:none;overflow:auto;background:rgba(6,10,26,.97);padding:16px 18px;box-sizing:border-box;font-size:13px}
+  #xexam h3{margin:0 0 4px;color:#fbbf24}
+  #xexam .mx{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+  #xexam .mx div{background:#111a33;border:1px solid #2b3550;border-radius:10px;padding:8px;text-align:center}
+  #xexam .mx b{display:block;font-size:22px;color:#e0f2fe}
+  #xexam .mx span{font-size:11.5px;color:#94a3b8}
+  #xexam .vd{padding:8px 10px;border-radius:8px;margin:6px 0}
+  #xexam .vd.good{background:#064e3b;color:#a7f3d0} #xexam .vd.bad{background:#7f1d1d;color:#fecaca}
+  #xexam table{width:100%;border-collapse:collapse;margin:6px 0;font-size:12px}
+  #xexam td,#xexam th{padding:4px 6px;border-bottom:1px solid #1e293b;text-align:left;vertical-align:top}
+  #xexam th{color:#94a3b8;font-weight:600}
+  #xexam .t-safety_violation{color:#fca5a5;font-weight:700} #xexam .t-wrong_setting{color:#fde68a} #xexam .t-wrong_order{color:#93c5fd}
+  #xexam ol{margin:4px 0;padding-left:20px} #xexam li.ok{color:#4ade80} #xexam li.no{color:#fca5a5}
+  #xexam button{margin:8px 8px 0 0;padding:6px 12px;border-radius:8px;border:1px solid #38bdf8;background:#13203d;color:#e2e8ff;cursor:pointer}
+  @media (max-width: 640px) { #xexam .mx{grid-template-columns:repeat(2,1fr)} }
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
@@ -157,11 +180,58 @@ const Sound = (() => {
 const Tutor = (() => {
   const el = document.createElement('div'); el.id = 'tutor';
   el.innerHTML = '<div class="th"><b>🧑‍🏫 Lab tutor</b><span><button id="tvoice">🔊 Voice</button><button id="tsound">🎵 Sound</button></span></div>'
+    + '<div id="tmodes"><button id="tpractice">📘 Practice</button><button id="texambtn">📝 Exam</button></div>'
+    + '<div id="texam"><span id="tclock">⏱ 0:00</span><button id="tsubmit">🏁 Submit exam</button></div>'
     + '<div id="tstep"></div><div id="tfb"></div><div id="tbar"><i></i></div>'
     + '<div id="rwrap"><span id="rlabel"></span><div id="rbar"><i></i></div></div><details><summary>All steps</summary><ol id="tlist"></ol></details>';
   wrap.appendChild(el);
   setInterval(() => { if (steps.length) api.check(undefined, true); }, 600);
   let steps = [], i = 0, voice = true, idle = null, lastSaid = '', lastFb = ['', ''];
+  // ---------- exam mode: ?exam=1 (or window.name for pages without an address). No hints, mistakes are recorded ----------
+  const web = /^https?:/.test(location.protocol);
+  const EXAM = (() => { try { return web ? new URLSearchParams(location.search).get('exam') === '1' : /orn_exam/.test(window.name || ''); } catch (e) { return false; } })();
+  window.__EXAMON = EXAM; if (EXAM) document.body.classList.add('exam');
+  const ex = {t0: 0, log: [], miss: {}, over: false};
+  const secs = () => ex.t0 ? Math.round((performance.now() - ex.t0) / 1000) : 0;
+  const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const kindOf = t => /protocol says/i.test(t) ? 'wrong_setting'
+    : /^Not yet\. First: /.test(t) ? (/safety gear|\bPPE\b|lab coat|gloves|goggles/i.test(t) ? 'safety_violation' : 'wrong_order')
+    : /never|danger|unsafe|dangerous|scalding|high voltage|crash|unbalanced|imbalance|safety|lid stays locked|touch the rotor|touch(ing)? wires|stop the run before|while (it|the [\w -]+) (is )?(running|spinning|moving|on)|without (gloves|goggles|a lab coat|ppe)|hot\b/i.test(t) ? 'safety_violation'
+    : /protocol says|setting|\bspeed\b|\brpm\b|wavelength|temperature|°c|\bpsi\b|volume|µl|too (long|short|high|low|fast|slow)|ran too long|\bzero\b|blank|annealing|flow rate|mobile phase/i.test(t) ? 'wrong_setting' : 'wrong_order';
+  const escH = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const KIND = {safety_violation: 'Safety mistake', wrong_setting: 'Wrong setting', wrong_order: 'Wrong order'};
+  function setMode(on) {
+    if (on === EXAM) return;
+    if (web) { const u = new URL(location.href); if (on) u.searchParams.set('exam', '1'); else u.searchParams.delete('exam'); location.replace(u.href); }
+    else { window.name = on ? (window.name || '') + ' orn_exam' : (window.name || '').replace(/\s*orn_exam/g, ''); location.reload(); }
+  }
+  $('tpractice').onclick = () => setMode(false); $('texambtn').onclick = () => setMode(true);
+  $(EXAM ? 'texambtn' : 'tpractice').classList.add('on');
+  addEventListener('pointerdown', () => { if (EXAM && !ex.t0 && !ex.over) ex.t0 = performance.now(); }, {capture: true});
+  if (EXAM) setInterval(() => { if (!ex.over) $('tclock').textContent = '⏱ ' + mmss(secs()); }, 500);
+  function examEnd() {
+    if (!EXAM || ex.over || !steps.length) return; ex.over = true; clearTimeout(idle);
+    const total = steps.length, missed = total - i, time = secs();
+    let pts = 0; for (let k = 0; k < i; k++) if (!ex.miss[k]) pts++;
+    const n = t => ex.log.filter(e => e.type === t).length, safety = n('safety_violation');
+    const acc = Math.round(100 * pts / total), pass = acc >= 80 && safety === 0 && missed === 0;
+    const h4 = document.querySelector('#ui h4'), name = (typeof CFG !== 'undefined' && CFG && CFG.name) || (h4 && h4.textContent.trim()) || 'Practical';
+    let box = $('xexam'); if (!box) { box = document.createElement('div'); box.id = 'xexam'; wrap.appendChild(box); }
+    box.innerHTML = `<h3>📝 Exam result: ${escH(name)}</h3><div class="mx"><div><b>${acc}%</b><span>Accuracy</span></div><div><b>${mmss(time)}</b><span>Total time</span></div>`
+      + `<div><b>${safety}</b><span>Safety mistakes</span></div><div><b>${missed}</b><span>Missed steps</span></div></div>`
+      + `<div class="u">Steps right the first time: ${pts} of ${total} · Wrong order: ${n('wrong_order')} · Wrong settings: ${n('wrong_setting')}</div>`
+      + `<div class="vd ${pass ? 'good' : 'bad'}">${pass ? '✅ Passed: 80% or more, no safety mistakes and no missed steps.' : '🔁 Not passed yet. You need 80% or more, no safety mistakes and no missed steps.'}</div>`
+      + (ex.log.length ? '<b>Error log</b><table><tr><th>Time</th><th>Step</th><th>Type</th><th>What happened</th></tr>'
+        + ex.log.map(e => `<tr><td>${mmss(e.s)}</td><td>${e.step + 1}</td><td class="t-${e.type}">${KIND[e.type]}</td><td>${escH(e.d)}</td></tr>`).join('') + '</table>' : '<div class="u">No mistakes recorded.</div>')
+      + '<b>Correct order of steps</b><ol>' + steps.map((s, k) => `<li class="${k < i ? 'ok' : 'no'}">${escH(s.text)}${k < i ? '' : ' (missed)'}</li>`).join('') + '</ol>'
+      + '<button id="xagain">🔁 Take the exam again</button><button id="xprac">📘 Back to practice</button>';
+    box.style.display = 'block'; $('xagain').onclick = () => location.reload(); $('xprac').onclick = () => setMode(false);
+    $('tclock').textContent = '⏱ ' + mmss(time); Sound.done();
+    const res = {orinnco: 'exam-result', machine: name, accuracy: acc, seconds: time, safety, missed, steps: total,
+                 wrong_order: n('wrong_order'), wrong_setting: n('wrong_setting'), log: ex.log.map(e => ({s: e.s, step: e.step + 1, type: e.type}))};
+    window.__examResult = res; try { if (window.parent !== window) window.parent.postMessage(res, '*'); } catch (e) {}
+  }
+  $('tsubmit').onclick = () => examEnd();
   const TR = t => window.__tr ? window.__tr(t) : t;   // the student's language (docs/lab/extra.js)
   const vbtn = $('tvoice'), sbtn = $('tsound');
   vbtn.onclick = () => { voice = !voice; vbtn.textContent = voice ? '🔊 Voice' : '🔇 Voice'; if (!voice && window.speechSynthesis) speechSynthesis.cancel(); else speak(lastSaid); };
@@ -173,30 +243,44 @@ const Tutor = (() => {
           u.lang = lang || 'en-IN'; u.rate = 1.0; speechSynthesis.speak(u); } catch (e) {}
   }
   function render() {
-    $('tlist').innerHTML = steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${TR(s.text)}</li>`).join('');
-    $('tstep').textContent = TR(i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.');
+    $('tlist').innerHTML = EXAM ? '' : steps.map((s, k) => `<li class="${k < i ? 'done' : k === i ? 'cur' : ''}">${TR(s.text)}</li>`).join('');
+    $('tstep').textContent = EXAM ? (i < steps.length ? `📝 Exam · step ${i + 1} of ${steps.length}` : '📝 Exam · all steps done')
+      : TR(i < steps.length ? `Step ${i + 1} of ${steps.length}: ${steps[i].text}` : '🎉 All steps done! You can repeat or explore freely.');
     el.querySelector('#tbar i').style.width = (steps.length ? i / steps.length * 100 : 0) + '%';
   }
   function fb(t, kind) { const f = $('tfb'); lastFb = [t, kind]; f.textContent = TR(t); f.className = kind; if (kind === 'bad') { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } }
   function resetIdle() {
-    clearTimeout(idle);
+    clearTimeout(idle); if (EXAM) return;
     if (i < steps.length) idle = setTimeout(() => { const h = steps[i].hint || steps[i].text; fb('💡 Hint: ' + h, 'hint'); speak('Hint. ' + h); }, 25000);
   }
   const api = {
     // steps: [{text, hint, ok: () => bool}]
-    set(list, intro) { steps = list; i = 0; render(); fb('👋 ' + intro, 'hint'); lastSaid = intro + ' Step 1. ' + steps[0].text; resetIdle(); },
+    set(list, intro) {
+      steps = list; i = 0; render();
+      if (EXAM) { Object.assign(ex, {t0: 0, log: [], miss: {}, over: false}); const b = $('xexam'); if (b) b.style.display = 'none';
+        fb('📝 Exam mode: no hints and no step list. Every mistake is recorded. Press 🏁 Submit exam when you finish.', 'hint'); lastSaid = 'Exam mode. No hints. Every mistake is recorded.'; return; }
+      fb('👋 ' + intro, 'hint'); lastSaid = intro + ' Step 1. ' + steps[0].text; resetIdle();
+    },
     // call after every action: moves forward through every step that is now complete
     check(praise, auto) {
       const start = i;
       while (i < steps.length && steps[i].ok()) i++;
       if (i === start) { if (!auto) resetIdle(); return false; }
       render(); const nxt = steps[i];
+      if (EXAM) { fb(nxt ? '✅ Step done.' : '✅ All steps done. Your result is ready.', 'good'); nxt ? Sound.ok() : examEnd(); return true; }
       const t = (praise || ['Correct!', 'Well done!', 'Good job!', 'Perfect!'][start % 4]) + (nxt ? ' Next: ' + nxt.text : ' You completed every step. Excellent work!');
       fb('✅ ' + t, 'good'); speak(t); nxt ? Sound.ok() : Sound.done(); resetIdle(); return true;
     },
-    wrong(t) { fb('❌ ' + t, 'bad'); speak(t); Sound.err(); resetIdle(); },
-    warn(t) { fb('⚠️ ' + t, 'warn'); speak(t); Sound.beep(520); resetIdle(); },
-    tip(t, quiet) { fb('💡 ' + t, 'hint'); if (!quiet) speak(t); resetIdle(); },
+    wrong(t) {
+      if (EXAM) { if (ex.over) return; const type = kindOf(t); ex.log.push({s: secs(), step: i, type, d: t}); ex.miss[i] = (ex.miss[i] || 0) + 1;
+        const m = {safety_violation: '⚠️ Unsafe action. It is recorded as a safety mistake.', wrong_setting: '❌ A setting is not right. It is recorded.', wrong_order: '❌ Not the right step now. It is recorded.'}[type];
+        fb(m, 'bad'); speak(type === 'safety_violation' ? 'Unsafe action.' : 'Mistake recorded.'); Sound.err(); return; }
+      fb('❌ ' + t, 'bad'); speak(t); Sound.err(); resetIdle();
+    },
+    warn(t) { if (EXAM) { fb('⚠️ Not now. Wait, or check the machine.', 'warn'); Sound.beep(520); return; } fb('⚠️ ' + t, 'warn'); speak(t); Sound.beep(520); resetIdle(); },
+    tip(t, quiet) { if (EXAM) return; fb('💡 ' + t, 'hint'); if (!quiet) speak(t); resetIdle(); },
+    get exam() { return EXAM; },
+    end() { examEnd(); },
     run(frac, label) {   // running progress bar; frac null hides it
       $('rwrap').style.display = frac == null ? 'none' : 'block';
       if (frac != null) { $('rlabel').textContent = label || ''; el.querySelector('#rbar i').style.width = clamp(frac, 0, 1) * 100 + '%'; }

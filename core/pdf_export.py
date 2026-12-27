@@ -254,11 +254,14 @@ def _label(k):
     return k[:1].upper() + k[1:]
 
 
-def lab_doc(machine_name, rec=None, pr=None, conclusion=None, sample=None):
-    """A virtual-lab practical as a readable record: result, settings, measurements, then aim, procedure and conclusion."""
+def lab_doc(machine_name, rec=None, pr=None, conclusion=None, sample=None, mode="Practice", roll=""):
+    """A virtual-lab practical as a readable record: SOP / GLP box, result, settings, measurements, then aim, procedure and conclusion."""
+    from core.glp import glp_rows
     title = f"{machine_name} · practical record" if (rec or conclusion) else f"{machine_name} · practical"
     sub = f"Sample: {sample or (rec or {}).get('sample') or '-'}" if (rec or sample) else "Aim, requirements, precautions and procedure"
     doc = Doc(title, sub, kind="PRACTICAL RECORD", user=user_name())
+    doc.h("SOP / GLP record").kv(glp_rows(machine_name, mode, user_name(), roll,
+                                          sample or (rec or {}).get("sample") or "", str((rec or {}).get("created_at") or "") or None))
     if rec:
         doc.h("Result").kv([("Machine", rec.get("machine_name") or machine_name), ("Sample", rec.get("sample") or "-"),
                             ("Date", str(rec.get("created_at") or "")[:16].replace("T", " ")), ("Result", rec.get("headline")),

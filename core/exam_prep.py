@@ -15,6 +15,9 @@ from core.labdata import BY_ID, MACHINES
 
 SEL = "exprep_sel"
 PASS = 80                # exam score (%) needed for the lab-skill certificate
+PRACTICAL_MACHINES = 3   # Verified Practical Certificate: pass the exam on this many machines with no safety mistakes
+HAZARD_PPE = {"Sandals", "Loose scarf"}
+PRACTICAL_COURSE = "practical_verified"
 EXAM_SECONDS = 6 * 60
 CSS = """
 <style>
@@ -203,13 +206,74 @@ def grade_exam(right_steps, picked_steps, need_ppe, picked_ppe, verdict_level, s
     return sum(parts.values()), parts, weak
 
 
+def lcs_keep(a, b):
+    """Indexes in b that are part of the longest common subsequence with a (the steps that are in the right order)."""
+    dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i, x in enumerate(a):
+        for j, y in enumerate(b):
+            dp[i + 1][j + 1] = dp[i][j] + 1 if x == y else max(dp[i][j + 1], dp[i + 1][j])
+    keep, i, j = set(), len(a), len(b)
+    while i and j:
+        if a[i - 1] == b[j - 1]:
+            keep.add(j - 1)
+            i, j = i - 1, j - 1
+        elif dp[i - 1][j] >= dp[i][j - 1]:
+            i -= 1
+        else:
+            j -= 1
+    return keep
+
+
+def exam_metrics(right_steps, picked_steps, need_ppe, picked_ppe, wrong_settings, seconds, score):
+    """The exam scorecard: accuracy, time, safety mistakes, missed steps and an error log of
+    (type, text) with type safety_violation / missed_step / wrong_order / wrong_setting."""
+    need, got = set(need_ppe), set(picked_ppe)
+    log = [("safety_violation", f"Did not wear: {p}") for p in sorted(need - got)]
+    log += [("safety_violation", f"Unsafe choice in the lab: {p}") for p in sorted(got & HAZARD_PPE)]
+    right = list(right_steps)
+    picked = [x for x in picked_steps if x in right]
+    missed = [x for x in right if x not in picked]
+    keep = lcs_keep(right, picked)
+    out = [x for k, x in enumerate(picked) if k not in keep]
+    log += [("wrong_order", f"Out of order: {x}") for x in out]
+    log += [("missed_step", f"Missed step: {x}") for x in missed]
+    log += [("wrong_setting", x) for x in wrong_settings]
+    safety = sum(1 for t, _ in log if t == "safety_violation")
+    return {"accuracy": int(score), "seconds": int(seconds), "safety": safety, "missed": len(missed),
+            "wrong_order": len(out), "wrong_setting": len(wrong_settings), "log": log}
+
+
+def wrong_setting_lines(params, values, target, verdict_level, verdict_text=""):
+    """Which machine settings were off target (more than 5 % of the range, or the wrong choice)."""
+    if verdict_level == "good":
+        return []
+    lines = []
+    for p in params:
+        k = p["key"]
+        if k not in target or k not in values:
+            continue
+        v, t, unit = values[k], target[k], (p.get("unit") or "")
+        if p.get("type") == "select" or isinstance(t, str):
+            off = v != t
+        else:
+            span = float(p.get("hi", 0)) - float(p.get("lo", 0))
+            off = abs(float(v) - float(t)) > max(float(p.get("step") or 0), 0.05 * span)
+        if off:
+            lines.append(f"{p.get('label', k)}: you set {v} {unit}".strip() + f", the sample needs about {t} {unit}".rstrip())
+    return lines or [f"Settings result: {verdict_text or verdict_level}"]
+
+
 # ---------------------------------------------------------------- attempts (stored in user_activity, also kept in the session)
 def _uid():
     return (st.session_state.get("sb_user") or {}).get("id")
 
 
-def save_attempt(kind, mid, score, weak):
-    detail = json.dumps({"s": int(score), "w": list(weak)[:8]}, separators=(",", ":"))[:300]
+def save_attempt(kind, mid, score, weak, metrics=None):
+    d = {"s": int(score), "w": list(weak)[:8]}
+    if metrics:  # exam scorecard: accuracy, time, safety mistakes, missed steps, wrong order, wrong settings
+        d.update({"t": int(metrics["seconds"]), "sf": int(metrics["safety"]), "ms": int(metrics["missed"]),
+                  "wo": int(metrics["wrong_order"]), "ws": int(metrics["wrong_setting"])})
+    detail = json.dumps(d, separators=(",", ":"))[:300]
     st.session_state.setdefault("exprep_attempts", []).append(
         {"kind": kind, "machine_id": mid, "detail": detail, "created_at": time.strftime("%Y-%m-%dT%H:%M:%S")})
     try:
@@ -244,7 +308,8 @@ def my_attempts(days=120):
         try:
             d = json.loads(r.get("detail") or "{}")
             out.append({"kind": r["kind"], "mid": r.get("machine_id"), "score": int(d.get("s", 0)), "weak": d.get("w", []),
-                        "at": str(r.get("created_at", ""))[:16].replace("T", " ")})
+                        "at": str(r.get("created_at", ""))[:16].replace("T", " "),
+                        "secs": d.get("t"), "safety": d.get("sf"), "missed": d.get("ms")})
         except (ValueError, TypeError):
             continue
     st.session_state["exprep_cache"] = (time.time(), out)
@@ -304,6 +369,97 @@ def issue_skill_certificate(user, full_name, m, score):
     return cert_id
 
 
+KIND_LABEL = {"safety_violation": "🦺 Safety mistake", "missed_step": "⏭️ Missed step", "wrong_order": "🔢 Wrong order",
+              "wrong_setting": "⚙️ Wrong setting"}
+
+
+def show_scorecard(mt):
+    """Accuracy, total time, safety mistakes and missed steps, then the error log."""
+    c = st.columns(4)
+    c[0].metric("Accuracy", f"{mt['accuracy']}%")
+    c[1].metric("Total time", f"{mt['seconds'] // 60}:{mt['seconds'] % 60:02d}")
+    c[2].metric("Safety mistakes", mt["safety"])
+    c[3].metric("Missed steps", mt["missed"])
+    if mt["log"]:
+        st.markdown("**Error log**")
+        st.dataframe([{"Type": KIND_LABEL.get(t, t), "What happened": x} for t, x in mt["log"]], hide_index=True, width="stretch")
+    else:
+        st.caption("✅ No mistakes recorded.")
+
+
+def practical_progress(attempts):
+    """Best qualifying exam per machine: accuracy 80 % or more and no safety mistakes (only exams with a scorecard)."""
+    best = {}
+    for a in attempts:
+        if a["kind"] != "exam" or a.get("safety") is None or a["score"] < PASS or int(a["safety"]) != 0:
+            continue
+        b = best.get(a["mid"])
+        if not b or (a["score"], -(a.get("secs") or 0)) > (b["score"], -(b.get("secs") or 0)):
+            best[a["mid"]] = a
+    return best
+
+
+def issue_practical_certificate(user, full_name, picks):
+    """picks: qualifying attempts, one per machine. Saves the certificate and its scorecard."""
+    from core.billing import service_client
+    picks = sorted(picks, key=lambda a: -a["score"])[:6]
+    names = [BY_ID[a["mid"]]["name"] for a in picks if a["mid"] in BY_ID]
+    cert_id = "ORN-" + secrets.token_hex(4).upper()
+    title = "Verified Practical Certificate: " + ", ".join(names)
+    row = {"id": cert_id, "user_id": user["id"], "full_name": full_name.strip()[:80], "course_id": PRACTICAL_COURSE,
+           "course_title": title[:240], "score": round(sum(a["score"] for a in picks) / len(picks))}
+    service_client().table("certificates").insert(row).execute()
+    index = {m["id"]: k for k, m in enumerate(MACHINES)}
+    card = [[index[a["mid"]], int(a["score"]), int(a.get("secs") or 0), int(a.get("safety") or 0)] for a in picks if a["mid"] in index]
+    from core.college import _log
+    _log(user["id"], None, "practical_card", cert_id, json.dumps(card, separators=(",", ":")))
+    st.session_state.pop("exprep_certs", None)
+    return cert_id
+
+
+def _practical_cert_box(user):
+    from core.certificates import certificate_pdf
+    st.markdown("##### 🏆 Verified Practical Certificate")
+    st.caption(f"Pass the ⏱️ Exam mode (no hints) on **{PRACTICAL_MACHINES} different machines** with **{PASS}% or more** and "
+               "**no safety mistakes**. The certificate and its verify page show every machine with its accuracy, time and safety score.")
+    best = practical_progress(my_attempts())
+    have = [c for c in all_my_certificates(user["id"]) if c.get("course_id") == PRACTICAL_COURSE] if user.get("id") else []
+    st.progress(min(len(best), PRACTICAL_MACHINES) / PRACTICAL_MACHINES,
+                text=f"{min(len(best), PRACTICAL_MACHINES)} of {PRACTICAL_MACHINES} machines passed")
+    if best:
+        st.dataframe([{"Machine": BY_ID.get(mid, {}).get("name", mid), "Accuracy": f"{a['score']}%",
+                       "Time": f"{(a.get('secs') or 0) // 60}:{(a.get('secs') or 0) % 60:02d}", "Safety mistakes": a.get("safety") or 0}
+                      for mid, a in best.items()], hide_index=True, width="stretch")
+    for c in have[:1]:
+        st.success(f"Your certificate: **{c['id']}** · {str(c['issued_at'])[:10]}")
+        st.download_button("⬇️ Download Verified Practical Certificate (PDF)", certificate_pdf(c), file_name=f"ORINNCO_{c['id']}.pdf",
+                           mime="application/pdf", key=f"expc_dl_{c['id']}")
+    if len(best) < PRACTICAL_MACHINES:
+        return
+    if have:
+        from core.certificates import practical_scorecard
+        covered = len(practical_scorecard(have[0]["id"])) or PRACTICAL_MACHINES
+    else:
+        covered = 0
+    if have and len(best) <= covered:
+        return
+    with st.form("expc_form"):
+        full = st.text_input("Your full name in English letters, as it should appear on the certificate",
+                             value=user.get("full_name") or "", max_chars=80)
+        go = st.form_submit_button("🏆 Get my Verified Practical Certificate" if not have else
+                                   f"🏆 Get an updated certificate ({len(best)} machines)", type="primary")
+    if go:
+        if len(full.strip()) < 3:
+            st.warning("Please enter your full name.")
+            return
+        try:
+            cid = issue_practical_certificate(user, full, list(best.values()))
+            st.success(f"Certificate **{cid}** is ready.")
+            st.rerun(scope="fragment")
+        except Exception:
+            st.error("The certificate could not be saved. Please try again.")
+
+
 # ---------------------------------------------------------------- UI pieces
 def _credits_left():
     try:
@@ -329,7 +485,9 @@ def _operate_tab(m, prefix):
     if left is not None:
         from core.billing import note_credit_used
         note_credit_used()
-    st.caption("Practise freely here: press the machine's own controls, the tutor checks every step and stops unsafe actions.")
+    st.caption("📘 **Practice:** press the machine's own controls; the tutor checks every step and stops unsafe actions. "
+               "📝 **Exam:** press *Exam* in the tutor panel for no hints and no step list; every mistake goes into an error log "
+               "and you get your accuracy, time, safety mistakes and missed steps at the end.")
     if m.get("sim"):
         from core.lab3d import render_machine
         render_machine(m["sim"])
@@ -466,12 +624,13 @@ def _exam_tab(m, prefix):
         return
     if ex.get("result"):
         r = ex["result"]
+        mt = r.get("metrics")
         (st.success if r["score"] >= PASS else st.warning)(
             f"Exam score: **{r['score']}%** · time {r['secs'] // 60}:{r['secs'] % 60:02d}"
             + (" · Passed! Get your certificate in the 🏅 Certificate tab. 🎉" if r["score"] >= PASS else " · Practise and try again."))
-        cols = st.columns(4)
-        for c, (a, b) in zip(cols, r["parts"].items()):
-            c.metric(a, f"{b}")
+        if mt:
+            show_scorecard(mt)
+        st.caption("Marks: " + " · ".join(f"{a} {b}" for a, b in r["parts"].items()) + " (out of 20 · 35 · 35 · 10)")
         for line in r["feedback"]:
             st.markdown(line)
         if st.button("🔁 Take the exam again", key=f"{k}_again"):
@@ -519,8 +678,15 @@ def _exam_tab(m, prefix):
         fb += [f"⚠️ {n}" for n in res.get("notes", [])]
         if secs > EXAM_SECONDS:
             fb.append(f"⏱️ You took longer than {EXAM_SECONDS // 60} minutes.")
-        save_attempt("exam", m["id"], score, weak)
-        ex["result"] = {"score": score, "parts": parts, "feedback": fb, "secs": secs}
+        try:
+            from core.labtools_hands import hands_data
+            tgt0 = hands_data(m["id"], 0)["targets"].get(ex["sample"]) or {}
+        except Exception:
+            tgt0 = {}
+        wrong = wrong_setting_lines(setup["params"], values, tgt0, res["verdict"][0], res["verdict"][1])
+        metrics = exam_metrics(ex["steps"], order, ex["ppe"], ppe, wrong, secs, score)
+        save_attempt("exam", m["id"], score, weak, metrics)
+        ex["result"] = {"score": score, "parts": parts, "feedback": fb, "secs": secs, "metrics": metrics}
         st.rerun(scope="fragment")
 
 
@@ -611,6 +777,12 @@ def _weak_tab():
 def _certs_tab():
     st.markdown("#### 🏅 My certificates")
     user = st.session_state.get("sb_user") or {}
+    if user.get("id"):
+        try:
+            _practical_cert_box(user)
+        except Exception:
+            pass
+        st.divider()
     try:
         certs = all_my_certificates(user["id"]) if user.get("id") else []
     except Exception:
@@ -804,7 +976,10 @@ def _machine(m, prefix="exprep"):
     top = st.columns([1, 5])
     top[0].button("← Machines", key=f"{prefix}_back", on_click=_pick, args=(None,), use_container_width=True)
     top[1].markdown(f"### {m['cat_icon']} {m['name']}")
+    from core import troubleshoot
     names = ["🎮 Operate in 3D", "🧪 Run a test", "📄 Lab record", "🎤 Viva practice", "⏱️ Exam mode", "🏅 Certificate"]
+    if troubleshoot.has_cases(m["id"]):
+        names.insert(4, "🛠️ Troubleshoot")
     tabs = dict(zip(names, st.tabs(names, key=f"{prefix}_tabs_{m['id']}", on_change="rerun")))
 
     def is_open(n):
@@ -823,11 +998,14 @@ def _machine(m, prefix="exprep"):
     if is_open(names[3]):
         with tabs[names[3]]:
             _viva_tab(m)
-    if is_open(names[4]):
-        with tabs[names[4]]:
+    if "🛠️ Troubleshoot" in tabs and is_open("🛠️ Troubleshoot"):
+        with tabs["🛠️ Troubleshoot"]:
+            troubleshoot.render(m)
+    if is_open("⏱️ Exam mode"):
+        with tabs["⏱️ Exam mode"]:
             _exam_tab(m, prefix)
-    if is_open(names[5]):
-        with tabs[names[5]]:
+    if is_open("🏅 Certificate"):
+        with tabs["🏅 Certificate"]:
             _certificate_tab(m)
 
 

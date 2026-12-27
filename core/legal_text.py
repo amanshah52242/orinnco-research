@@ -178,11 +178,15 @@ CONTENT = {
 }
 
 
-def refund_text(mail=CONTACT_EMAIL):
-    """Pricing, refund and cancellation policy (Plans page tab and orinnco.com/legal)."""
-    return f"""**Last updated:** 20 December 2026
+def refund_text(mail=CONTACT_EMAIL, launch_free=True):
+    """Pricing, refund and cancellation policy (Plans page tab and orinnco.com/legal).
+    launch_free: add the line that everything is free (₹0) during the launch period."""
+    launch = ("**Launch period: everything is free.** Right now every ORINNCO feature costs ₹0 and no payment is taken. "
+              "The refund rules below apply only to paid plans and college licences in the future, once they start.\n\n"
+              if launch_free else "")
+    return f"""**Last updated:** 27 December 2026
 
-**What you buy.** The ORINNCO Student plan and Researcher / PhD plan are digital subscriptions. A plan switches
+{launch}**What you buy.** The ORINNCO Student plan and Researcher / PhD plan are digital subscriptions. A plan switches
 on in your account right after the payment succeeds. Nothing is shipped. Access lasts for 1 year (365 days)
 and does **not** renew automatically. Free accounts get a set number of lab credits each month.
 
@@ -191,6 +195,7 @@ and does **not** renew automatically. Free accounts get a set number of lab cred
 **Payments.** Payments are processed securely by Razorpay. We never see or store your card, UPI or bank details.
 
 **Refunds.**
+
 - If you are not happy, email **{mail}** within **7 days** of your first purchase for a full refund.
 - If you were charged twice, or paid but your plan did not switch on, we refund or fix it in full.
 - Approved refunds go back to the original payment method within **5-7 working days**.

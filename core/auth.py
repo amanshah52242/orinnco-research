@@ -18,6 +18,7 @@ PROFILE_CACHE_SECONDS = 300
 # MAXIMUM LOGIN PROTECTION:
 # Supabase access/refresh tokens stay only in server-side Streamlit session_state.
 # They are never written to browser cookies, localStorage, or JavaScript-readable storage.
+# "Keep me logged in" uses a separate random code instead: see core/remember.py.
 LEGACY_LOGIN_COOKIE = "orinnco_login"
 
 
@@ -306,6 +307,8 @@ def get_current_profile(force=False):
 
 def sign_out():
     """Sign out from Supabase and clear the local Streamlit session."""
+    from core import remember
+    remember.forget()
     try:
         client = get_supabase_client()
         access_token = st.session_state.get("sb_access_token")
@@ -313,7 +316,7 @@ def sign_out():
 
         if access_token and refresh_token:
             client.auth.set_session(access_token, refresh_token)
-            client.auth.sign_out()
+            client.auth.sign_out({"scope": "local"})   # this device only; "Sign out of all devices" ends the rest
     finally:
         clear_local_session()
 
@@ -377,6 +380,8 @@ def resend_confirmation(email):
 
 def update_password(new_password):
     get_authenticated_supabase_client().auth.update_user({"password": new_password})
+    from core import remember
+    remember.forget_all((st.session_state.get("sb_user") or {}).get("id"))
 
 
 def update_institution(institution):
@@ -415,6 +420,8 @@ def update_full_name(full_name):
 
 def sign_out_everywhere():
     """Sign out on every device (all sessions of this account)."""
+    from core import remember
+    remember.forget_all((st.session_state.get("sb_user") or {}).get("id"))
     try:
         client = get_authenticated_supabase_client()
         client.auth.sign_out({"scope": "global"})

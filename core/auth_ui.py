@@ -214,6 +214,8 @@ def render_auth_forms(prefix="auth"):
                               autocomplete="email")
         password = st.text_input("Password", type="password", key=f"{prefix}_login_password",
                                  autocomplete="current-password")
+        keep = st.checkbox("Keep me logged in on this device (30 days)", value=True, key=f"{prefix}_login_keep",
+                           help="Untick this on a shared, college or cyber cafe computer.")
         submitted = st.button("Sign in", key=f"{prefix}_login_submit", type="primary", width="stretch")
         if submitted:
             if not email.strip() or not password:
@@ -223,7 +225,10 @@ def render_auth_forms(prefix="auth"):
             else:
                 try:
                     with st.spinner("Signing you in..."):
-                        sign_in(email, password)
+                        signed_in = sign_in(email, password)
+                        if keep:
+                            from core import remember
+                            remember.remember(signed_in["id"])
                     _complete_pending_college_join()
                     if not st.session_state.get("auth_flash"):
                         st.session_state["auth_flash"] = ("success", "👋 Welcome back!")

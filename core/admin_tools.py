@@ -127,6 +127,8 @@ def change_own_password(current_password, new_password, confirm_password):
         get_authenticated_supabase_client().auth.update_user({"password": new_password})
     except Exception as exc:
         raise RuntimeError(f"Supabase refused the password change ({str(exc)[:240]})")
+    from core import remember
+    remember.forget_all((st.session_state.get("sb_user") or {}).get("id"))
     return True
 
 

@@ -10,7 +10,7 @@ from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
 from core.footer import render_footer
 from core.admin_tools import looks_like_admin
-from core import billing
+from core import billing, remember
 from core.notices import render_notices
 
 st.set_page_config(
@@ -21,12 +21,14 @@ st.set_page_config(
 )
 
 # Finish email links (confirm account / reset password).
-# Login tokens are intentionally session-only: a fresh browser session must sign in again.
+# Login tokens stay on the server. A browser that chose "Keep me logged in" is signed in again by core/remember.py.
 handle_auth_links()
 if st.session_state.get("sb_access_token") and not st.session_state.get("sb_user"):
     restore_session()
+remember.restore()
 _complete_pending_college_join()
 clear_legacy_login_cookie()
+remember.render_cookie()
 
 home = st.Page("home.py", title="Dashboard", icon=":material/home:", default=True)
 

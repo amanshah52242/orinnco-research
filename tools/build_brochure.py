@@ -19,7 +19,7 @@ from core.labdata import MACHINES  # noqa: E402
 OUT = ROOT / "docs" / "brochure"
 PDF = "ORINNCO-Institutional-Brochure.pdf"
 RATE = billing.PLANS[billing.COLLEGE_SEAT_PLAN]["price"]
-MAIL = "orinnco@zohomail.in"
+MAIL = "hello@orinnco.com"
 
 
 def rs(x):

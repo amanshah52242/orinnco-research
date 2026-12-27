@@ -244,7 +244,7 @@ with tab_mine:
                     if r.get("status") == "paid":
                         if st.button("✉️ Email my receipt", key=f"email_invoice_{r.get('id')}", width="stretch"):
                             if billing.email_my_paid_invoice(r.get("id")):
-                                st.success("Receipt email sent from orinnco@zohomail.in.")
+                                st.success("Receipt email sent. Please check your inbox and spam folder.")
                             else:
                                 st.warning("The receipt email could not be sent right now. Please download the receipt "
                                            f"below, or email {billing.support_email()}.")

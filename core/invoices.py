@@ -23,7 +23,7 @@ WHITE = (255, 255, 255)
 LOGO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "orinnco-globe.png")
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 SELLER = {"name": "ORINNCO Research", "place": "Gorakhpur, Uttar Pradesh, India",
-          "email": "orinnco@zohomail.in", "web": "https://orinnco.com"}
+          "email": "hello@orinnco.com", "web": "https://orinnco.com"}
 PLAN_NAMES = {
     "student_year": ("Student Plan - 1 Year", 365),
     "researcher_year": ("Researcher / PhD Plan - 1 Year", 365),

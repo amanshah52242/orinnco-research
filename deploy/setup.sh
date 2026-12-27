@@ -12,7 +12,7 @@ set -euo pipefail
 
 main() {
 	DOMAIN=${1:-${ORINNCO_DOMAIN:-app.orinnco.com}}
-	EMAIL=${ORINNCO_EMAIL:-orinnco@zohomail.in}
+	EMAIL=${ORINNCO_EMAIL:-hello@orinnco.com}
 	REPO=${ORINNCO_REPO:-https://github.com/amanshah52242/orinnco-research.git}
 	BRANCH=${ORINNCO_BRANCH:-main}
 	ROOT=/opt/orinnco

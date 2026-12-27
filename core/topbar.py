@@ -378,7 +378,7 @@ def feedback_dialog():
         body = quote(f"Feedback type: {category}\\nAccount: {email or 'Not signed in'}\\n\\n{message.strip()}")
         st.link_button(
             "✉️ Send feedback",
-            f"mailto:orinnco@zohomail.in?subject={subject}&body={body}",
+            f"mailto:hello@orinnco.com?subject={subject}&body={body}",
             width="stretch",
             type="primary",
         )

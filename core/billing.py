@@ -84,7 +84,7 @@ def _secret(name, default=""):
 
 
 def support_email():
-    return _secret("SUPPORT_EMAIL", "orinnco@zohomail.in")
+    return _secret("SUPPORT_EMAIL", "hello@orinnco.com")
 
 
 def app_url():

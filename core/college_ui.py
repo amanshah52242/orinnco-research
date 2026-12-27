@@ -581,7 +581,7 @@ def _dashboard(college, actor, owner):
                                     "Joined": "Yes" if m.get("user_id") else "Invited (not logged in yet)"} for m in admins]),
                      hide_index=True, width="stretch")
         st.caption("Each college has two admins: one Dean and one HOD or Lab instructor. "
-                   + ("Change them in Owner controls above." if owner else "To change an admin, write to orinnco@zohomail.in."))
+                   + ("Change them in Owner controls above." if owner else "To change an admin, write to hello@orinnco.com."))
 
 
 def _overview(college, students, activity, subs, tasks, stats, eng):

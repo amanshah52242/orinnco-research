@@ -43,15 +43,27 @@ GRID_CSS = """
 
 
 def _tool_popup(key, icon, name, desc, target, premium, unlocked):
-    researcher = premium in ("research", "researcher")
-    with st.popover(f"{icon}  {name}" + ("  ⭐" if premium else ""), key=f"tool_{key}", width="stretch"):
-        label = "⭐ Researcher / PhD plan" if researcher else "⭐ Student plan"
+    researcher_only = premium == "researcher"
+    research_access = premium == "research"
+    star = premium is True or researcher_only
+    with st.popover(f"{icon}  {name}" + ("  ⭐" if star else ""), key=f"tool_{key}", width="stretch"):
+        if researcher_only:
+            label = "⭐ Researcher / PhD plan"
+        elif research_access:
+            label = "Research access · Free + Researcher"
+        else:
+            label = "⭐ Student plan"
         badge = (f'<span class="orinnco-badge pro">{label}' + (" · unlocked" if unlocked else " · 🔒 locked") + "</span>"
                  if premium else '<span class="orinnco-badge free">Free</span>')
         st.markdown(f'<div class="orinnco-tool-pop"><h4>{icon} {name}</h4>{badge}<p>{desc}</p></div>',
                     unsafe_allow_html=True)
         if premium and not unlocked:
-            st.caption("This tool needs the Researcher / PhD plan." if researcher else "Some parts of this tool need the Student plan.")
+            if research_access:
+                st.caption("Available on Free and Researcher / PhD plans; not included in the Student plan.")
+            elif researcher_only:
+                st.caption("This tool requires the Researcher / PhD plan.")
+            else:
+                st.caption("This tool needs the Student plan.")
         if st.button("Open " + name + " →", key=f"grid_open_{key}", type="primary", width="stretch"):
             open_target(target)
         if premium and not unlocked and st.button("⭐ See plans", key=f"grid_plans_{key}", width="stretch"):

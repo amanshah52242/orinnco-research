@@ -789,15 +789,15 @@ def _dashboard(college, actor, owner):
         initials = "".join(part[0] for part in str(college.get("name") or "C").split()[:2]).upper()
         st.markdown(
             f'<style>.st-key-{avatar_key} {{ display:flex !important; justify-content:center !important; }} '
-            f'.st-key-{avatar_key} button {{ width:84px !important; height:84px !important; '
-            'min-height:84px !important; border-radius:50% !important; padding:0 !important; '
+            f'.st-key-{avatar_key} button {{ width:220px !important; height:124px !important; '
+            'min-height:124px !important; border-radius:64px !important; padding:0 !important; '
             'display:flex !important; align-items:center !important; justify-content:center !important; '
             'border:3px solid #60a5fa !important; '
             'background:linear-gradient(135deg,#0e7490,#312e81) !important; '
             f'background-image:{"url(" + safe_photo + ")" if safe_photo != "none" else "none"} !important; '
             'background-size:cover !important; background-position:center !important; '
             'box-shadow:0 5px 22px rgba(37,99,235,.35) !important; '
-            'font-size:25px !important; font-weight:850 !important; color:#fff !important; '
+            f'font-size:30px !important; font-weight:850 !important; color:{"transparent" if safe_photo != "none" else "#fff"} !important; '
             'transition:transform .18s ease, box-shadow .18s ease !important; } '
             f'.st-key-{avatar_key} button:hover {{ transform:scale(1.05); '
             'box-shadow:0 7px 26px rgba(34,211,238,.42) !important; }}</style>',

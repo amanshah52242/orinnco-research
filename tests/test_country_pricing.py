@@ -3,6 +3,8 @@ from core.country_pricing import format_price, minor_units, plan_price
 
 def test_minor_units_for_common_currency_exponents():
     assert minor_units(99, "INR") == 9900
+    assert minor_units(1001, "INR") == 100100
+    assert minor_units(1111, "INR") == 111100
     assert minor_units(2.99, "USD") == 299
     assert minor_units(399, "JPY") == 399
     assert minor_units(1.234, "KWD") == 1234
@@ -14,6 +16,7 @@ def test_fixed_market_prices_are_used_without_changing_india():
     assert plan_price(1001, lk) == 399
     assert plan_price(1111, lk) == 599
     assert plan_price(1001, india) == 1001
+    assert plan_price(1111, india) == 1111
 
 
 def test_format_price_includes_currency_symbol():

@@ -107,6 +107,31 @@ CSS = """
 .ce-bar > div { height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); border-radius: 999px; }
 .ce-muted { color: #94a3b8; font-size: 12.5px; }
 
+/* ---------- Teacher and student workspace refinement ---------- */
+.ce-workspace-head { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap;
+    padding:4px 0 13px; margin:8px 0 14px; border-bottom:1px solid rgba(125,211,252,.18); }
+.ce-workspace-head h3 { margin:0; color:#f8fafc; font-size:20px; letter-spacing:-.4px; }
+.ce-workspace-head p { margin:4px 0 0; color:#94a3b8; font-size:12.5px; }
+.ce-workspace-tag { display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px;
+    border:1px solid rgba(56,189,248,.3); background:rgba(14,116,144,.14); color:#bae6fd; font-size:11px; font-weight:800; }
+.ce-task-create { border:1px solid rgba(56,189,248,.28); border-radius:18px; padding:4px 12px;
+    background:linear-gradient(135deg,rgba(8,47,73,.22),rgba(49,46,129,.16)); margin:10px 0 16px; }
+.ce-task-card { border:1px solid rgba(125,211,252,.22); border-radius:17px; padding:16px 18px; margin:10px 0;
+    background:linear-gradient(145deg,rgba(15,23,42,.92),rgba(20,29,61,.86)); }
+.ce-task-card:hover { border-color:rgba(34,211,238,.55); box-shadow:0 8px 24px rgba(2,8,23,.18); }
+.ce-task-meta { display:flex; flex-wrap:wrap; gap:7px; margin:8px 0; color:#a5b4fc; font-size:11.5px; }
+.ce-task-meta span { border:1px solid rgba(148,163,184,.2); border-radius:999px; padding:4px 9px; background:rgba(255,255,255,.035); }
+.ce-task-progress { height:7px; background:rgba(148,163,184,.15); border-radius:999px; overflow:hidden; margin:8px 0 4px; }
+.ce-task-progress div { height:100%; background:linear-gradient(90deg,#22d3ee,#818cf8); border-radius:999px; }
+.ce-student-intro { color:#cbd5e1; font-size:13px; margin:-4px 0 12px; }
+div[data-testid="stTabs"] button { border-radius:11px 11px 0 0; font-weight:700; }
+div[data-testid="stForm"] { border:1px solid rgba(125,211,252,.18); border-radius:16px; padding:16px; background:rgba(15,23,42,.32); }
+div[data-testid="stExpander"] { border-color:rgba(125,211,252,.2); border-radius:14px; }
+@media(max-width:640px) {
+ .ce-task-card { padding:13px; }
+ .ce-workspace-head h3 { font-size:18px; }
+}
+
 /* ---------- Institutional workspace polish ---------- */
 .ce-hero {
     min-height: 174px; padding: 26px 30px; border-radius: 22px;
@@ -1226,7 +1251,16 @@ def _class_names(students):
 
 def _tasks_tab(college, students, tasks, subs, by):
     machines = _machines()
-    with st.form(f"cp_new_task_{college['id']}", clear_on_submit=True):
+    done = Counter(s["assignment_id"] for s in subs)
+    open_count = sum(1 for task in tasks if task.get("status") == "open")
+    st.markdown(
+        f'<div class="ce-workspace-head"><div><h3>Homework &amp; classwork</h3>'
+        f'<p>Create practical or written tasks, track submissions and review student work.</p></div>'
+        f'<span class="ce-workspace-tag">📝 {open_count} active · {len(tasks)} total</span></div>',
+        unsafe_allow_html=True)
+    with st.expander("＋ Create and assign new work", expanded=not bool(tasks)):
+        st.markdown('<div class="ce-student-intro">Set instructions, choose a class, and add a deadline. Students will see the task in their workspace.</div>', unsafe_allow_html=True)
+        with st.form(f"cp_new_task_{college['id']}", clear_on_submit=True):
         st.markdown("**Give new homework or classwork**")
         k1, k2 = st.columns([1, 3])
         kind = k1.radio("Type", list(KIND_LABELS), format_func=KIND_LABELS.get, horizontal=True)
@@ -1252,19 +1286,26 @@ def _tasks_tab(college, students, tasks, subs, by):
             except CollegeError as exc:
                 st.warning(str(exc))
     if not tasks:
-        st.caption("No tasks yet.")
+        st.info("No assignments yet. Create your first homework or classwork task above.")
         return
-    done = Counter(s["assignment_id"] for s in subs)
+    st.markdown("#### Assigned work")
     for a in tasks:
         expected = sum(1 for m in students if m.get("user_id") and
                        (not a.get("class_name") or (m.get("class_name") or "").lower() == a["class_name"].lower()))
-        with st.container(border=True):
-            st.markdown(_kind_badge(a["kind"]) + f'<b>{a["title"]}</b>' +
+        with st.container():
+            st.markdown('<div class="ce-task-card">', unsafe_allow_html=True)
+            st.markdown(_kind_badge(a["kind"]) + f'<b>{_esc(a["title"])}</b>' +
                         ('' if a["status"] == "open" else ' <span class="cp-badge">Closed</span>'), unsafe_allow_html=True)
-            st.caption(" · ".join(filter(None, [
-                f"Machine: {a['machine_name']}" if a.get("machine_name") else "Written answer",
-                f"For: {a['class_name']}" if a.get("class_name") else "For: all students",
-                _due_text(a), f"Submitted: {done.get(a['id'], 0)} / {expected}"])))
+            progress = round(100 * min(done.get(a["id"], 0), expected) / expected) if expected else 0
+            meta = [
+                f"🔬 {a['machine_name']}" if a.get("machine_name") else "✍️ Written submission",
+                f"👥 {a['class_name']}" if a.get("class_name") else "👥 All students",
+                f"📅 {_due_text(a)}",
+                f"📥 {done.get(a['id'], 0)} / {expected} submitted",
+            ]
+            st.markdown('<div class="ce-task-meta">' + ''.join(f'<span>{_esc(item)}</span>' for item in meta) + '</div>'
+                        + f'<div class="ce-task-progress"><div style="width:{progress}%"></div></div>',
+                        unsafe_allow_html=True)
             if a.get("instructions"):
                 st.markdown(a["instructions"])
             b1, b2, b3 = st.columns([1, 1, 2])
@@ -1279,6 +1320,7 @@ def _tasks_tab(college, students, tasks, subs, by):
             if b2.button("Delete", key=f"cp_del_{a['id']}", disabled=not sure):
                 C.delete_assignment(college, a["id"])
                 st.rerun()
+            st.markdown('</div>', unsafe_allow_html=True)
 
 
 def _submissions_tab(college, members, students, tasks, subs):
@@ -1435,8 +1477,14 @@ def _student_view(mem):
                         '<div class="m">No pending homework or classwork. Try the challenge or explore a new machine.</div></div>',
                         unsafe_allow_html=True)
 
+    st.markdown(
+        '<div class="ce-workspace-head"><div><h3>My learning workspace</h3>'
+        '<p>Track assignments, practical learning, achievements and academic progress.</p></div>'
+        f'<span class="ce-workspace-tag">📚 {len(todo)} pending tasks</span></div>',
+        unsafe_allow_html=True)
+    st.markdown('<div class="ce-student-intro">Your personal academic space · Your submissions and feedback stay linked to your college account.</div>', unsafe_allow_html=True)
     t_tasks, t_board, t_badges, t_progress = st.tabs(
-        [f"📝 My tasks ({len(todo)})", "🏆 Leaderboard", "🎖️ Badges", "📈 My progress"], key="ce_student_tabs")
+        [f"📝 Assignments ({len(todo)})", "🏆 Leaderboard", "🎖️ Achievements", "📈 Progress"], key="ce_student_tabs")
     with t_tasks:
         _student_tasks(open_tasks)
     with t_board:
@@ -1476,7 +1524,9 @@ def _student_view(mem):
 
 def _student_tasks(tasks):
     if not tasks:
-        st.info("No homework or classwork right now. Your teacher's tasks appear here.")
+        st.info("You're all caught up. New homework and classwork from your teachers will appear here.")
+        return
+    st.markdown('<div class="ce-student-intro">Complete written assignments here or open the assigned virtual instrument to submit practical results.</div>', unsafe_allow_html=True)
     for a, s in sorted(tasks, key=lambda x: (x[1] is not None, x[0].get("due_at") or "9999")):
         with st.container(border=True):
             late = _is_late(a, s)

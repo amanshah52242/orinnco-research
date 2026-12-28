@@ -12,6 +12,7 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const CSS = `
 #xbar{position:absolute;z-index:6;top:10px;left:288px;right:12px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 #xbar::-webkit-scrollbar{display:none}
+body.exam #xbar button{display:none!important}
 #xbar button,#xbar select{flex:none;white-space:nowrap;padding:7px 10px;border-radius:9px;border:1px solid #2b3550;background:rgba(15,23,42,.92);color:#e2e8ff;font:600 12px system-ui,sans-serif;cursor:pointer}
 #xbar button.on{background:#38bdf8;color:#04111f;border-color:#38bdf8}#xbar select{width:104px}
 body.sim #xbar{top:auto;bottom:10px;left:16px;right:314px}body.sim #ui{max-height:calc(100% - 74px)}body.sim #hint{display:none}body.sim #bench{padding-bottom:62px}

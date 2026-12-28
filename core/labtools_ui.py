@@ -6,6 +6,7 @@ why), details and specifications, and a buy / enquiry form (Laboratory Equipment
 """
 import json
 import time
+import uuid
 
 import pandas as pd
 import streamlit as st
@@ -293,13 +294,12 @@ def _use_tab(m, prefix):
         elif left is not None:
             from core.billing import render_credit_note
             render_credit_note(left - 1 if go else left)
+        if go and skipped:
+            st.error("Practical locked: complete every preparation item and confirm the safety precautions before running the test. Missing: " + ", ".join(skipped) + ".")
+            go = False
         if go:
-            if skipped:
-                st.warning("You started without finishing step 1 (" + ", ".join(skipped) + "). In a real lab, get ready first.")
-            bar = st.progress(0.0, text="Starting…")
-            for k, s_ in enumerate(setup["steps"]):
-                bar.progress((k + 1) / len(setup["steps"]), text=f"Step {k + 1}: {s_['text'][:70]}")
-                time.sleep(0.04)
+            # This is the server-generated assessment run. The 3D demo / Next controls
+            # are a separate practice experience and never create a college submission.
             run_no = st.session_state.get(f"labrun_{m['id']}", 0) + 1
             st.session_state[f"labrun_{m['id']}"] = run_no
             res = sim.run_test(vm, sample, values, run_no)
@@ -307,9 +307,11 @@ def _use_tab(m, prefix):
             if left is not None:
                 from core.billing import note_credit_used
                 note_credit_used()
-            st.session_state[rec_key] = dict(res=res, sample=sample, values=values, test=tlabel, ti=ti, skipped=skipped,
-                                             time=pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"), run=run_no)
-            bar.empty()
+            st.session_state[rec_key] = dict(
+                res=res, sample=sample, values=values, test=tlabel, ti=ti, skipped=[],
+                machine_id=m["id"], run_id=uuid.uuid4().hex, assessment_source="server_run_test",
+                prepared=True, time=pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"), run=run_no
+            )
     data = st.session_state.get(rec_key)
     if data and data.get("ti") != ti:
         data = None
@@ -483,7 +485,7 @@ def _machine(mid, prefix):
         else:
             with tabs["🎮 Hands-on simulation"]:
                 if m.get("sim"):
-                    st.caption("A fully interactive version: you press the machine's own buttons and the tutor checks every action.")
+                    st.caption("Practice simulation only. Demo Mode, Exam Mode and Next-step controls in this tab do not submit assignments or award academic completion. College practical submissions require a completed preparation checklist and a server-generated test result in the Use the machine tab.")
                     from core.lab3d import render_machine
                     render_machine(m["sim"])
                 else:

@@ -780,35 +780,17 @@ def _dashboard(college, actor, owner):
     else:
         st.caption("Student join code and enrollment methods unlock after the college plan is activated.")
 
-    # College navigation sits beside the institution name at the upper-left.
+    # College sections are visible as aligned buttons, not hidden inside a menu.
     names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork",
              "📥 Submissions", "📈 Activity", "👥 Admins", "🏛️ College profile"]
     menu_key = f"cp_section_{college['id']}"
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
 
-    # Keep the three navigation popups aligned in one compact row.
+    # Keep owner shortcuts aligned above the college section navigation.
     if owner:
-        nav_col, colleges_col, tools_col = st.columns([1.55, 1.05, 1.05], vertical_alignment="center")
-    else:
-        nav_col, tools_col = st.columns([1.55, 1.05], vertical_alignment="center")
-
-    with nav_col:
-        with st.popover("☰  College Dashboard", use_container_width=True):
-            st.caption("COLLEGE WORKSPACE")
-            for item_index, item in enumerate(names):
-                active = st.session_state[menu_key] == item
-                if st.button(
-                    ("✓  " if active else "") + item,
-                    key=f"cp_nav_{college['id']}_{item_index}",
-                    type="primary" if active else "secondary",
-                    use_container_width=True,
-                ):
-                    st.session_state[menu_key] = item
-                    st.rerun()
-
-    if owner:
-        with colleges_col:
+        hub_col, tools_col = st.columns([1, 1], vertical_alignment="center")
+        with hub_col:
             with st.popover("🏛️  Institution Hub", use_container_width=True):
                 st.caption("ORINNCO OWNER WORKSPACE")
                 st.write("Manage and access your institution workspaces.")
@@ -816,14 +798,37 @@ def _dashboard(college, actor, owner):
                              type="primary", use_container_width=True):
                     st.session_state.pop("cp_owner_open_college", None)
                     st.rerun()
+        with tools_col:
+            with st.popover("🧪  All Tools", use_container_width=True):
+                st.caption("ORINNCO TOOLS")
+                st.write("Open the complete virtual laboratory and practical tools.")
+                if st.button("Open Laboratory Tools →", key=f"cp_all_tools_{college['id']}",
+                             type="primary", use_container_width=True):
+                    st.switch_page(LAB_PAGE)
+    else:
+        with st.container():
+            with st.popover("🧪  All Tools", use_container_width=True):
+                st.caption("ORINNCO TOOLS")
+                st.write("Open the complete virtual laboratory and practical tools.")
+                if st.button("Open Laboratory Tools →", key=f"cp_all_tools_{college['id']}",
+                             type="primary", use_container_width=True):
+                    st.switch_page(LAB_PAGE)
 
-    with tools_col:
-        with st.popover("🧪  All Tools", use_container_width=True):
-            st.caption("ORINNCO TOOLS")
-            st.write("Open the complete virtual laboratory and practical tools.")
-            if st.button("Open Laboratory Tools →", key=f"cp_all_tools_{college['id']}",
-                         type="primary", use_container_width=True):
-                st.switch_page(LAB_PAGE)
+    # Two balanced rows keep all eight sections visible and easy to select.
+    for row_start in (0, 4):
+        nav_cols = st.columns(4, gap="small")
+        for offset, item in enumerate(names[row_start:row_start + 4]):
+            item_index = row_start + offset
+            with nav_cols[offset]:
+                active = st.session_state[menu_key] == item
+                if st.button(
+                    item,
+                    key=f"cp_nav_{college['id']}_{item_index}",
+                    type="primary" if active else "secondary",
+                    use_container_width=True,
+                ):
+                    st.session_state[menu_key] = item
+                    st.rerun()
 
     selected = st.session_state[menu_key]
     if selected == "📊 Overview":

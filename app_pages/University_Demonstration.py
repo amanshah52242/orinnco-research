@@ -71,10 +71,17 @@ for idx, section in enumerate(sections):
                 if not machine:
                     st.caption(f"Catalogue entry not found: {machine_name}")
                     continue
-                if st.button(f"Open {machine_name}", key=f"ousl_open_{machine['id']}", use_container_width=True):
-                    st.session_state["lab_sel"] = machine["id"]
+                def _open_demo(mid):
+                    st.session_state["lab_sel"] = mid
                     st.session_state["ousl_demo_active"] = True
-                    st.rerun()
+
+                st.button(
+                    f"Open {machine_name}",
+                    key=f"ousl_open_{machine['id']}",
+                    use_container_width=True,
+                    on_click=_open_demo,
+                    args=(machine["id"],),
+                )
 
 st.markdown("---")
 st.markdown("### Suggested teaching points")

@@ -425,7 +425,8 @@ def start_payment(contract_id, extra=0):
             return pay["amount"]
         # Razorpay refused the local currency: the same agreement in rupees (keeps any agreed discount).
         share = Decimal(str(c["rate"])) / Decimal(str(c["list_rate"]))
-        rupees = dict(c, currency="INR", rate=billing.college_seat_price(billing.INDIA_CONTEXT) * share)
+        inr_context = {"country": c.get("country", "IN"), "currency": "INR", "rate": 1.0}
+        rupees = dict(c, currency="INR", rate=billing.college_seat_price(inr_context) * share)
         return seat_quote(rupees, extra)["amount"] if extra else contract_quote(rupees)["due"]
     st.session_state.pop("checkout_currency_note", None)
     link, context, _amount, minor = billing._new_payment_link(

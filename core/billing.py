@@ -33,7 +33,7 @@ from core import country_pricing
 RAZORPAY_API = "https://api.razorpay.com/v1"
 
 # ------------------------------------------------------------------
-# OWNER: prices live here. Amounts are in rupees, inclusive of all taxes.
+# OWNER: source of truth for individual plans and institutional seat pricing (INR, taxes included).
 # ------------------------------------------------------------------
 # Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {

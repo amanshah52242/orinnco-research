@@ -223,6 +223,8 @@ CSS = """
   .acts button.ok{border-color:#22c55e!important}
   @keyframes pulse{50%{box-shadow:0 0 0 3px rgba(251,191,36,.55)}}
   #tutor{max-height:280px}
+  /* Exam integrity: never show guided demo/auto controls during assessment. */
+  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice{display:none!important}
   #why{margin-top:6px;font-size:11.5px;color:#94a3b8}
   #res{display:none;position:absolute;left:50%;top:12px;transform:translateX(-50%);width:330px;max-height:calc(100% - 40px);overflow:auto;
        background:rgba(15,23,42,.96);border:1px solid #38bdf8;border-radius:12px;padding:10px 12px;font-size:12.5px;z-index:5;box-sizing:border-box}

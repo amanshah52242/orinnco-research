@@ -303,6 +303,10 @@ def search_items(user, is_admin, college_role=None):
     for icon, name, desc, target in PREMIUM_FEATURES:
         if target == ("action", "ai") and not billing.is_researcher():
             continue
+        # The institutional shortcut is for college admins/ORINNCO owners only.
+        # Individual accounts and college students must not see a college directory link.
+        if any(term in name.casefold() for term in ("college", "institution")) and college_role not in ("owner", "admin"):
+            continue
         items.append((f"{icon} {name} ⭐ · Premium · {desc}", target))
     items += [
         (f"💎 Plans & pricing · Student ₹{PLANS['student_year']['price']}/year · Researcher ₹{PLANS['researcher_year']['price']}/year",

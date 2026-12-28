@@ -63,7 +63,9 @@
   body.exam #texam{display:flex} body.exam #tutor details{display:none} body.exam #why{display:none}
   body.exam #tutor{border-color:#fbbf24}
   /* Exam integrity: remove guided/demo controls while the student is being assessed. */
-  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice{display:none!important}
+  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice, body.exam #reset{display:none!important}
+  /* Keep only the language selector available; hide learning aids and alternate modes in exams. */
+  body.exam #xbar button{display:none!important}
   #xexam{position:absolute;inset:0;z-index:9;display:none;overflow:auto;background:rgba(6,10,26,.97);padding:16px 18px;box-sizing:border-box;font-size:13px}
   #xexam h3{margin:0 0 4px;color:#fbbf24}
   #xexam .mx{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
@@ -348,7 +350,7 @@ window.__LAB = {THREE, scene, camera, renderer, controls, wrap, Tutor, Sound, X:
 setTimeout(() => {
   const m = /^\/lab\/(sim\/)?([\w-]+)\.html$/.exec(location.pathname);
   if (m && m[1]) window.__LAB.sim = m[2]; else if (window.__SIM) window.__LAB.sim = window.__SIM;
-  import((m ? location.origin + '/lab/' : 'https://orinnco.com/lab/') + 'extra.js?v=7b456e0670').then(x => x.start(window.__LAB)).catch(e => console.warn('extras not loaded', e));
+  import((m ? location.origin + '/lab/' : 'https://orinnco.com/lab/') + 'extra.js?v=examlock1').then(x => x.start(window.__LAB)).catch(e => console.warn('extras not loaded', e));
 }, 60);
 
 // a small LCD screen drawn on a canvas texture

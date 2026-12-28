@@ -1,4 +1,4 @@
-"""Body Lens button and popup on the main page. The page itself is a static file on orinnco.com/body:
+"""Human Anatomy Explorer button and popup on the main page. The page itself is a static file on orinnco.com/body:
 the 3D body, the moving organs and the camera all run on the visitor's phone, never on this server."""
 import streamlit as st
 
@@ -18,7 +18,7 @@ CSS = """<style>
 </style>"""
 
 
-@st.dialog("🦴 Body Lens: see inside the body")
+@st.dialog("🧬 Human Anatomy Explorer")
 def body_lens_dialog():
     st.caption("What would you like to see? It opens in a new tab and works in English and Hindi.")
     for i, (label, text, query) in enumerate(OPTIONS):
@@ -29,6 +29,6 @@ def body_lens_dialog():
 
 def render_button():
     st.markdown(CSS, unsafe_allow_html=True)
-    if st.button("🦴 Body Lens · 3D body & camera", key="open_bodylens", width="stretch",
+    if st.button("🧬 Human Anatomy Explorer", key="open_bodylens", width="stretch",
                  help="Bones, organs, live heart and hormones in 3D, and a camera that shows the skeleton"):
         body_lens_dialog()

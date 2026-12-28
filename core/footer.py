@@ -66,7 +66,7 @@ FEATURE_SHORTCUT_CSS = """
 """
 
 
-def render_feature_shortcuts(logged_in=True, feature_lab_tools=True):
+def render_feature_shortcuts(logged_in=True):
     """One consistent feature-shortcut row below the footer on every page."""
     st.markdown(FEATURE_SHORTCUT_CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_footer_tools"):
@@ -76,11 +76,8 @@ def render_feature_shortcuts(logged_in=True, feature_lab_tools=True):
                 from core.body_lens import render_button as render_body_lens_button
                 render_body_lens_button()
             with cols[1]:
-                if feature_lab_tools:
-                    from core.lab_tools import render_lab_tools_button
-                    render_lab_tools_button(auto_open=False)
-                else:
-                    st.button("🔬 Virtual Laboratory", key="footer_lab_disabled", disabled=True, width="stretch")
+                from core.lab_tools import render_lab_tools_button
+                render_lab_tools_button(auto_open=False)
             with cols[2]:
                 from core.exam_prep import render_button as render_exam_prep_button
                 render_exam_prep_button()

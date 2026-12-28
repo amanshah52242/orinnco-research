@@ -859,10 +859,10 @@ def _college_profile(college, owner=False, actor=None):
         description = st.text_area("About the institution", value=college.get("profile_description") or "",
                                    max_chars=1200, height=110,
                                    placeholder="Write a short introduction to your institution...")
+        uploaded = st.file_uploader("Upload / change profile photo", type=["png", "jpg", "jpeg", "webp"],
+                                    key=f"cp_profile_photo_{college['id']}",
+                                    help="Square logo or institution photo recommended. Maximum 5 MB.")
         submitted = st.form_submit_button("Save college profile", type="primary", width="stretch")
-    uploaded = st.file_uploader("Upload / change profile photo", type=["png", "jpg", "jpeg", "webp"],
-                                key=f"cp_profile_photo_{college['id']}",
-                                help="Square logo or institution photo recommended. Maximum 5 MB.")
     if uploaded:
         st.image(uploaded, width=150, caption="New profile photo preview")
     if submitted:
@@ -872,15 +872,12 @@ def _college_profile(college, owner=False, actor=None):
             st.warning("Website must start with https:// or http://.")
         elif email and not C.valid_email(email.strip()):
             st.warning("Please enter a valid contact email.")
+        elif uploaded and uploaded.size > 5 * 1024 * 1024:
+            st.warning("Image must be 5 MB or smaller.")
         else:
             try:
-                updated = C.update_college(
-                    college, name=name.strip(), city=city.strip(),
-                    profile_website=website.strip(), profile_email=email.strip(),
-                    profile_phone=phone.strip(), profile_description=description.strip())
+                photo_url = college.get("profile_photo_url")
                 if uploaded:
-                    if uploaded.size > 5 * 1024 * 1024:
-                        raise ValueError("Image must be 5 MB or smaller.")
                     suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(uploaded.type)
                     if not suffix:
                         raise ValueError("Please upload a PNG, JPG or WEBP image.")
@@ -889,8 +886,12 @@ def _college_profile(college, owner=False, actor=None):
                     db.storage.from_("college-profiles").upload(
                         path, uploaded.getvalue(),
                         file_options={"content-type": uploaded.type, "upsert": "true"})
-                    public_url = db.storage.from_("college-profiles").get_public_url(path)
-                    updated = C.update_college(updated, profile_photo_url=public_url)
+                    photo_url = db.storage.from_("college-profiles").get_public_url(path)
+                C.update_college(
+                    college, name=name.strip(), city=city.strip(),
+                    profile_website=website.strip(), profile_email=email.strip(),
+                    profile_phone=phone.strip(), profile_description=description.strip(),
+                    profile_photo_url=photo_url)
                 st.success("College profile updated successfully.")
                 st.rerun()
             except Exception as exc:

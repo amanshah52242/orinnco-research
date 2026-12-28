@@ -475,6 +475,9 @@ def _verify_action_assessment(m, ti, events):
     sample = None
     invalid = None
     for event in events:
+        if finish is not None:
+            invalid = "The assessment sent events after completion. Restart the assessment."
+            break
         if not isinstance(event, dict) or event.get("machine") != m["id"]:
             invalid = "The machine event could not be verified."
             break
@@ -496,8 +499,14 @@ def _verify_action_assessment(m, ti, events):
             if event.get("action") != steps[idx]["act"]:
                 invalid = "A machine action did not match the required protocol step."
                 break
+            if event.get("mistakes") != len(mistake_events):
+                invalid = "The action and mistake counters do not match. Restart the assessment."
+                break
             step_events.append(event)
         elif kind == "mistake":
+            if event.get("mistakes") != len(mistake_events) + 1:
+                invalid = "The mistake counter does not match the event log. Restart the assessment."
+                break
             mistake_events.append(event)
         elif kind == "finish":
             if finish is not None:
@@ -550,7 +559,11 @@ def _verify_action_assessment(m, ti, events):
             except (TypeError, ValueError):
                 return None, f"Could not verify the {param['label']} setting."
 
-    safety_words = ("unsafe", "never ", "danger", "safety", "scald", "unbalanced", "high voltage", "hot ", "without gloves")
+    safety_words = (
+        "unsafe", "never ", "danger", "safety", "scald", "unbalanced", "high voltage", "hot ",
+        "without gloves", "touch the rotor", "touching wires", "open the lid", "open the door",
+        "while the centrifuge is spinning", "while it is running", "stop the run before"
+    )
     safety_mistakes = sum(
         1 for e in mistake_events
         if any(word in str(e.get("detail", "")).lower() for word in safety_words)
@@ -642,6 +655,7 @@ def _machine(mid, prefix):
     m = BY_ID[mid]
     # Students with an active college task are routed into the server-verified assessment.
     # The ordinary machine/demo tabs are not rendered for that assignment.
+    membership = None
     try:
         from core import college as C
         membership = C.my_membership() if C.ready() else None
@@ -652,9 +666,10 @@ def _machine(mid, prefix):
                 st.markdown(f"### {m['cat_icon']} {m['name']}")
                 _assigned_practical(m, prefix, pending)
                 return
-    except Exception as exc:
-        st.error("Could not load your assigned practical. Please refresh or contact your college administrator.")
-        return
+    except Exception:
+        # If the college service is temporarily unavailable, keep the lab usable.
+        # Submission remains protected by the server-side college checks.
+        pass
     top = st.columns([1, 5])
     top[0].button("← All machines", key=f"{prefix}_back", on_click=_close, use_container_width=True)
     top[1].markdown(f"### {m['cat_icon']} {m['name']}")

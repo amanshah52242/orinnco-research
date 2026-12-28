@@ -1261,30 +1261,30 @@ def _tasks_tab(college, students, tasks, subs, by):
     with st.expander("＋ Create and assign new work", expanded=not bool(tasks)):
         st.markdown('<div class="ce-student-intro">Set instructions, choose a class, and add a deadline. Students will see the task in their workspace.</div>', unsafe_allow_html=True)
         with st.form(f"cp_new_task_{college['id']}", clear_on_submit=True):
-        st.markdown("**Give new homework or classwork**")
-        k1, k2 = st.columns([1, 3])
-        kind = k1.radio("Type", list(KIND_LABELS), format_func=KIND_LABELS.get, horizontal=True)
-        title = k2.text_input("Title *", placeholder="e.g. Run a PCR and note the band size")
-        mi = st.selectbox("Machine", range(len(machines) + 1),
-                          format_func=lambda i: "No machine (students write an answer)" if i == 0 else
-                          f"{machines[i - 1]['name']} · {machines[i - 1]['category']}")
-        classes = _class_names(students)
-        c1, c2, c3 = st.columns(3)
-        cls = c1.selectbox("For", [""] + classes, format_func=lambda c: c or "All students")
-        due_d = c2.date_input("Due date", value=dt.date.today() + dt.timedelta(days=3))
-        due_t = c3.time_input("Due time", value=dt.time(23, 59))
-        instr = st.text_area("Instructions", height=90,
-                             placeholder="What should students do, and what should they write in their note?")
-        if st.form_submit_button("📝 Give task", type="primary"):
-            try:
-                m = machines[mi - 1] if mi else None
-                C.create_assignment(college, kind, title, instr, m and m["id"], m and m["name"], cls,
-                                    dt.datetime.combine(due_d, due_t), by=by)
-                st.success("Task given. Students see it under My college"
-                           + (" and under the result of that machine." if m else "."))
-                st.rerun()
-            except CollegeError as exc:
-                st.warning(str(exc))
+            st.markdown("**Give new homework or classwork**")
+            k1, k2 = st.columns([1, 3])
+            kind = k1.radio("Type", list(KIND_LABELS), format_func=KIND_LABELS.get, horizontal=True)
+            title = k2.text_input("Title *", placeholder="e.g. Run a PCR and note the band size")
+            mi = st.selectbox("Machine", range(len(machines) + 1),
+                              format_func=lambda i: "No machine (students write an answer)" if i == 0 else
+                              f"{machines[i - 1]['name']} · {machines[i - 1]['category']}")
+            classes = _class_names(students)
+            c1, c2, c3 = st.columns(3)
+            cls = c1.selectbox("For", [""] + classes, format_func=lambda c: c or "All students")
+            due_d = c2.date_input("Due date", value=dt.date.today() + dt.timedelta(days=3))
+            due_t = c3.time_input("Due time", value=dt.time(23, 59))
+            instr = st.text_area("Instructions", height=90,
+                                 placeholder="What should students do, and what should they write in their note?")
+            if st.form_submit_button("📝 Give task", type="primary"):
+                try:
+                    m = machines[mi - 1] if mi else None
+                    C.create_assignment(college, kind, title, instr, m and m["id"], m and m["name"], cls,
+                                        dt.datetime.combine(due_d, due_t), by=by)
+                    st.success("Task given. Students see it under My college"
+                               + (" and under the result of that machine." if m else "."))
+                    st.rerun()
+                except CollegeError as exc:
+                    st.warning(str(exc))
     if not tasks:
         st.info("No assignments yet. Create your first homework or classwork task above.")
         return

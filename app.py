@@ -79,22 +79,23 @@ else:
 
 render_topbar()
 
-# Keep Body Lens, Institution Laboratory and Exam Prep together in one popup
-# on the main Dashboard only. They are not repeated as standalone buttons on other pages.
+# Four independent quick-access popup buttons appear only on the main Dashboard.
 if pg.url_path == home.url_path:
-    with st.popover("🧰 Explore Tools", use_container_width=False):
-        st.caption("ORINNCO QUICK ACCESS")
+    try:
         from core.body_lens import render_button as render_body_lens_button
-        render_body_lens_button()
-        if logged_in:
-            if feature_lab_tools:
-                from core.lab_tools import render_lab_tools_button
-                render_lab_tools_button(auto_open=True)
-            try:
-                from core.exam_prep import render_button as render_exam_prep_button
+        from core.institution_popup import render_button as render_institutions_button
+        from core.lab_tools import render_lab_tools_button
+        from core.exam_prep import render_button as render_exam_prep_button
+        with st.container(horizontal=True, gap="small"):
+            render_body_lens_button()
+            if logged_in:
+                render_institutions_button()
+                if feature_lab_tools:
+                    render_lab_tools_button(auto_open=True)
                 render_exam_prep_button()
-            except Exception:
-                pass
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("Could not render Dashboard quick-access buttons")
 
 show_auth_flash()
 render_password_recovery()

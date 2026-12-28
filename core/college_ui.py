@@ -804,6 +804,15 @@ def _countdown(a):
 
 # ------------------------------------------------------------------ college dashboard (admins and owner)
 def _dashboard(college, actor, owner):
+    # Hard role boundary: this admin/owner dashboard must never render for a student,
+    # even if another caller accidentally routes a student here.
+    if not owner and actor and actor.get("role") == "student":
+        mem = C.my_membership(force=True)
+        for key in list(st.session_state):
+            if str(key).startswith("cp_show_profile_") or str(key).startswith("cp_profile_avatar_"):
+                st.session_state.pop(key, None)
+        _student_view(mem)
+        return
     by = (actor or {}).get("email") or _me().get("email", "")
     members = C.list_members(college["id"])
     students = [m for m in members if m["role"] == "student"]
@@ -820,7 +829,7 @@ def _dashboard(college, actor, owner):
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
     # Only authorised college admins and the ORINNCO owner can open/edit this profile.
-    can_manage_profile = bool(owner or (actor and actor.get("role") in ADMIN_ROLES))
+    can_manage_profile = bool(owner or (actor and actor.get("role") in ADMIN_ROLES and actor.get("role") != "student"))
     profile_screen_key = f"cp_show_profile_{college['id']}"
     if can_manage_profile and st.session_state.get(profile_screen_key):
         back_col, spacer_col = st.columns([1, 5])

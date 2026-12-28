@@ -159,9 +159,9 @@ if page == "Dashboard":
 
     papers = (get_saved_papers() or []) if billing.has_research_access() else []
     account = st.session_state.get("sb_user") or {}
-    display_name = account.get("full_name") or account.get("email", "").split("@")[0] or "Researcher"
+    display_name = account.get("full_name") or account.get("email", "").split("@")[0] or "Student"
     st.markdown(
-        f"<div class='orinnco-welcome'><div class='eyebrow'>YOUR RESEARCH WORKSPACE</div>"
+        f"<div class='orinnco-welcome'><div class='eyebrow'>YOUR ORINNCO WORKSPACE</div>"
         f"<h2>Welcome, {html.escape(display_name)} 👋</h2>"
         "<p>Every ORINNCO tool is below. Tap a tool to see what it does and open it, "
         "or use the search bar at the top.</p></div>",

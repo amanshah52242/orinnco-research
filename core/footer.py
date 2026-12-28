@@ -44,26 +44,25 @@ def render_footer(legal_page):
 
 FEATURE_SHORTCUT_CSS = """
 <style>
-[data-testid="stLayoutWrapper"]:has(> .st-key-orinnco_footer_tools) { order: 100000 !important; }
- .st-key-orinnco_footer_tools { margin-top: 12px; padding: 12px 0 22px; }
+.st-key-orinnco_header_tools { margin: 12px 0 20px; padding: 0; }
 .st-key-orinnco_login_anatomy { margin: 10px 0 14px; padding: 0; }
 .st-key-orinnco_login_anatomy [data-testid="stHorizontalBlock"] { justify-content: center !important; }
 .st-key-orinnco_login_anatomy [data-testid="column"] { max-width: 280px !important; flex: 0 1 280px !important; }
-.st-key-orinnco_footer_tools [data-testid="stHorizontalBlock"] { gap: 12px !important; align-items: center !important; }
-.st-key-orinnco_footer_tools [data-testid="column"] { min-width: 0 !important; }
-.st-key-orinnco_footer_tools button {
+.st-key-orinnco_header_tools [data-testid="stHorizontalBlock"] { gap: 12px !important; align-items: center !important; }
+.st-key-orinnco_header_tools [data-testid="column"] { min-width: 0 !important; }
+.st-key-orinnco_header_tools button {
     width: 100% !important; min-width: 0 !important; height: 42px !important; min-height: 42px !important;
     padding: 6px 10px !important; border-radius: 999px !important; white-space: nowrap !important;
     font-size: 0.84rem !important; font-weight: 750 !important; line-height: 1.1 !important;
     justify-content: center !important; overflow: hidden !important;
 }
-.st-key-orinnco_footer_tools button p {
+.st-key-orinnco_header_tools button p {
     white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
     font-size: 0.84rem !important; margin: 0 !important;
 }
 @media (max-width: 680px) {
-    .st-key-orinnco_footer_tools [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
-    .st-key-orinnco_footer_tools [data-testid="column"] { flex: 1 1 100% !important; width: 100% !important; }
+    .st-key-orinnco_header_tools [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
+    .st-key-orinnco_header_tools [data-testid="column"] { flex: 1 1 100% !important; width: 100% !important; }
 }
 </style>
 """

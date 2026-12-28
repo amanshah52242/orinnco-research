@@ -844,9 +844,18 @@ def _assert_my_task(assignment):
     return mem
 
 
-def submit_result(assignment, test_name, sample, values, res, note=""):
-    """Submit the machine test result the app just made (it cannot be typed in by the student)."""
+def submit_result(assignment, test_name, sample, values, res, note="", assessment=None):
+    """Accept only a fresh server-generated machine run, never a demo/Next-step result."""
     mem = _assert_my_task(assignment)
+    if not assignment.get("machine_id"):
+        raise CollegeError("This is not a machine practical assignment.")
+    if not isinstance(assessment, dict) or assessment.get("source") != "server_run_test" \
+            or assessment.get("machine_id") != assignment.get("machine_id") \
+            or not assessment.get("run_id") or assessment.get("prepared") is not True:
+        raise CollegeError("This practical has no verified machine test run. Demo Mode and Next-step practice cannot be submitted.")
+    used_key = f"college_assessment_used_{assignment['id']}"
+    if st.session_state.get(used_key) == assessment.get("run_id"):
+        raise CollegeError("This machine run has already been submitted for this assignment. Run the practical again.")
     row = {"assignment_id": assignment["id"], "college_id": assignment["college_id"], "user_id": mem["member"]["user_id"],
            "machine_id": assignment.get("machine_id"), "test_name": (test_name or "")[:150], "sample": (sample or "")[:200],
            "settings": _jsonable(values or {}), "headline": (res.get("headline") or "")[:300],
@@ -854,6 +863,7 @@ def submit_result(assignment, test_name, sample, values, res, note=""):
            "metrics": _jsonable([[a, b] for a, b in res.get("metrics", [])]), "note": (note or "").strip()[:3000] or None,
            "submitted_at": _now().isoformat(), "grade": None, "feedback": None, "reviewed_at": None}
     _db().table("assignment_submissions").upsert(row, on_conflict="assignment_id,user_id").execute()
+    st.session_state[used_key] = assessment["run_id"]
     st.session_state.pop("college_pending_cache", None)
     notify_college(assignment["college_id"], "New student submission",
                    f"A student submitted: {assignment.get('title') or 'Assignment'}",

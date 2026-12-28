@@ -37,9 +37,9 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 # ------------------------------------------------------------------
 # Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {
-    "student_year": {"name": "Student · 1 year", "price": 1001, "days": 365, "plan": "pro", "kind": "student",
+    "student_year": {"name": "Student · 1 year", "price": 199, "international_price": 1001, "days": 365, "plan": "pro", "kind": "student",
                      "note": "All 182 lab machines, guided 3D practicals, Education Hub, Student Learning Hub and certificates; research tools and AI are not included"},
-    "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 1111, "days": 365, "plan": "researcher",
+    "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 249, "international_price": 1111, "days": 365, "plan": "researcher",
                         "kind": "researcher",
                         "note": "Everything in ORINNCO: all Student features, every research and bioinformatics tool, and AI Research Assistant"},
 }
@@ -181,7 +181,11 @@ def plan_info(plan_id):
 def local_plan_price(plan_id, context=None):
     """The price of a plan in the visitor's currency (the same number checkout charges)."""
     plan = PLANS[plan_id]
-    return country_pricing.plan_price(plan["price"], context, plan.get("kind"))
+    context = context or country_pricing.pricing_context()
+    # India gets the locally affordable price; all other countries use the international
+    # list price converted to local currency by the shared country-pricing layer.
+    base_price = plan["price"] if context.get("country") == "IN" or context.get("currency") == "INR" else plan.get("international_price", plan["price"])
+    return country_pricing.plan_price(base_price, context, plan.get("kind"))
 
 
 def college_seat_price(context=None):

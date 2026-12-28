@@ -95,12 +95,8 @@ for tab, section in zip(tabs, sections):
 if st.session_state.get("ousl_demo_active") and st.session_state.get("lab_sel"):
     st.markdown("---")
     st.markdown("### Interactive instrument demonstration")
-    if st.button("← Back to demonstration menu", key="ousl_demo_back"):
-        st.session_state["lab_sel"] = None
-        st.session_state["ousl_demo_active"] = False
-        if "machine" in st.query_params:
-            del st.query_params["machine"]
-        st.rerun()
+    # render_body already provides the correctly keyed "All machines" navigation button.
+    # Do not add a second back button here: it would duplicate the key <escape>ousl_demo_back</escape>.
     render_body("ousl_demo")
 else:
     st.markdown("""

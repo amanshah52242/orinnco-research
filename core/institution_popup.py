@@ -1,4 +1,4 @@
-"""Institutions button and popup on the main page, next to Body Lens."""
+"""Institutional Hub button and popup on the main page, next to Body Lens."""
 import streamlit as st
 
 from core import billing
@@ -11,10 +11,10 @@ CSS = """<style>
 </style>"""
 
 
-@st.dialog("🏛️ ORINNCO for colleges and institutions")
+@st.dialog("🏛️ Institutional Hub")
 def institutions_dialog():
     price = billing.PLANS[billing.COLLEGE_SEAT_PLAN]["price"]
-    st.markdown(f"Virtual labs, Body Lens, research tools and a teaching dashboard for your whole institution, "
+    st.markdown(f"Virtual labs, Human Anatomy Explorer, research tools and a teaching dashboard for your whole institution, "
                 f"from **₹{price} per student per year** in India.")
     for label, icon in (("See prices and apply", "📝"), ("Try a free pilot first", "🧪"),
                         ("Open my college dashboard", "🏫"), ("Student? Join your college", "🎓")):
@@ -26,6 +26,6 @@ def institutions_dialog():
 
 def render_button():
     st.markdown(CSS, unsafe_allow_html=True)
-    if st.button("🏛️ Institutions · plans & dashboard", key="open_institutions", width="stretch",
+    if st.button("🏛️ Institutional Hub", key="open_institutions", width="stretch",
                  help="Prices, free pilot, college dashboard and brochure"):
         institutions_dialog()

@@ -79,26 +79,18 @@ else:
 
 render_topbar()
 
-# Four independent quick-access popup buttons appear only on the main Dashboard.
+# Three independent quick-access popup buttons appear only on the main Dashboard.
+# Institutional access has one dedicated header shortcut for owners and college admins.
 if pg.url_path == home.url_path:
     try:
         from core.body_lens import render_button as render_body_lens_button
-        from core.institution_popup import render_button as render_institutions_button
         from core.lab_tools import render_lab_tools_button
         from core.exam_prep import render_button as render_exam_prep_button
         with st.container(horizontal=True, gap="small"):
             render_body_lens_button()
-            if logged_in:
-                try:
-                    from core.college_ui import role as college_access_role
-                    _college_role = college_access_role()
-                except Exception:
-                    _college_role = None
-                if _college_role in ("owner", "admin"):
-                    render_institutions_button()
-                if feature_lab_tools:
-                    render_lab_tools_button(auto_open=True)
-                render_exam_prep_button()
+            if feature_lab_tools:
+                render_lab_tools_button(auto_open=True)
+            render_exam_prep_button()
     except Exception:
         import logging
         logging.getLogger(__name__).exception("Could not render Dashboard quick-access buttons")

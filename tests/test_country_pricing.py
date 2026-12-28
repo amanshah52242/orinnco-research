@@ -10,13 +10,11 @@ def test_minor_units_for_common_currency_exponents():
     assert minor_units(1.234, "KWD") == 1234
 
 
-def test_fixed_market_prices_are_used_without_changing_india():
+def test_international_prices_use_inr_equivalent_with_fx_buffer():
     lk = {"country": "LK", "currency": "LKR", "rate": 1.0}
-    india = {"country": "IN", "currency": "INR", "rate": 1.0}
-    assert plan_price(1001, lk) == 399
-    assert plan_price(1111, lk) == 599
-    assert plan_price(1001, india) == 1001
-    assert plan_price(1111, india) == 1111
+    # At a test FX rate of 1.0, the 18% international buffer is rounded to LKR 10.
+    assert plan_price(1001, lk, "student") == 1190
+    assert plan_price(1111, lk, "researcher") == 1320
 
 
 def test_format_price_includes_currency_symbol():

@@ -42,10 +42,13 @@ console.log(bad.slice(0,5).join('; '))"""
     assert out.stdout.strip() == ""
 
 
-def test_main_page_has_both_popups_and_the_footer_brochure():
+def test_main_page_has_header_shortcuts_and_the_footer_brochure():
     root = BODY.parent.parent
     app = (root / "app.py").read_text(encoding="utf-8")
-    assert "render_body_lens_button()" in app and "render_institutions_button()" in app
+    assert "render_feature_shortcuts(logged_in=True)" in app
+    assert "render_feature_shortcuts(logged_in=False)" in app
+    assert app.index("render_topbar()") < app.index("render_feature_shortcuts(logged_in=True)") < app.index("pg.run()")
+    assert "render_footer(legal_page)" in app
     assert "orinnco.com/brochure/" in (root / "core" / "footer.py").read_text(encoding="utf-8")
 
 

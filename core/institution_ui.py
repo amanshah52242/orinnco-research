@@ -127,14 +127,12 @@ def render_page():
             with st.sidebar:
                 st.markdown("## 🌐 ORINNCO")
                 st.caption("INSTITUTIONAL CONTROL")
-                with st.popover("☰  Owner Workspace", use_container_width=True):
+                with st.popover("☰  ORINNCO Institutional Control Center", use_container_width=True):
                     st.caption("OWNER WORKSPACE")
                     st.radio("Open section", owner_views, key=menu_key, label_visibility="collapsed",
                              on_change=lambda: st.session_state.pop("cp_owner_open_college", None))
                 st.divider()
                 st.caption("Research Beyond Boundaries")
-            st.markdown("### ORINNCO Institutional Control Center")
-            st.caption("Manage institutions, agreements and platform activity.")
             view = st.session_state[menu_key]
             if view == "📄 Agreements":
                 render_admin((st.session_state.get("sb_user") or {}).get("email", "ORINNCO"))

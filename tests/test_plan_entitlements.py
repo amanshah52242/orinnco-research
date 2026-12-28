@@ -29,3 +29,22 @@ def test_free_accounts_keep_the_listed_basic_research_tools(monkeypatch):
     monkeypatch.setattr(billing, "has_paid_plan", lambda _row=None: False)
 
     assert billing.has_research_access() is True
+
+def test_student_plan_does_not_unlock_researcher_only_tools_or_ai(monkeypatch):
+    row = {"plan": "pro", "status": "active"}
+    monkeypatch.setattr(billing, "get_subscription", lambda: row)
+    monkeypatch.setattr(billing, "has_paid_plan", lambda _row=None: True)
+    monkeypatch.setattr(billing, "has_college_access", lambda: False)
+    monkeypatch.setattr(billing, "_free_now", lambda _row=None: False)
+
+    assert billing.is_researcher() is False
+
+
+def test_researcher_plan_unlocks_researcher_only_tools_and_ai(monkeypatch):
+    row = {"plan": "researcher", "status": "active"}
+    monkeypatch.setattr(billing, "get_subscription", lambda: row)
+    monkeypatch.setattr(billing, "has_paid_plan", lambda _row=None: True)
+    monkeypatch.setattr(billing, "has_college_access", lambda: False)
+    monkeypatch.setattr(billing, "_free_now", lambda _row=None: False)
+
+    assert billing.is_researcher() is True

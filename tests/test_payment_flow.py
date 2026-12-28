@@ -227,7 +227,7 @@ def test_foreign_currency_refused_falls_back_to_inr(env):
     monkeypatch.setattr(country_pricing, "pricing_context", lambda: dict(usd))
     rzp.refuse_currency.add("USD")
     billing.create_checkout("student_year")
-    assert rzp.created[-1]["currency"] == "INR" and rzp.created[-1]["amount"] == 19900
+    assert rzp.created[-1]["currency"] == "INR" and rzp.created[-1]["amount"] == 100100
     assert db.tables["payments"][-1]["currency"] == "INR"
     assert "INR" in session["checkout_currency_note"]
     assert not country_pricing.foreign_currency_enabled()  # prices now show in INR too

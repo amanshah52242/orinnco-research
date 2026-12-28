@@ -15,6 +15,30 @@ CSS = """
 .inst-hero h1 { margin: 0 0 8px; padding: 0; font-size: clamp(1.6rem, 4vw, 2.5rem); line-height: 1.2; color: #f8fbff; }
 .inst-hero p { margin: 0; color: #cbd5f5; font-size: 1.05rem; }
 .inst-hero strong { color: #fde68a; }
+
+/* Compact, unmistakable popup-menu trigger for the owner workspace */
+div[data-testid="stPopover"] > button {
+    width: auto !important;
+    min-width: 150px !important;
+    min-height: 44px !important;
+    padding: 0.55rem 1rem !important;
+    border: 1px solid rgba(96, 165, 250, .62) !important;
+    border-radius: 14px !important;
+    color: #eff6ff !important;
+    background: linear-gradient(135deg, rgba(30, 64, 175, .92), rgba(109, 40, 217, .90)) !important;
+    box-shadow: 0 6px 20px rgba(37, 99, 235, .22) !important;
+    font-weight: 700 !important;
+    transition: transform .18s ease, box-shadow .18s ease !important;
+}
+div[data-testid="stPopover"] > button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 9px 24px rgba(59, 130, 246, .32) !important;
+    border-color: rgba(147, 197, 253, .95) !important;
+}
+div[data-testid="stPopover"] > button:focus {
+    outline: 2px solid rgba(147, 197, 253, .7) !important;
+    outline-offset: 2px !important;
+}
 </style>
 """
 MODELS = {"annual": "Yearly payments", "advance": "Full advance payment"}

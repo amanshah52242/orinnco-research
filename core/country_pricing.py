@@ -65,20 +65,11 @@ THREE_DECIMAL = {"BHD", "JOD", "KWD", "OMR", "TND"}
 
 # Country-specific student price overrides are deliberately set as local market prices,
 # not raw FX conversions. Researcher is proportionally priced; College uses student rate/seat.
-LOCAL_STUDENT_PRICES = {
-    "LK": 399, "BD": 349, "US": 2.99, "GB": 2.49, "CA": 3.99, "AU": 4.49,
-    "NZ": 4.49, "SG": 3.99, "AE": 9.99, "SA": 9.99, "PK": 799, "NP": 399,
-    "MY": 9.99, "PH": 149, "ID": 29900, "TH": 99, "JP": 399, "KR": 3990,
-    "ZA": 49, "NG": 1999, "KE": 399, "GH": 39, "BR": 14.99, "MX": 49,
-    "CH": 2.99, "NO": 29, "SE": 29, "DK": 19, "TR": 99, "EG": 199,
-}
-LOCAL_RESEARCHER_PRICES = {
-    "LK": 599, "BD": 599, "US": 4.99, "GB": 3.99, "CA": 5.99, "AU": 6.99,
-    "NZ": 6.99, "SG": 5.99, "AE": 14.99, "SA": 14.99, "PK": 1199, "NP": 599,
-    "MY": 19.99, "PH": 249, "ID": 49900, "TH": 149, "JP": 599, "KR": 5990,
-    "ZA": 79, "NG": 2999, "KE": 599, "GH": 59, "BR": 24.99, "MX": 79,
-    "CH": 4.99, "NO": 49, "SE": 49, "DK": 29, "TR": 149, "EG": 299,
-}
+# No foreign-market discounts: international plans use the INR-equivalent list price
+# (₹1,001 Student / ₹1,111 Researcher), converted to the visitor's supported currency.
+# India-specific discounted prices are applied in core.billing.local_plan_price.
+LOCAL_STUDENT_PRICES = {}
+LOCAL_RESEARCHER_PRICES = {}
 
 @st.cache_data(ttl=21600, show_spinner=False)
 def _fx_rates():

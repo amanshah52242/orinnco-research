@@ -297,7 +297,10 @@ def create_college(name, tier, seat_limit, valid_until, dean_email, dean_name=""
 def update_college(college, **fields):
     """Owner edits: name, seat_limit, valid_until, status, city, note. A new end date or status
     is applied to the Premium of everyone in the college."""
-    allowed = {k: v for k, v in fields.items() if k in ("name", "seat_limit", "valid_until", "status", "city", "note")}
+    allowed = {k: v for k, v in fields.items() if k in (
+        "name", "seat_limit", "valid_until", "status", "city", "note",
+        "profile_website", "profile_email", "profile_phone", "profile_description", "profile_photo_url"
+    )}
     if "valid_until" in allowed:
         allowed["valid_until"] = _valid_until(allowed["valid_until"])
     if "seat_limit" in allowed:

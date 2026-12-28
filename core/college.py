@@ -882,7 +882,11 @@ def submit_result(assignment, test_name, sample, values, res, note="", assessmen
                "\n\nORINNCO machine assessment: " +
                f"{assessment.get('accuracy')}% accuracy; {assessment.get('steps_completed')}/{assessment.get('steps_total')} correct actions; " +
                f"{assessment.get('mistakes', 0)} recorded mistakes; {assessment.get('safety_mistakes', 0)} safety mistakes; " +
-               f"{assessment.get('elapsed', 0)} seconds."
+               f"{assessment.get('elapsed', 0)} seconds. " +
+               "Action sequence: " + " → ".join(
+                   f"{item.get('step')}. {item.get('action')}"
+                   for item in (assessment.get("event_log") or []) if isinstance(item, dict)
+               )
                if assessment.get("source") == "browser_action_exam_verified" else ""
            ))[:3000] or None,
            "submitted_at": _now().isoformat(), "grade": None, "feedback": None, "reviewed_at": None}

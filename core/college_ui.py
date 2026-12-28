@@ -781,30 +781,29 @@ def _dashboard(college, actor, owner):
         _college_profile(college, owner=owner, actor=actor)
         return
 
-    _, avatar_col, _ = st.columns([1, 1, 1], vertical_alignment="center")
-    with avatar_col:
-        avatar_key = f"cp_profile_avatar_{college['id']}"
-        photo_url = college.get("profile_photo_url") or ""
-        safe_photo = json.dumps(photo_url) if photo_url.startswith(("https://", "http://")) else "none"
-        initials = "".join(part[0] for part in str(college.get("name") or "C").split()[:2]).upper()
-        st.markdown(
-            f'<style>.st-key-{avatar_key} {{ display:flex !important; justify-content:center !important; }} '
-            f'.st-key-{avatar_key} button {{ width:220px !important; height:124px !important; '
-            'min-height:124px !important; border-radius:64px !important; padding:0 !important; '
-            'display:flex !important; align-items:center !important; justify-content:center !important; '
-            'border:3px solid #60a5fa !important; '
-            'background:linear-gradient(135deg,#0e7490,#312e81) !important; '
-            f'background-image:{"url(" + safe_photo + ")" if safe_photo != "none" else "none"} !important; '
-            'background-size:cover !important; background-position:center !important; '
-            'box-shadow:0 5px 22px rgba(37,99,235,.35) !important; '
-            f'font-size:30px !important; font-weight:850 !important; color:{"transparent" if safe_photo != "none" else "#fff"} !important; '
-            'transition:transform .18s ease, box-shadow .18s ease !important; } '
-            f'.st-key-{avatar_key} button:hover {{ transform:scale(1.05); '
-            'box-shadow:0 7px 26px rgba(34,211,238,.42) !important; }}</style>',
-            unsafe_allow_html=True)
-        if st.button(initials or "🏫", key=avatar_key, help="Open college profile"):
-            st.session_state[profile_screen_key] = True
-            st.rerun()
+    avatar_key = f"cp_profile_avatar_{college['id']}"
+    photo_url = college.get("profile_photo_url") or ""
+    safe_photo = json.dumps(photo_url) if photo_url.startswith(("https://", "http://")) else "none"
+    initials = "".join(part[0] for part in str(college.get("name") or "C").split()[:2]).upper()
+    st.markdown(
+        f'<style>.st-key-{avatar_key} {{ width:100% !important; }} '
+        f'.st-key-{avatar_key} button {{ width:100% !important; height:170px !important; '
+        'min-height:170px !important; border-radius:20px !important; padding:0 !important; '
+        'display:flex !important; align-items:center !important; justify-content:center !important; '
+        'border:1px solid rgba(125,211,252,.55) !important; '
+        'background:radial-gradient(circle at 85% 20%, rgba(167,139,250,.35), transparent 45%), '
+        'linear-gradient(120deg,#0b1e3f,#1e1b4b 60%,#3b0764) !important; '
+        f'background-image:{"url(" + safe_photo + ")" if safe_photo != "none" else "none"} !important; '
+        'background-size:cover !important; background-position:center !important; '
+        'box-shadow:0 10px 40px rgba(76,29,149,.30) !important; '
+        f'font-size:42px !important; font-weight:900 !important; color:{"transparent" if safe_photo != "none" else "#fff"} !important; '
+        'transition:transform .18s ease, box-shadow .18s ease !important; } '
+        f'.st-key-{avatar_key} button:hover {{ transform:translateY(-2px); '
+        'box-shadow:0 12px 44px rgba(34,211,238,.35) !important; }}</style>',
+        unsafe_allow_html=True)
+    if st.button(initials or "🏫", key=avatar_key, help="Open college profile"):
+        st.session_state[profile_screen_key] = True
+        st.rerun()
 
     pct = min(100, round(100 * seats / max(1, college["seat_limit"])))
     st.markdown(

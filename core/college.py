@@ -790,15 +790,16 @@ def submit_result(assignment, test_name, sample, values, res, note=""):
     log_activity("submission", assignment.get("machine_id"), assignment["title"])
 
 
-def submit_note(assignment, note):
-    """A written answer, for a task without a machine."""
+def submit_note(assignment, note, attachment_path=None, attachment_name=None):
+    """Submit a written answer, an uploaded file, or both for a task without a machine."""
     note = (note or "").strip()
-    if len(note) < 2:
-        raise CollegeError("Please write your answer first.")
+    if len(note) < 2 and not attachment_path:
+        raise CollegeError("Please write an answer or attach a file first.")
     mem = _assert_my_task(assignment)
     row = {"assignment_id": assignment["id"], "college_id": assignment["college_id"], "user_id": mem["member"]["user_id"],
-           "machine_id": assignment.get("machine_id"), "note": note[:3000], "submitted_at": _now().isoformat(),
-           "grade": None, "feedback": None, "reviewed_at": None}
+           "machine_id": assignment.get("machine_id"), "note": note[:3000] or None,
+           "attachment_path": attachment_path, "attachment_name": attachment_name,
+           "submitted_at": _now().isoformat(), "grade": None, "feedback": None, "reviewed_at": None}
     _db().table("assignment_submissions").upsert(row, on_conflict="assignment_id,user_id").execute()
     st.session_state.pop("college_pending_cache", None)
     log_activity("submission", assignment.get("machine_id"), assignment["title"])

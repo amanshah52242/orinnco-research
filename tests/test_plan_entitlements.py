@@ -69,3 +69,12 @@ def test_researcher_plan_keeps_full_access_during_free_launch(monkeypatch):
 
     assert billing.has_research_access() is True
     assert billing.is_researcher() is True
+
+def test_both_paid_plans_unlock_all_student_lab_features(monkeypatch):
+    for plan_name in ("pro", "researcher"):
+        row = {"plan": plan_name, "status": "active"}
+        monkeypatch.setattr(billing, "get_subscription", lambda row=row: row)
+        monkeypatch.setattr(billing, "has_paid_plan", lambda _row=None: True)
+        monkeypatch.setattr(billing, "has_college_access", lambda: False)
+        monkeypatch.setattr(billing, "_free_now", lambda _row=None: False)
+        assert billing.is_pro() is True

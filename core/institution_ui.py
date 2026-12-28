@@ -119,8 +119,8 @@ def render_page():
         return
     if who:
         if who == "owner":
-            owner_views = ["🏫 All colleges", "📋 Records", "📈 Activity across ORINNCO",
-                           "⚙️ Owner controls", "📄 Agreements", "🌐 Public page"]
+            owner_views = ["🏫 All colleges", "💳 Subscription & Billing Matrix", "📋 Records",
+                           "📈 Activity across ORINNCO", "⚙️ Owner controls", "📄 Agreements", "🌐 Public page"]
             menu_key = "inst_owner_main_menu"
             if menu_key not in st.session_state:
                 st.session_state[menu_key] = "🏫 All colleges"

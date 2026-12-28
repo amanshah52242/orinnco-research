@@ -38,7 +38,7 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 # Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {
     "student_year": {"name": "Student · 1 year", "price": 199, "international_price": 1001, "days": 365, "plan": "pro", "kind": "student",
-                     "note": "All 182 lab machines, guided 3D practicals, Education Hub, Student Learning Hub and certificates; research tools and AI are not included"},
+                     "note": "All 182 lab machines, guided 3D practicals, Education Hub, Student Learning Hub and certificates; advanced research tools and AI Research Assistant are exclusive to Researcher / PhD"},
     "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 249, "international_price": 1111, "days": 365, "plan": "researcher",
                         "kind": "researcher",
                         "note": "Everything in ORINNCO: all Student features, every research and bioinformatics tool, and AI Research Assistant"},

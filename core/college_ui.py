@@ -815,9 +815,10 @@ def _dashboard(college, actor, owner):
     menu_key = f"cp_section_{college['id']}"
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
-    # A single circular avatar button opens a dedicated profile screen.
+    # Only authorised college admins and the ORINNCO owner can open/edit this profile.
+    can_manage_profile = bool(owner or (actor and actor.get("role") in ADMIN_ROLES))
     profile_screen_key = f"cp_show_profile_{college['id']}"
-    if st.session_state.get(profile_screen_key):
+    if can_manage_profile and st.session_state.get(profile_screen_key):
         back_col, spacer_col = st.columns([1, 5])
         if back_col.button("← Back to dashboard", key=f"cp_profile_back_{college['id']}"):
             st.session_state[profile_screen_key] = False
@@ -849,9 +850,17 @@ def _dashboard(college, actor, owner):
         f'.st-key-{avatar_key} button:hover {{ transform:translateY(-2px); '
         'box-shadow:0 12px 44px rgba(34,211,238,.35) !important; }}</style>',
         unsafe_allow_html=True)
-    if st.button(initials or "🏫", key=avatar_key, help="Open college profile"):
-        st.session_state[profile_screen_key] = True
-        st.rerun()
+    if can_manage_profile:
+        if st.button(initials or "🏫", key=avatar_key, help="Open college profile"):
+            st.session_state[profile_screen_key] = True
+            st.rerun()
+    else:
+        # Students may see the institution photo, but it is deliberately non-interactive.
+        if photo_url.startswith(("https://", "http://")):
+            st.image(photo_url, width=170)
+        else:
+            st.markdown(f'<div class="ce-card" style="width:170px;text-align:center;font-size:38px">🏫 { _esc(initials) }</div>',
+                        unsafe_allow_html=True)
 
     pct = min(100, round(100 * seats / max(1, college["seat_limit"])))
     st.markdown(
@@ -1449,6 +1458,10 @@ def _student_view(mem):
     hello = first[0].title() if first else "Scientist"
     _college, open_tasks = C.my_tasks("open")
     todo = [(a, s) for a, s in open_tasks if not s]
+    # Student sees only the college's photo; this is a plain image, never a profile link/button.
+    college_photo = college.get("profile_photo_url") or ""
+    if college_photo.startswith(("https://", "http://")):
+        st.image(college_photo, width=112)
     st.markdown(
         f'<div class="ce-hero"><div><div class="ce-kicker">{_esc(college["name"])}'
         + (f' · Roll {_esc(member["roll_no"])}' if member.get("roll_no") else "")

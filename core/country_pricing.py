@@ -1,7 +1,6 @@
 """Country-aware display and server-side pricing for ORINNCO.
 
-Prices are based on the INR list price, converted using a cached reference FX rate,
-then uplifted to protect against FX movement and international payment costs.
+Prices use the INR list price converted using a cached reference FX rate.
 India prices remain exactly as configured in PLANS.
 """
 import ipaddress
@@ -205,8 +204,8 @@ def _rounded_local_price(base_inr, country, currency, rate, kind=None):
         return LOCAL_STUDENT_PRICES[country]
     if kind == "researcher" and country in LOCAL_RESEARCHER_PRICES:
         return LOCAL_RESEARCHER_PRICES[country]
-    # 18% buffer helps cover FX movement, international gateway costs and rounding.
-    raw = float(base_inr) * rate * 1.18
+    # Convert the requested INR list price directly; do not add a hidden international markup.
+    raw = float(base_inr) * rate
     if currency in ZERO_DECIMAL:
         step = 1 if raw < 100 else (10 if raw < 1000 else 100)
         return max(step, int(math.ceil(raw / step) * step))

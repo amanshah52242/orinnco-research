@@ -792,32 +792,7 @@ def _dashboard(college, actor, owner):
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
 
-    # Keep owner shortcuts aligned above the college section navigation.
-    if owner:
-        hub_col, tools_col = st.columns([1, 1], vertical_alignment="center")
-        with hub_col:
-            with st.popover("🏛️  Institution Hub", use_container_width=True):
-                st.caption("ORINNCO OWNER WORKSPACE")
-                st.write("Manage and access your institution workspaces.")
-                if st.button("View college directory →", key=f"cp_all_colleges_{college['id']}",
-                             type="primary", use_container_width=True):
-                    st.session_state.pop("cp_owner_open_college", None)
-                    st.rerun()
-        with tools_col:
-            with st.popover("🧪  All Tools", use_container_width=True):
-                st.caption("ORINNCO TOOLS")
-                st.write("Open the complete virtual laboratory and practical tools.")
-                if st.button("Open Laboratory Tools →", key=f"cp_all_tools_{college['id']}",
-                             type="primary", use_container_width=True):
-                    st.switch_page(LAB_PAGE)
-    else:
-        with st.container():
-            with st.popover("🧪  All Tools", use_container_width=True):
-                st.caption("ORINNCO TOOLS")
-                st.write("Open the complete virtual laboratory and practical tools.")
-                if st.button("Open Laboratory Tools →", key=f"cp_all_tools_{college['id']}",
-                             type="primary", use_container_width=True):
-                    st.switch_page(LAB_PAGE)
+    # College workspace content starts directly with its section navigation.
 
     # Two balanced rows keep all eight sections visible and easy to select.
     for row_start in (0, 4):

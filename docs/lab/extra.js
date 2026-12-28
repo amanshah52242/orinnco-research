@@ -199,8 +199,26 @@ export function start(L) {
       }; ask();
     },
     fault() {
-      const can = info.parts.map((p, i) => i).filter(i => faults[info.parts[i].id]); let left = pages.fault.left && pages.fault.left.length ? pages.fault.left : shuffle(can);
-      const i = left.pop(); pages.fault.left = left; const p = info.parts[i], f = faults[p.id], tx = hi() ? f.hi : f.en; let miss = 0;
+      const can = info.parts.map((p, i) => i).filter(i => faults[info.parts[i].id]);
+      // Every machine gets a fault-finding activity. If no component-specific fault is
+      // authored yet, use a safe generic instrument-level diagnostic rather than hiding the tool.
+      const fallbackPart = info.parts.find(p => /control|display|power|motor/i.test((p.id || '') + ' ' + (p.en || ''))) || info.parts[0];
+      if (!fallbackPart) {
+        show(`<h4>${t('fault')}</h4><div class="info">${hi() ? 'इस मशीन के लिए अभी पार्ट डेटा उपलब्ध नहीं है।' : 'Part data for this machine is not available yet.'}</div>`);
+        return;
+      }
+      const fallbackIndex = info.parts.indexOf(fallbackPart);
+      const useGeneric = can.length === 0;
+      let left = pages.fault.left && pages.fault.left.length ? pages.fault.left : shuffle(can.length ? can : [fallbackIndex]);
+      const i = left.pop(); pages.fault.left = left;
+      const p = info.parts[i], f = faults[p.id] || {
+        id: 'generic-instrument-check', fx: 'alarm',
+        en: 'The machine does not start or shows an unexpected error.',
+        hi: 'मशीन चालू नहीं हो रही है या अनपेक्षित त्रुटि दिखा रही है।',
+        fixen: 'Stop the run. Check the power supply and visible connections, then follow the manufacturer\'s troubleshooting guide or contact a trained technician.',
+        fixhi: 'रन रोकें। बिजली की सप्लाई और दिखाई देने वाले कनेक्शन जाँचें। निर्माता की ट्रबलशूटिंग गाइड का पालन करें या प्रशिक्षित तकनीशियन से संपर्क करें.'
+      };
+      const tx = hi() ? f.hi : f.en; let miss = 0;
       xray(true); effect(f.fx, tx); show(`<h4>${t('fault')}</h4><p>${t('problem')}:</p><div class="info bad"><b>${tx}</b></div><p>${t('tapbad')}</p><div>${listHtml(true)}</div><div id="xi"></div>`); say(tx + '. ' + t('tapbad'));
       wire(j => {
         if (j !== i) { miss++; light(j, 0xb91c1c); Sound.err(); xp.querySelector(`[data-p="${j}"]`).classList.add('bad'); document.getElementById('xi').innerHTML = `<div class="info">${nm(info.parts[j])}: ${fn(info.parts[j])}.</div>`; return; }
@@ -304,7 +322,7 @@ export function start(L) {
   // ---------- toolbar ----------
   function open(m, keep) { if (mode === m && !keep) { close(); return; } if (m !== mode) { stopFx(); mol = null; onPart = null; } mode = m; mol = null; pages[m](); drawBar(); }
   function drawBar() {
-    const list = ['inside', 'quiz', ...(info.parts.some(p => faults[p.id]) ? ['fault'] : []), ...(MOL_OF[info.tpl] ? ['mol'] : []), ...(H && H.params.length ? ['real'] : []), 'care', ...(H && H.params.length ? ['teach'] : []), 'exp', 'room', 'full'];
+    const list = ['inside', 'quiz', 'fault', ...(MOL_OF[info.tpl] ? ['mol'] : []), ...(H && H.params.length ? ['real'] : []), 'care', ...(H && H.params.length ? ['teach'] : []), 'exp', 'room', 'full'];
     const on = {real: X.real, room: !!video}, sc = bar.scrollLeft;
     bar.innerHTML = `<select aria-label="Language">${[['en', 'English'], ...Object.entries(LANGS).map(([k, v]) => [k, v.name])].map(([k, v]) => `<option value="${k}" ${k === lang ? 'selected' : ''}>🌐 ${v}</option>`).join('')}</select>` + list.map(k => `<button data-m="${k}" class="${mode === k || on[k] ? 'on' : ''}">${t(k)}</button>`).join('');
     bar.scrollLeft = sc; bar.querySelector('select').onchange = e => setLang(e.target.value);

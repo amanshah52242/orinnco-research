@@ -1,6 +1,7 @@
 import streamlit as st
 
 from services.ai_agent import stream_answer
+from core import billing
 
 # Set to True to allow only signed-in users to use the AI
 AI_LOGIN_REQUIRED = True
@@ -23,6 +24,10 @@ AI_BUTTON_CSS = """
 
 @st.dialog("AI Research Assistant", width="large")
 def ai_dialog():
+    if not billing.is_researcher():
+        st.info("🔒 AI Research Assistant is included in the Researcher / PhD plan. Student plans do not include AI research access.")
+        st.page_link("pricing.py", label="💎 Compare plans")
+        return
     if AI_LOGIN_REQUIRED and not st.session_state.get("sb_user"):
         st.info("Please log in to use the AI Research Assistant.")
         return
@@ -70,6 +75,8 @@ def ai_dialog():
 
 
 def render_ai_button():
+    if not billing.is_researcher():
+        return
     st.markdown(AI_BUTTON_CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_ai_fab"):
         if st.button("🤖 AI Research", key="open_ai_popup", type="primary"):

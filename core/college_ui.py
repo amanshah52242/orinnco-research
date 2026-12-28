@@ -1661,6 +1661,20 @@ def render_submit_box(m, data, prefix):
         return
     if not tasks:
         return
+    verified_run = (
+        isinstance(data, dict)
+        and data.get("assessment_source") == "server_run_test"
+        and data.get("machine_id") == m.get("id")
+        and bool(data.get("run_id"))
+        and data.get("prepared") is True
+        and not data.get("skipped")
+        and bool(data.get("res"))
+        and bool(data.get("test"))
+        and bool(data.get("sample"))
+    )
+    if not verified_run:
+        st.info("College submission is locked. Complete the preparation checklist and run the machine test first. The 3D Demo / Next-step practice is not a submission.")
+        return
     with st.container(border=True):
         st.markdown(f"**📤 Submit this result to {college['name']}**")
         labels = [f"{KIND_LABELS[a['kind']]}: {a['title']} · {_due_text(a)}" + (" (already submitted, this replaces it)" if s else "")
@@ -1672,7 +1686,15 @@ def render_submit_box(m, data, prefix):
         note = st.text_input("Note for your teacher (optional)", key=f"{prefix}_cp_note_{m['id']}", max_chars=3000)
         if st.button("📤 Submit to my college", key=f"{prefix}_cp_submit_{m['id']}", type="primary"):
             try:
-                C.submit_result(tasks[i][0], data.get("test"), data.get("sample"), data.get("values"), data["res"], note)
+                C.submit_result(
+                    tasks[i][0], data.get("test"), data.get("sample"), data.get("values"), data["res"], note,
+                    assessment={
+                        "source": data.get("assessment_source"),
+                        "machine_id": data.get("machine_id"),
+                        "run_id": data.get("run_id"),
+                        "prepared": data.get("prepared"),
+                    },
+                )
                 st.success("Submitted. Your teacher can see this result now.")
             except CollegeError as exc:
                 st.warning(str(exc))

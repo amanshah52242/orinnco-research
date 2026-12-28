@@ -43,7 +43,7 @@ GRID_CSS = """
 
 
 def _tool_popup(key, icon, name, desc, target, premium, unlocked):
-    researcher = premium == "researcher"
+    researcher = premium in ("research", "researcher")
     with st.popover(f"{icon}  {name}" + ("  ⭐" if premium else ""), key=f"tool_{key}", width="stretch"):
         label = "⭐ Researcher / PhD plan" if researcher else "⭐ Student plan"
         badge = (f'<span class="orinnco-badge pro">{label}' + (" · unlocked" if unlocked else " · 🔒 locked") + "</span>"
@@ -61,7 +61,7 @@ def _tool_popup(key, icon, name, desc, target, premium, unlocked):
 def render_tool_grid():
     from core import billing
     st.markdown(GRID_CSS, unsafe_allow_html=True)
-    unlocked = {True: billing.is_pro(), "researcher": billing.is_researcher()}
+    unlocked = {True: billing.is_pro(), "research": billing.has_research_access(), "researcher": billing.is_researcher()}
     groups = list(TOOL_GROUPS)
     if lab_tools_available():
         groups.insert(0, ("Laboratory", "Virtual lab machines and instruments.", [

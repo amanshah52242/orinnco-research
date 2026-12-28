@@ -101,3 +101,10 @@ def test_free_launch_is_off_by_default_even_without_payment_credentials(monkeypa
     assert billing.FREE_LAUNCH is False
     assert billing.free_launch() is False
     assert billing._free_now(None) is False
+
+
+def test_stale_free_launch_overrides_cannot_unlock_paid_features(monkeypatch):
+    monkeypatch.setattr(billing, "_secret", lambda name, default="": "true")
+    monkeypatch.setattr(billing, "app_setting", lambda key, default=None: True)
+    assert billing.FREE_LAUNCH is False
+    assert billing.free_launch() is False

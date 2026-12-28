@@ -1,0 +1,60 @@
+name: Build static lab pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/lab3d.py"
+      - "core/labtools_3d.py"
+      - "core/labtools_hands.py"
+      - "core/labsound.py"
+      - "core/labtools_sim*.py"
+      - "core/labtools_svg.py"
+      - "core/labtools_tests.py"
+      - "core/labtools_practical.py"
+      - "core/labdata/**"
+      - "docs/lab/extra.js"
+      - "docs/lab/parts.js"
+      - "docs/lab/lang.js"
+      - "docs/lab/hi.js"
+      - "tools/build_static_lab.py"
+      - ".github/workflows/build-static-lab.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-static-lab
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Rebuild static lab pages
+        run: python tools/build_static_lab.py
+      - name: Commit generated lab assets
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/lab
+          if git diff --cached --quiet; then
+            echo "Static lab pages are already up to date."
+          else
+            git commit -m "Build static lab pages"
+            git push origin main
+          fi

@@ -57,13 +57,9 @@ FREE_LAB_CREDITS = 15
 # annual rate. Institutional workspaces retain their separate college entitlement.
 COLLEGE_SEAT_PLAN = "student_year"
 
-# OWNER: launch switch.
-#   True  = everything is FREE for everyone (all 3D labs and certificates). No payment buttons.
-#   False = Free/Student/Researcher plans with Razorpay payments.
-# Paid plans can only start after the payment option is added (Razorpay keys and the Supabase
-# service key in secrets). Until then everything stays free for everyone, whatever this says.
-# You can also set FREE_LAUNCH = "false" in Streamlit secrets instead of editing this line.
-FREE_LAUNCH = True
+# OWNER: launch switch. False means premium features require an active plan.
+# Keep False for paid launch; set FREE_LAUNCH=true in Streamlit secrets only for a deliberate promotion.
+FREE_LAUNCH = False
 
 # 3D machines that stay free for everyone (by function name). Every other *_3d tool needs Pro.
 FREE_3D_TOOLS = {"microscope_3d"}
@@ -140,10 +136,9 @@ def payment_option_added():
 
 
 def free_launch():
-    """True while everything is free (launch period). Always True until the payment option is added.
-    Then: FREE_LAUNCH secret, then the switch in the Admin panel, then the line above."""
-    if not payment_option_added():
-        return True
+    """Whether the owner has deliberately enabled the free-launch promotion.
+    Secrets override the Admin setting, which overrides the source-code default.
+    Missing payment credentials never silently turn premium access on."""
     for value in (_secret("FREE_LAUNCH"), app_setting("free_launch")):
         flag = _truthy(value)
         if flag is not None:
@@ -157,9 +152,7 @@ def certificates_ready():
 
 
 def _free_now(row):
-    """Everything free for this user: no payment option yet, or the free launch (unless the owner asked them to buy)."""
-    if not payment_option_added():
-        return True
+    """Premium launch access only during an explicitly enabled promotion."""
     return free_launch() and not launch_excluded(row)
 
 

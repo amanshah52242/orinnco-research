@@ -295,6 +295,7 @@ def _use_tab(m, prefix):
             from core.billing import render_credit_note
             render_credit_note(left - 1 if go else left)
         if go and skipped:
+            st.session_state.pop(rec_key, None)
             st.error("Practical locked: complete every preparation item and confirm the safety precautions before running the test. Missing: " + ", ".join(skipped) + ".")
             go = False
         if go:
@@ -315,6 +316,12 @@ def _use_tab(m, prefix):
     data = st.session_state.get(rec_key)
     if data and data.get("ti") != ti:
         data = None
+    elif data and skipped:
+        # A previously generated result is no longer eligible if the student
+        # unchecks any required preparation / PPE item before submission.
+        data["prepared"] = False
+        data["skipped"] = list(skipped)
+        st.session_state[rec_key] = data
     with holder.container():
         settings = [f"Test: {tlabel}"] + _settings_lines(setup["params"], data["values"] if data else {p["key"]: p["default"] for p in setup["params"]})
         result = None

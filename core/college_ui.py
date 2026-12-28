@@ -12,6 +12,7 @@
 import datetime as dt
 import json
 import re
+import uuid
 from collections import Counter
 from urllib.parse import quote
 
@@ -1300,8 +1301,23 @@ def _submissions_tab(college, members, students, tasks, subs):
             "Test": s.get("test_name") or "", "Sample": s.get("sample") or "", "Result": s.get("headline") or "",
             "Check": {"good": "✅ Good", "warn": "⚠️ Check", "bad": "❌ Problem"}.get(s.get("verdict_level") or "", ""),
             "Readings": "; ".join(f"{x}: {y}" for x, y in (s.get("metrics") or [])[:4]),
-            "Student's note": s.get("note") or "", "Grade": s.get("grade") or "", "Feedback": s.get("feedback") or "",
+            "Student's note": s.get("note") or "", "Attachment": s.get("attachment_name") or "",
+            "Grade": s.get("grade") or "", "Feedback": s.get("feedback") or "",
         } for s in these]), hide_index=True, width="stretch")
+        for submission in these:
+            if submission.get("attachment_path"):
+                student_label = _who(by_user[submission["user_id"]]) if submission["user_id"] in by_user else submission["user_id"][:8]
+                with st.expander(f"📎 {student_label} · {submission.get('attachment_name') or 'Attached file'}"):
+                    try:
+                        signed = C._db().storage.from_("college-submissions").create_signed_url(
+                            submission["attachment_path"], 3600)
+                        signed_url = signed.get("signedURL") or signed.get("signedUrl") or ""
+                        if signed_url:
+                            st.link_button("⬇️ Download submitted file", signed_url)
+                        else:
+                            st.warning("A download link could not be generated.")
+                    except Exception as exc:
+                        st.warning(f"File link unavailable: {str(exc)[:140]}")
         with st.form(f"cp_review_{a['id']}"):
             st.markdown("**Grade and feedback**")
             names = [_who(by_user[s["user_id"]]) if s["user_id"] in by_user else s["user_id"][:8] for s in these]
@@ -1483,15 +1499,43 @@ def _student_tasks(tasks):
                 if s:
                     st.caption("Submitting again replaces your earlier submission.")
             else:
+                if s and s.get("attachment_name"):
+                    st.caption(f"Previously submitted file: {s['attachment_name']}")
                 with st.form(f"cp_ans_{a['id']}"):
-                    ans = st.text_area("Your answer", value=(s or {}).get("note") or "", height=110)
+                    ans = st.text_area("Your answer", value=(s or {}).get("note") or "", height=110,
+                                       placeholder="Type your answer here (optional if you attach a file).")
+                    attachment = st.file_uploader(
+                        "Attach assignment file",
+                        type=["pdf", "doc", "docx", "jpg", "jpeg", "png", "webp"],
+                        accept_multiple_files=False,
+                        key=f"cp_answer_file_{a['id']}",
+                        help="Upload a PDF, Word document or photo. Maximum 10 MB.")
+                    st.caption("You can submit typed text, an uploaded file, or both.")
                     if st.form_submit_button("📤 Submit assignment", type="primary"):
                         try:
-                            C.submit_note(a, ans)
-                            st.success("Assignment submitted. Your teacher can see it now.")
+                            attachment_path = None
+                            attachment_name = None
+                            if attachment:
+                                if attachment.size > 10 * 1024 * 1024:
+                                    raise CollegeError("File must be 10 MB or smaller.")
+                                ext = attachment.name.rsplit(".", 1)[-1].lower() if "." in attachment.name else ""
+                                if ext not in {"pdf", "doc", "docx", "jpg", "jpeg", "png", "webp"}:
+                                    raise CollegeError("Please upload a PDF, Word document or image.")
+                                safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", attachment.name)[:120]
+                                attachment_path = f"{college['id']}/{uid}/{a['id']}/{uuid.uuid4().hex}_{safe_name}"
+                                C._db().storage.from_("college-submissions").upload(
+                                    attachment_path, attachment.getvalue(),
+                                    file_options={"content-type": attachment.type or "application/octet-stream",
+                                                  "upsert": "false"})
+                                attachment_name = safe_name
+                            C.submit_note(a, ans, attachment_path=attachment_path,
+                                          attachment_name=attachment_name)
+                            st.success("Assignment submitted. Your teacher can now review your answer and file.")
                             st.rerun()
                         except CollegeError as exc:
                             st.warning(str(exc))
+                        except Exception as exc:
+                            st.error(f"Could not submit the assignment: {str(exc)[:180]}")
     _c, closed = C.my_tasks("closed")
     if closed:
         with st.expander(f"Closed tasks ({len(closed)})"):

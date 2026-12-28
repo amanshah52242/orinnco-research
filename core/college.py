@@ -851,8 +851,9 @@ def submit_result(assignment, test_name, sample, values, res, note="", assessmen
     mem = _assert_my_task(assignment)
     if not assignment.get("machine_id"):
         raise CollegeError("This is not a machine practical assignment.")
-    valid_source = isinstance(assessment, dict) and assessment.get("source") in (
-        "server_run_test", "browser_action_exam_verified"
+    valid_source = (
+        isinstance(assessment, dict)
+        and assessment.get("source") == "browser_action_exam_verified"
     )
     if not valid_source or assessment.get("machine_id") != assignment.get("machine_id") \
             or not assessment.get("run_id") or assessment.get("prepared") is not True:

@@ -1119,6 +1119,7 @@ function steps() {
     hint: (k === H.check ? 'Set the machine as the protocol card says, then ' : '') + `press “${LBL[s.act]}”. ` + (s.why || '')}));
 }
 function reset() {
+  if (window.__EXAMON) return;
   shown = null; if (XT.onReset) XT.onReset();
   done.fill(false); cur = 0; mistakes = 0; wrongHere = 0; t0 = 0; started = false; unhl(); smp.disabled = false;
   Object.assign(S, {power: false, open: false, loaded: false, running: 0, done: false, flame: false, fillT: 0, ppe: false});

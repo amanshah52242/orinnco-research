@@ -79,62 +79,23 @@ else:
 
 render_topbar()
 
-# Keep the two quick-access tools visually centered as one group below the search/header.
-st.markdown("""
-<style>
-.st-key-orinnco_subbar {
-    width: 100% !important;
-}
-.st-key-orinnco_subbtns {
-    display: flex !important;
-    flex-direction: row !important;
-    justify-content: center !important;
-    align-items: center !important;
-    flex-wrap: wrap !important;
-    gap: 12px !important;
-    width: 100% !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-}
-.st-key-orinnco_subbtns > div {
-    flex: 0 0 250px !important;
-    width: 250px !important;
-    min-width: 250px !important;
-    max-width: 250px !important;
-}
-</style>
-""", unsafe_allow_html=True)
-
-# Slot right under the header: Laboratory Tools button (signed-in users only) and messages for the user
-with st.container(key="orinnco_subbar"):
-    try:
-        from core.lab_tools import render_lab_tools_button
-    except ImportError:
-        render_lab_tools_button = None
-    try:  # the buttons side by side
-        buttons = st.container(horizontal=True, gap="small", key="orinnco_subbtns")
-    except TypeError:  # older Streamlit without horizontal containers
-        buttons = st.container(key="orinnco_subbtns")
-    with buttons:  # Body Lens is free for everyone, also before sign-in
+# Keep Body Lens, Institution Laboratory and Exam Prep together in one popup
+# on the main Dashboard only. They are not repeated as standalone buttons on other pages.
+if pg.url_path == home.url_path:
+    with st.popover("🧰 Explore Tools", use_container_width=False):
+        st.caption("ORINNCO QUICK ACCESS")
         from core.body_lens import render_button as render_body_lens_button
         render_body_lens_button()
         if logged_in:
-            from core.institution_popup import render_button as render_institutions_button
-            render_institutions_button()
-    if logged_in:
-        with buttons:
-            if render_lab_tools_button and feature_lab_tools:
-                # after a refresh the open machine comes back (?machine=...); on the full Laboratory Tools page it opens there
-                render_lab_tools_button(auto_open=pg.url_path != lab_page.url_path)
-            # Practical Exam Prep: viva, timed exam, auto lab record, skill certificate, weak areas
+            if feature_lab_tools:
+                from core.lab_tools import render_lab_tools_button
+                render_lab_tools_button(auto_open=True)
             try:
                 from core.exam_prep import render_button as render_exam_prep_button
                 render_exam_prep_button()
             except Exception:
                 pass
-    if logged_in and pg.url_path != home.url_path:
-        from core.tool_grid import render_back_to_tools
-        render_back_to_tools()
+
 show_auth_flash()
 render_password_recovery()
 if logged_in:

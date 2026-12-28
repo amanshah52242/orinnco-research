@@ -154,7 +154,7 @@ with tab_plans:
         st.markdown("- **All 182 lab machines without limits**: tests and hands-on practicals\n"
                     "- Every 3D lab with the guided tutor\n- Education Hub, Student Learning Hub, Body Lens and Exam Prep\n"
                     "- **Completion certificates (PDF)** with a verify ID\n"
-                    "- Research & bioinformatics tools and AI Research Assistant are not included")
+                    "- Advanced research and bioinformatics tools and AI Research Assistant are exclusive to Researcher / PhD")
     with cards[2].container(border=True):
         st.subheader("Researcher / PhD 🔬")
         st.markdown(f"### {researcher_display} / year")

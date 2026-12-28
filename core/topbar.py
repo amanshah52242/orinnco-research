@@ -492,12 +492,12 @@ def render_topbar():
                 on_change=_search_changed,
             )
 
-        label, tip = "🏛️ Institutions", "Institutional Partnership: plans and agreements for colleges"
-        if user:  # a college member sees their own college here
+        if user:
+            # Keep institutional navigation inside the signed-in workspace, not on the login screen.
             from core.college_ui import header_label
-            label, tip = header_label() or (label, tip)
-        if st.button(label, key="topbar_institutional", help=tip):
-            open_target(("page", "institutional.py"))
+            label, tip = header_label() or ("🏛️ Institutions", "Institutional Partnership: plans and agreements for colleges")
+            if st.button(label, key="topbar_institutional", help=tip):
+                open_target(("page", "institutional.py"))
 
         if user:
             sound_toggle_button()

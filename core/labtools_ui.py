@@ -560,9 +560,9 @@ def _verify_action_assessment(m, ti, events):
                 return None, f"Could not verify the {param['label']} setting."
 
     safety_words = (
-        "unsafe", "never ", "danger", "safety", "scald", "unbalanced", "high voltage", "hot ",
-        "without gloves", "touch the rotor", "touching wires", "open the lid", "open the door",
-        "while the centrifuge is spinning", "while it is running", "stop the run before"
+        "unsafe", "never ", "danger", "safety", "ppe", "lab coat", "gloves", "goggles",
+        "scald", "unbalanced", "high voltage", "hot ", "without gloves", "touch the rotor",
+        "touching wires", "while the centrifuge is spinning", "while it is running", "stop the run before"
     )
     safety_mistakes = sum(
         1 for e in mistake_events

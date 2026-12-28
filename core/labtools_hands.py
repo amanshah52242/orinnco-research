@@ -306,8 +306,16 @@ document.querySelectorAll('#acts button').forEach(b => b.onclick = () => press(b
 const btn = a => document.querySelector(`#acts button[data-act="${a}"]`);
 function unhl() { document.querySelectorAll('#acts button.hl').forEach(b => b.classList.remove('hl')); }
 
+function emitAssessment(payload) {
+  if (!CFG.assessment) return;
+  try { window.parent.postMessage({type: 'orinnco_lab_event', payload: Object.assign({
+    machine: CFG.id, sample: smp.value, settings: Object.assign({}, vals),
+    elapsed: t0 ? Math.round((performance.now() - t0) / 1000) : 0
+  }, payload)}, '*'); } catch (e) {}
+}
 function mistake(t) {
   mistakes++; wrongHere++; Tutor.wrong(t);
+  emitAssessment({kind: 'mistake', step_index: cur, mistakes, detail: String(t).slice(0, 240)});
   if (!window.__EXAMON && wrongHere >= 2 && cur < CFG.steps.length) { unhl(); const b = btn(CFG.steps[cur].act); if (b) b.classList.add('hl'); }
 }
 function settingsOk(act) {
@@ -342,7 +350,9 @@ function press(act) {
   (A[act] || A.set)();
   if (act === 'start') { started = true; if (XT.onStart) XT.onStart(vals); }
   if (act === 'load') smp.disabled = true;
+  const completedIndex = cur;
   done[cur] = true; cur++; wrongHere = 0; unhl();
+  emitAssessment({kind: 'step', step_index: completedIndex, action: act, mistakes});
   const b = btn(act); if (b) { b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 900); }
   msg(`<b>Step ${cur}:</b> ${st.text}` + (st.why ? `<div id="why">Why: ${st.why}</div>` : ''));
   if (act === 'read') showResult();
@@ -360,6 +370,7 @@ function showResult() {
 }
 function finish() {
   const secs = Math.round((performance.now() - t0) / 1000), mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
+  emitAssessment({kind: 'finish', steps: CFG.steps.length, mistakes, elapsed: secs});
   const off = XT.real && shown && shown !== H.results[smp.value];
   const grade = off ? '🔎 The steps were right, but a setting was not. Read the note above, correct it and repeat.' : mistakes === 0 ? '🏆 Excellent, no mistakes!' : mistakes <= 2 ? '👍 Good, a few mistakes.' : '🔁 Practise again to make fewer mistakes.';
   if (window.__EXAMON) { if (XT.onFinish) XT.onFinish(mistakes); S.power = false; return; }   // exam mode: the tutor shows the exam result
@@ -424,26 +435,35 @@ def page(cfg, height=HEIGHT):
     return (HEAD + labtools_3d.EXTRA_CSS + CSS + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION).replace("__XV__", EXTRA_VERSION)
 
 
-def config(m, ti=0):
+def config(m, ti=0, assessment=False):
     """The page settings for one machine and test (also used by the tests)."""
     label, vm = tests_for(m)[ti]
     data = hands_data(m["id"], ti)
     return dict(id=m["id"], key=f"{m['id']}--{ti}", arch=vm["arch"], color=vm.get("color", 0xe2e8f0), name=vm["name"], icon=vm.get("cat_icon", "🧪"), domains=vm["domains"][:4],
                 kind=vm["kind"], mode=vm.get("mode"), d=vm.get("d", 0.01), chamber=bool(vm.get("chamber")),
                 steps=data["steps"], settings=[], short=vm["name"][:18].upper(), autoplay=False, result1="", result2="",
-                runLabel=f"{vm['name']} running…", sound=profile_for(vm), intro=f"Test: {label}.", hands=data)
+                runLabel=f"{vm['name']} running…", sound=profile_for(vm), intro=f"Test: {label}.", hands=data,
+                assessment=bool(assessment))
 
 
-def render(m, prefix, height=HEIGHT):
+def render(m, prefix, height=HEIGHT, assessment=False):
     """The '🎮 Hands-on simulation' tab for a machine without a custom simulation."""
     tests = tests_for(m)
     ti = 0
     if len(tests) > 1:
         ti = st.radio("Test", range(len(tests)), format_func=lambda i: tests[i][0], key=f"{prefix}_hands_test_{m['id']}",
                       horizontal=True, label_visibility="collapsed")
-    st.caption("🎮 Do the practical yourself: choose the sample, press the machine's actions in the right order (or click its door and "
-               "screen), set it as the protocol card says and read the result. The tutor checks every action. "
-               "Turn on 🔊 Voice and 🎵 Sound to hear the tutor and the machine.")
+    st.caption(
+        "📝 ASSESSMENT MODE: Guided Demo / Next controls are disabled. The server records each correct machine action, "
+        "checks its order, records mistakes and validates the selected protocol settings."
+        if assessment else
+        "🎮 Practice mode: choose the sample, press the machine's actions in order, set the protocol and read the result."
+    )
+    if assessment:
+        cfg = config(m, ti, assessment=True)
+        html = page(cfg, height)
+        from core.practical_component import render_assessment
+        return render_assessment(html, key=f"{prefix}_assessment_{m['id']}_{ti}", height=height)
     url = None
     if height == HEIGHT and hasattr(st, "iframe"):  # COST: the page comes from orinnco.com, not this server
         from core.static_lab import hands_url
@@ -452,7 +472,7 @@ def render(m, prefix, height=HEIGHT):
         st.iframe(url, height=height + 4)
         return
     with st.spinner("Preparing the practical…"):
-        html = page(config(m, ti), height)
+        html = page(config(m, ti, assessment=False), height)
     if hasattr(st, "iframe"):
         st.iframe(html, height=height + 4)
     else:

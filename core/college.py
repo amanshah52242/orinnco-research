@@ -829,7 +829,9 @@ def open_tasks_for_machine(machine_id):
     except Exception as exc:
         log.warning("tasks not read: %s", exc)
         return None, []
-    return college, [(a, s) for a, s in tasks if a.get("machine_id") == machine_id]
+    # Once a student has submitted, the assignment is no longer offered as an
+    # active machine assessment. This prevents replacing a reviewed attempt by replaying a demo.
+    return college, [(a, s) for a, s in tasks if a.get("machine_id") == machine_id and not s]
 
 
 # ------------------------------------------------------------------ submissions
@@ -849,10 +851,18 @@ def submit_result(assignment, test_name, sample, values, res, note="", assessmen
     mem = _assert_my_task(assignment)
     if not assignment.get("machine_id"):
         raise CollegeError("This is not a machine practical assignment.")
-    if not isinstance(assessment, dict) or assessment.get("source") != "server_run_test" \
-            or assessment.get("machine_id") != assignment.get("machine_id") \
+    valid_source = isinstance(assessment, dict) and assessment.get("source") in (
+        "server_run_test", "browser_action_exam_verified"
+    )
+    if not valid_source or assessment.get("machine_id") != assignment.get("machine_id") \
             or not assessment.get("run_id") or assessment.get("prepared") is not True:
-        raise CollegeError("This practical has no verified machine test run. Demo Mode and Next-step practice cannot be submitted.")
+        raise CollegeError("This practical has no verified machine assessment. Demo Mode and Next-step practice cannot be submitted.")
+    if assessment.get("source") == "browser_action_exam_verified":
+        if (assessment.get("steps_verified") is not True
+                or int(assessment.get("accuracy", 0)) < 80
+                or int(assessment.get("safety_mistakes", 1)) != 0
+                or int(assessment.get("missed_steps", 1)) != 0):
+            raise CollegeError("The practical assessment did not meet the required pass criteria.")
     used_key = f"college_assessment_used_{assignment['id']}"
     if st.session_state.get(used_key) == assessment.get("run_id"):
         raise CollegeError("This machine run has already been submitted for this assignment. Run the practical again.")
@@ -860,7 +870,21 @@ def submit_result(assignment, test_name, sample, values, res, note="", assessmen
            "machine_id": assignment.get("machine_id"), "test_name": (test_name or "")[:150], "sample": (sample or "")[:200],
            "settings": _jsonable(values or {}), "headline": (res.get("headline") or "")[:300],
            "verdict_level": (res.get("verdict") or ["", ""])[0][:20], "verdict": (res.get("verdict") or ["", ""])[1][:500],
-           "metrics": _jsonable([[a, b] for a, b in res.get("metrics", [])]), "note": (note or "").strip()[:3000] or None,
+           "metrics": _jsonable([[a, b] for a, b in res.get("metrics", [])] + (
+               [["Practical accuracy", f"{assessment.get('accuracy')}%"],
+                ["Correct actions", f"{assessment.get('steps_completed')} / {assessment.get('steps_total')}"],
+                ["Recorded mistakes", str(assessment.get("mistakes", 0))],
+                ["Safety mistakes", str(assessment.get("safety_mistakes", 0))],
+                ["Assessment duration", f"{assessment.get('elapsed', 0)} seconds"]]
+               if assessment.get("source") == "browser_action_exam_verified" else []
+           )),
+           "note": ((note or "").strip() + (
+               "\\n\\nORINNCO machine assessment: " +
+               f"{assessment.get('accuracy')}% accuracy; {assessment.get('steps_completed')}/{assessment.get('steps_total')} correct actions; " +
+               f"{assessment.get('mistakes', 0)} recorded mistakes; {assessment.get('safety_mistakes', 0)} safety mistakes; " +
+               f"{assessment.get('elapsed', 0)} seconds."
+               if assessment.get("source") == "browser_action_exam_verified" else ""
+           ))[:3000] or None,
            "submitted_at": _now().isoformat(), "grade": None, "feedback": None, "reviewed_at": None}
     _db().table("assignment_submissions").upsert(row, on_conflict="assignment_id,user_id").execute()
     st.session_state[used_key] = assessment["run_id"]

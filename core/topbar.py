@@ -418,9 +418,6 @@ def menu_panel(is_admin):
             if st.button(f"{icon} {lock}{fname}", key=f"menu_prem_{i}", width="stretch", help=desc):
                 open_target(target)
         st.caption("❓ HELP & SUPPORT")
-        notice_count = len(billing.my_notices())
-        if st.button(f"🔔 Notification inbox ({notice_count})", key="menu_notifications", width="stretch"):
-            open_target(("page", "app_pages/Notifications.py"))
         if st.button("🛟 Support Center", key="menu_support", width="stretch"):
             open_target(("page", "app_pages/Support_Center.py"))
         if st.button("🧪 University Demonstration", key="menu_university_demo", width="stretch"):
@@ -476,6 +473,28 @@ def render_topbar():
     user = st.session_state.get("sb_user")
     is_admin = bool(user) and looks_like_admin()
     items = search_items(user, is_admin)
+    unread_notifications = 0
+    if user:
+        try:
+            from core import college as C
+            unread_notifications += C.unread_notifications_count(user.get("id"))
+        except Exception:
+            pass
+        try:
+            unread_notifications += len(billing.my_notices())
+        except Exception:
+            pass
+    badge_text = str(unread_notifications) if unread_notifications < 100 else "99+"
+    badge_display = "none" if unread_notifications <= 0 else "flex"
+    st.markdown(
+        f"""<style>.st-key-topbar_notifications button {{position:relative !important;}}
+        .st-key-topbar_notifications button::after {{content:"{badge_text}";
+        position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 4px;
+        display:{badge_display};align-items:center;justify-content:center;border-radius:999px;
+        background:#ef4444;color:#fff;font-size:10px;font-weight:900;line-height:18px;
+        border:2px solid #090d1c;box-shadow:0 0 10px rgba(239,68,68,.45);}}</style>"""
+        , unsafe_allow_html=True,
+    )
 
     with st.container(key="orinnco_topbar", horizontal=True, vertical_alignment="center", gap="small"):
         if st.session_state.get("_orinnco_nav_stack") and st.button("←", key="topbar_back", help="Go to the previous page"):
@@ -491,6 +510,10 @@ def render_topbar():
                 placeholder="🔍  Search tools and features...", label_visibility="collapsed",
                 on_change=_search_changed,
             )
+
+        if user:
+            if st.button("🔔", key="topbar_notifications", help=f"Notifications · {unread_notifications} unread"):
+                open_target(("page", "app_pages/Notifications.py"))
 
         if user:
             # Keep institutional navigation inside the signed-in workspace, not on the login screen.

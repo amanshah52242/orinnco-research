@@ -4,6 +4,7 @@ Search a machine, open it, see its 3D model with a step-by-step tutor, run a vir
 see the result and save it. Each machine also has a tutorial (when, what, how much, for whom,
 why), details and specifications, and a buy / enquiry form (Laboratory Equipment Directory).
 """
+import hashlib
 import json
 import time
 import uuid
@@ -519,6 +520,16 @@ def _verify_action_assessment(m, ti, events):
     if elapsed < max(10, len(steps) * 2):
         return None, "The practical was completed too quickly to verify. Restart and perform each action carefully."
 
+    previous_elapsed = None
+    for step_event in step_events:
+        try:
+            current_elapsed = int(step_event.get("elapsed", 0))
+        except (TypeError, ValueError):
+            return None, "The machine timing record is invalid."
+        if previous_elapsed is not None and current_elapsed < previous_elapsed + 1:
+            return None, "Machine actions were entered too quickly. Restart and perform each step carefully."
+        previous_elapsed = current_elapsed
+
     values = finish.get("settings")
     if not isinstance(values, dict):
         return None, "The machine settings could not be verified."
@@ -601,24 +612,29 @@ def _assigned_practical(m, prefix, tasks):
         st.info(f"Assessment in progress · {progress} of {total} machine actions verified by ORINNCO.")
         return
 
-    run_key = f"labrun_{m['id']}"
-    run_no = st.session_state.get(run_key, 0) + 1
-    st.session_state[run_key] = run_no
-    result = sim.run_test(verified["vm"], verified["sample"], verified["values"], run_no)
+    event_fingerprint = hashlib.sha256(
+        json.dumps(events, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     rec_key = f"labres_{m['id']}"
-    st.session_state[rec_key] = dict(
-        res=result, sample=verified["sample"], values=verified["values"],
-        test=verified["test_label"], ti=ti, skipped=[], machine_id=m["id"],
-        assignment_id=assignment["id"],
-        run_id=uuid.uuid4().hex, assessment_source="browser_action_exam_verified",
-        prepared=True, time=pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"),
-        run=run_no, assessment={
-            "steps_verified": True, "accuracy": verified["accuracy"],
-            "steps_total": verified["steps_total"], "steps_completed": verified["steps_completed"],
-            "mistakes": verified["mistakes"], "safety_mistakes": verified["safety_mistakes"],
-            "missed_steps": 0, "elapsed": verified["elapsed"], "event_log": verified["event_log"],
-        }
-    )
+    current_record = st.session_state.get(rec_key) or {}
+    if current_record.get("assessment_fingerprint") != event_fingerprint:
+        run_key = f"labrun_{m['id']}"
+        run_no = st.session_state.get(run_key, 0) + 1
+        st.session_state[run_key] = run_no
+        result = sim.run_test(verified["vm"], verified["sample"], verified["values"], run_no)
+        st.session_state[rec_key] = dict(
+            res=result, sample=verified["sample"], values=verified["values"],
+            test=verified["test_label"], ti=ti, skipped=[], machine_id=m["id"],
+            assignment_id=assignment["id"], assessment_fingerprint=event_fingerprint,
+            run_id=uuid.uuid4().hex, assessment_source="browser_action_exam_verified",
+            prepared=True, time=pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"),
+            run=run_no, assessment={
+                "steps_verified": True, "accuracy": verified["accuracy"],
+                "steps_total": verified["steps_total"], "steps_completed": verified["steps_completed"],
+                "mistakes": verified["mistakes"], "safety_mistakes": verified["safety_mistakes"],
+                "missed_steps": 0, "elapsed": verified["elapsed"], "event_log": verified["event_log"],
+            }
+        )
     st.success(f"Practical passed · {verified['accuracy']}% accuracy · {verified['steps_completed']} / {verified['steps_total']} actions · no safety violations.")
     _show_result(m, rec_key, prefix, practical(verified["vm"], verified["setup"], verified["sample"]))
 

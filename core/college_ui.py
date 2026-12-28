@@ -1659,6 +1659,8 @@ def render_submit_box(m, data, prefix):
         college, tasks = C.open_tasks_for_machine(m["id"])
     except Exception:
         return
+    if data.get("assignment_id"):
+        tasks = [(a, s) for a, s in tasks if str(a.get("id")) == str(data["assignment_id"])]
     if not tasks:
         return
     verified_run = (

@@ -73,7 +73,9 @@ if logged_in:
         nav_pages.append(admin_page)
     pg = st.navigation(all_pages + nav_pages, position="hidden")
 else:
-    pg = st.navigation([home, legal_page, pricing_page, institutional_page, college_page], position="hidden")
+    # Keep the logged-out experience focused on the original login/home screen.
+    # Institutional pages remain available after sign-in.
+    pg = st.navigation([home, legal_page, pricing_page], position="hidden")
 
 render_topbar()
 

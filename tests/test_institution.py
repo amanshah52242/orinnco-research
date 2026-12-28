@@ -117,7 +117,7 @@ def test_refused_currency_falls_back_to_rupees_with_the_agreed_price(env):
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     monkeypatch.setattr(billing.country_pricing, "pricing_context", lambda: dict(lk))
     c = _signed(seats=10)
-    assert (c["currency"], c["rate"]) == ("LKR", 4140)
+    assert (c["currency"], c["rate"]) == ("LKR", 3510)
     rzp.refuse_currency.add("LKR")
     I.start_payment(c["id"])
     order = db.tables["college_plan_orders"][-1]

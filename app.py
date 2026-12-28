@@ -79,21 +79,8 @@ else:
 
 render_topbar()
 
-# Three independent quick-access popup buttons appear only on the main Dashboard.
-# Institutional access has one dedicated header shortcut for owners and college admins.
-if pg.url_path == home.url_path:
-    try:
-        from core.body_lens import render_button as render_body_lens_button
-        from core.lab_tools import render_lab_tools_button
-        from core.exam_prep import render_button as render_exam_prep_button
-        with st.container(horizontal=True, gap="small"):
-            render_body_lens_button()
-            if feature_lab_tools:
-                render_lab_tools_button(auto_open=True)
-            render_exam_prep_button()
-    except Exception:
-        import logging
-        logging.getLogger(__name__).exception("Could not render Dashboard quick-access buttons")
+# Feature shortcuts are rendered only in the footer: three for signed-in users,
+# and Human Anatomy Explorer alone on the public login screen.
 
 show_auth_flash()
 render_password_recovery()

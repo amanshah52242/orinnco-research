@@ -762,6 +762,34 @@ def _dashboard(college, actor, owner):
 
     who = f"{ROLE_LABELS[actor['role']]} · {_name(actor)}" if actor else "ORINNCO owner view"
     seats = len(students)
+    menu_key = f"cp_section_{college['id']}"
+    if menu_key not in st.session_state:
+        st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
+
+    # Circular institution avatar at the top; clicking its action opens the full profile page.
+    avatar_col, identity_col = st.columns([0.85, 5.15], vertical_alignment="center")
+    with avatar_col:
+        profile_photo = college.get("profile_photo_url")
+        if profile_photo:
+            st.markdown(
+                f'<div style="width:76px;height:76px;border-radius:50%;overflow:hidden;'
+                f'border:2px solid #60a5fa;box-shadow:0 4px 18px #2563eb44">'
+                f'<img src="{_esc(profile_photo)}" style="width:100%;height:100%;object-fit:cover"></div>',
+                unsafe_allow_html=True)
+        else:
+            initials = _esc("".join(part[0] for part in str(college.get("name") or "C").split()[:2]).upper())
+            st.markdown(
+                f'<div style="width:76px;height:76px;border-radius:50%;display:grid;place-items:center;'
+                f'background:linear-gradient(135deg,#0e7490,#312e81);border:2px solid #60a5fa;'
+                f'color:white;font-size:25px;font-weight:800">{initials}</div>',
+                unsafe_allow_html=True)
+    with identity_col:
+        if st.button("🏛️  College Profile  ·  View / Edit", key=f"cp_profile_open_{college['id']}",
+                     type="secondary", use_container_width=False):
+            st.session_state[menu_key] = "🏛️ College profile"
+            st.rerun()
+        st.caption("Click to update your institution photo and details.")
+
     pct = min(100, round(100 * seats / max(1, college["seat_limit"])))
     st.markdown(
         f'<div class="ce-hero"><div><div class="ce-kicker">College dashboard · {_esc(who)}</div>'
@@ -787,11 +815,7 @@ def _dashboard(college, actor, owner):
 
     # College sections are visible as aligned buttons, not hidden inside a menu.
     names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork",
-             "📥 Submissions", "📈 Activity", "👥 Admins", "🏛️ College profile"]
-    menu_key = f"cp_section_{college['id']}"
-    if menu_key not in st.session_state:
-        st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
-
+             "📥 Submissions", "📈 Activity", "👥 Admins"]
     # College workspace content starts directly with its section navigation.
 
     # Two balanced rows keep all eight sections visible and easy to select.

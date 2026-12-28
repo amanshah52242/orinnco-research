@@ -432,8 +432,7 @@ def _owner_view(section="🏫 All colleges"):
         if back_col.button("← All colleges", key="cp_owner_back_to_colleges"):
             st.session_state.pop("cp_owner_open_college", None)
             st.rerun()
-        title_col.markdown(f"### 🏫 { _esc(college['name']) }")
-        st.caption("Dedicated college workspace · All student, academic and activity data for this college.")
+        # The college name is already shown in the dashboard hero; avoid repeating it here.
         _dashboard(college, actor=None, owner=True)
         return
 
@@ -804,8 +803,7 @@ def _dashboard(college, actor, owner):
                     st.rerun()
     with identity_col:
         st.markdown(
-            f'<div class="ce-section-head"><div><h3>🏫 {_esc(college["name"])}</h3>'
-            '<p>Institution workspace · choose a section from the menu.</p></div></div>',
+            '<div class="ce-section-head"><div><p>Institution workspace · choose a section from the menu.</p></div></div>',
             unsafe_allow_html=True)
 
     selected = st.session_state[menu_key]

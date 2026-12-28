@@ -50,7 +50,7 @@ profile_page = st.Page("profile_page.py", title="My Profile", icon="👤", url_p
 legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_path="legal")
 pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pricing")
 admin_page = st.Page("admin.py", title="Admin", icon="🛠️", url_path="admin")
-lab_page = st.Page("lab_tools.py", title="Laboratory Tools", icon="🧪", url_path="lab-tools")
+lab_page = st.Page("lab_tools.py", title="Virtual Laboratory", icon="🔬", url_path="lab-tools")
 institutional_page = st.Page("institutional.py", title="Institutional Partnership", icon="🏛️", url_path="institutional")
 college_page = st.Page("college_portal.py", title="Colleges", icon="🏫", url_path="college")  # old link: opens /institutional
 # LOGIN_GATE: before login only the home page (login / sign up), the policies, the plans and the institutional page exist.

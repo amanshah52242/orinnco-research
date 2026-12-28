@@ -69,9 +69,9 @@ FEATURE_SHORTCUT_CSS = """
 
 
 def render_feature_shortcuts(logged_in=True):
-    """One consistent feature-shortcut row below the footer on every page."""
+    """Place feature shortcuts directly below the header on every page."""
     st.markdown(FEATURE_SHORTCUT_CSS, unsafe_allow_html=True)
-    with st.container(key="orinnco_footer_tools"):
+    with st.container(key="orinnco_header_tools"):
         if logged_in:
             cols = st.columns(3, gap="small")
             with cols[0]:

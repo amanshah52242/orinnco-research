@@ -884,7 +884,7 @@ def _admins_tab(college, admins, owner=False, actor=None):
         if right.button("Send reset link", key=f"cp_pw_reset_{college['id']}_{m['id']}",
                         disabled=not bool(m.get("user_id")), use_container_width=True):
             try:
-                C._db().auth.reset_password_email(m["email"])
+                C._db().auth.reset_password_for_email(m["email"])
                 st.success(f"Password reset link requested for {m['email']}.")
             except Exception as exc:
                 st.error(f"Could not send reset link: {str(exc)[:180]}")

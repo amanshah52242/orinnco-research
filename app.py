@@ -79,8 +79,9 @@ else:
 
 render_topbar()
 
-# Feature shortcuts are rendered only in the footer: three for signed-in users,
-# and Human Anatomy Explorer alone on the public login screen.
+# On the public login screen, place Human Anatomy Explorer directly below the header.
+if not logged_in:
+    render_feature_shortcuts(logged_in=False)
 
 show_auth_flash()
 render_password_recovery()
@@ -102,7 +103,8 @@ if logged_in and feature_ai_assistant and billing.is_researcher():
 # Footer with legal links. Drawn before the page so it also shows on the login page;
 # core/footer.py moves it to the bottom of the screen.
 render_footer(legal_page)
-render_feature_shortcuts(logged_in=logged_in)
+if logged_in:
+    render_feature_shortcuts(logged_in=True)
 try:  # agreement renewal emails: once in 12 hours for the whole server, in the background
     from core.institution import start_reminder_check
     start_reminder_check()

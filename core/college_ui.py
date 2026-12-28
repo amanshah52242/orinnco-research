@@ -781,24 +781,23 @@ def _dashboard(college, actor, owner):
     else:
         st.caption("Student join code and enrollment methods unlock after the college plan is activated.")
 
-    # Keep all college sections inside one compact menu in the top-right corner.
+    # College navigation sits beside the institution name at the upper-left.
     names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork",
-             "📥 Submissions", "📈 Activity", "👥 Admins"]
+             "📥 Submissions", "📈 Activity", "👥 Admins", "🏛️ College profile"]
     menu_key = f"cp_section_{college['id']}"
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
 
-    menu_left, menu_right = st.columns([5, 1.35], vertical_alignment="center")
-    with menu_left:
-        st.markdown(
-            '<div class="ce-section-head"><div><h3>College workspace</h3>'
-            '<p>Choose a section from the menu to manage your institution.</p></div></div>',
-            unsafe_allow_html=True)
-    with menu_right:
-        with st.popover("☰  Dashboard Menu", use_container_width=True):
-            st.caption("COLLEGE DASHBOARD")
+    nav_col, identity_col = st.columns([1.55, 4.45], vertical_alignment="center")
+    with nav_col:
+        with st.popover("☰  College Dashboard", use_container_width=True):
+            st.caption("COLLEGE WORKSPACE")
             st.radio("Open section", names, key=menu_key, label_visibility="collapsed")
-            st.caption("Select any section to open its workspace.")
+    with identity_col:
+        st.markdown(
+            f'<div class="ce-section-head"><div><h3>🏫 {_esc(college["name"])}</h3>'
+            '<p>Institution workspace · choose a section from the menu.</p></div></div>',
+            unsafe_allow_html=True)
 
     selected = st.session_state[menu_key]
     if selected == "📊 Overview":
@@ -819,7 +818,83 @@ def _dashboard(college, actor, owner):
                      hide_index=True, width="stretch")
         st.caption("Each college has two admins: one Dean and one HOD or Lab instructor. "
                    + ("Change them in Owner controls above." if owner else "To change an admin, write to hello@orinnco.com."))
+    elif selected == "🏛️ College profile":
+        _college_profile(college, owner=owner, actor=actor)
 
+
+
+def _college_profile(college, owner=False, actor=None):
+    """College admins maintain the public-facing identity shown in their workspace."""
+    st.markdown("### 🏛️ College profile")
+    st.caption("Keep your institution's information current. Changes are saved to the college profile.")
+    photo_col, info_col = st.columns([1, 2.5], vertical_alignment="top")
+    with photo_col:
+        photo = college.get("profile_photo_url")
+        if photo:
+            st.image(photo, width=190)
+        else:
+            st.markdown(
+                '<div style="width:170px;height:170px;border-radius:22px;display:grid;place-items:center;'
+                'background:linear-gradient(135deg,#0e7490,#312e81);border:1px solid #38bdf8;'
+                'font-size:54px">🏫</div>', unsafe_allow_html=True)
+        st.caption("Institution logo / profile photo")
+    with info_col:
+        st.markdown(f"**{_esc(college['name'])}**")
+        st.caption(f"{_esc(college.get('city') or 'Location not added')} · "
+                   f"{'Owner-managed' if owner else 'College-managed'} profile")
+        if photo:
+            st.markdown("[Open current profile image](" + _esc(photo) + ")")
+    can_edit = owner or bool(actor and actor.get("role") in ADMIN_ROLES)
+    if not can_edit:
+        st.info("Only this college's Dean, HOD or Lab Instructor can edit its profile.")
+        return
+    with st.form(f"cp_profile_form_{college['id']}"):
+        name = st.text_input("Institution / college name", value=college.get("name") or "", max_chars=150)
+        city = st.text_input("City and state", value=college.get("city") or "", max_chars=120)
+        website = st.text_input("Official website", value=college.get("profile_website") or "",
+                                placeholder="https://college.edu", max_chars=250)
+        email = st.text_input("Official contact email", value=college.get("profile_email") or "",
+                              max_chars=150)
+        phone = st.text_input("Contact phone", value=college.get("profile_phone") or "", max_chars=40)
+        description = st.text_area("About the institution", value=college.get("profile_description") or "",
+                                   max_chars=1200, height=110,
+                                   placeholder="Write a short introduction to your institution...")
+        submitted = st.form_submit_button("Save college profile", type="primary", width="stretch")
+    uploaded = st.file_uploader("Upload / change profile photo", type=["png", "jpg", "jpeg", "webp"],
+                                key=f"cp_profile_photo_{college['id']}",
+                                help="Square logo or institution photo recommended. Maximum 5 MB.")
+    if uploaded:
+        st.image(uploaded, width=150, caption="New profile photo preview")
+    if submitted:
+        if not name.strip():
+            st.warning("College name cannot be empty.")
+        elif website and not re.match(r"^https?://", website.strip(), re.I):
+            st.warning("Website must start with https:// or http://.")
+        elif email and not C.valid_email(email.strip()):
+            st.warning("Please enter a valid contact email.")
+        else:
+            try:
+                updated = C.update_college(
+                    college, name=name.strip(), city=city.strip(),
+                    profile_website=website.strip(), profile_email=email.strip(),
+                    profile_phone=phone.strip(), profile_description=description.strip())
+                if uploaded:
+                    if uploaded.size > 5 * 1024 * 1024:
+                        raise ValueError("Image must be 5 MB or smaller.")
+                    suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(uploaded.type)
+                    if not suffix:
+                        raise ValueError("Please upload a PNG, JPG or WEBP image.")
+                    path = f"{college['id']}/profile-{int(dt.datetime.now().timestamp())}.{suffix}"
+                    db = C._db()
+                    db.storage.from_("college-profiles").upload(
+                        path, uploaded.getvalue(),
+                        file_options={"content-type": uploaded.type, "upsert": "true"})
+                    public_url = db.storage.from_("college-profiles").get_public_url(path)
+                    updated = C.update_college(updated, profile_photo_url=public_url)
+                st.success("College profile updated successfully.")
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Profile could not be saved: {str(exc)[:220]}")
 
 def _overview(college, students, activity, subs, tasks, stats, eng):
     st.markdown(

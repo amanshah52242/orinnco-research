@@ -169,6 +169,16 @@ div[data-testid="stPlotlyChart"], div[data-testid="stVegaLiteChart"] {
     .stTabs [data-baseweb="tab"] { white-space: nowrap; padding: 8px 10px; }
 }
 
+
+/* Compact corner menu for college workspace sections */
+.ce-menu-note { color:#94a3b8; font-size:12px; }
+div[data-testid="stPopover"] > button {
+    border-radius: 12px !important; min-height: 42px !important;
+    border: 1px solid rgba(34,211,238,.42) !important;
+    background: linear-gradient(110deg, rgba(14,116,144,.28), rgba(109,40,217,.26)) !important;
+    color: #e0f2fe !important; font-weight: 750 !important;
+}
+
 </style>
 """
 
@@ -625,23 +635,39 @@ def _dashboard(college, actor, owner):
     else:
         st.caption("Student join code and enrollment methods unlock after the college plan is activated.")
 
-    names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork", "📥 Submissions",
-             "📈 Activity", "👥 Admins"]
-    t = dict(zip(names, st.tabs(names, key=f"cp_tabs_{college['id']}",
-                                default=None if students else "👩‍🎓 Students")))  # a new college starts by adding students
-    with t["📊 Overview"]:
+    # Keep all college sections inside one compact menu in the top-right corner.
+    names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork",
+             "📥 Submissions", "📈 Activity", "👥 Admins"]
+    menu_key = f"cp_section_{college['id']}"
+    if menu_key not in st.session_state:
+        st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
+
+    menu_left, menu_right = st.columns([5, 1.35], vertical_alignment="center")
+    with menu_left:
+        st.markdown(
+            '<div class="ce-section-head"><div><h3>College workspace</h3>'
+            '<p>Choose a section from the menu to manage your institution.</p></div></div>',
+            unsafe_allow_html=True)
+    with menu_right:
+        with st.popover("☰  Dashboard Menu", use_container_width=True):
+            st.caption("COLLEGE DASHBOARD")
+            st.radio("Open section", names, key=menu_key, label_visibility="collapsed")
+            st.caption("Select any section to open its workspace.")
+
+    selected = st.session_state[menu_key]
+    if selected == "📊 Overview":
         _overview(college, students, activity, subs, tasks, stats, eng)
-    with t["🏆 Leaderboard"]:
+    elif selected == "🏆 Leaderboard":
         _admin_leaderboard(college, eng)
-    with t["👩‍🎓 Students"]:
+    elif selected == "👩‍🎓 Students":
         _students_tab(college, students, stats, by)
-    with t["📝 Homework & classwork"]:
+    elif selected == "📝 Homework & classwork":
         _tasks_tab(college, students, tasks, subs, by)
-    with t["📥 Submissions"]:
+    elif selected == "📥 Submissions":
         _submissions_tab(college, members, students, tasks, subs)
-    with t["📈 Activity"]:
+    elif selected == "📈 Activity":
         _activity_tab(members, activity)
-    with t["👥 Admins"]:
+    elif selected == "👥 Admins":
         st.dataframe(pd.DataFrame([{"Role": ROLE_LABELS[m["role"]], "Name": m.get("full_name") or "", "Email": m["email"],
                                     "Joined": "Yes" if m.get("user_id") else "Invited (not logged in yet)"} for m in admins]),
                      hide_index=True, width="stretch")

@@ -1,0 +1,31 @@
+from core import billing
+
+
+def test_plan_prices_are_the_requested_annual_inr_prices():
+    assert billing.PLANS["student_year"]["price"] == 1001
+    assert billing.PLANS["researcher_year"]["price"] == 1111
+
+
+def test_active_student_plan_does_not_unlock_research(monkeypatch):
+    row = {"plan": "pro", "status": "active"}
+    monkeypatch.setattr(billing, "get_subscription", lambda: row)
+    monkeypatch.setattr(billing, "has_paid_plan", lambda _row=None: True)
+    monkeypatch.setattr(billing, "has_college_access", lambda: False)
+
+    assert billing.has_research_access() is False
+
+
+def test_researcher_plan_unlocks_all_research(monkeypatch):
+    row = {"plan": "researcher", "status": "active"}
+    monkeypatch.setattr(billing, "get_subscription", lambda: row)
+    monkeypatch.setattr(billing, "has_paid_plan", lambda _row=None: True)
+    monkeypatch.setattr(billing, "has_college_access", lambda: False)
+
+    assert billing.has_research_access() is True
+
+
+def test_free_accounts_keep_the_listed_basic_research_tools(monkeypatch):
+    monkeypatch.setattr(billing, "get_subscription", lambda: None)
+    monkeypatch.setattr(billing, "has_paid_plan", lambda _row=None: False)
+
+    assert billing.has_research_access() is True

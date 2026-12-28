@@ -141,7 +141,7 @@ render_sound()
 render_dock()
 if pg.url_path != institutional_page.url_path:  # that page has its own application form
     render_college_enquiry_button()
-if logged_in and feature_ai_assistant:
+if logged_in and feature_ai_assistant and billing.is_researcher():
     render_ai_button()
 # Footer with legal links. Drawn before the page so it also shows on the login page;
 # core/footer.py moves it to the bottom of the screen.

@@ -1,8 +1,9 @@
-"""ORINNCO notification inbox: review and dismiss account messages."""
+"""ORINNCO notification centre for account and institutional updates."""
 import streamlit as st
 
 from core.auth import get_authenticated_supabase_client
 from core.billing import dismiss_notice
+from core import college as C
 
 st.set_page_config(page_title="Notifications | ORINNCO", page_icon="🔔", layout="wide")
 
@@ -11,43 +12,71 @@ if not user:
     st.warning("Please sign in to view notifications.")
     st.stop()
 
-st.title("🔔 Notification Inbox")
-st.caption("Account updates, plan messages and announcements from ORINNCO.")
+uid = user.get("id")
+st.title("🔔 Notification Centre")
+st.caption("Your ORINNCO account updates, college assignments, submissions and feedback.")
 
 try:
-    notices = (get_authenticated_supabase_client().table("user_notices")
-               .select("id,kind,message,created_at,dismissed_at")
-               .order("created_at", desc=True).limit(100).execute().data) or []
+    account_notices = (get_authenticated_supabase_client().table("user_notices")
+                       .select("id,kind,message,created_at,dismissed_at")
+                       .order("created_at", desc=True).limit(100).execute().data) or []
 except Exception:
-    notices = []
-    st.error("Notifications could not be loaded. Please refresh and try again.")
+    account_notices = []
+    st.warning("Some account notifications could not be loaded.")
 
-unread = [n for n in notices if not n.get("dismissed_at")]
-a, b = st.columns(2)
-a.metric("All notifications", len(notices))
-b.metric("Unread", len(unread))
+college_notices = C.list_notifications(uid, limit=100) if uid else []
+unread_account = [n for n in account_notices if not n.get("dismissed_at")]
+unread_college = [n for n in college_notices if not n.get("read_at")]
+all_count = len(account_notices) + len(college_notices)
+unread_count = len(unread_account) + len(unread_college)
 
-if not notices:
-    st.info("You are all caught up. New ORINNCO messages will appear here.")
-else:
-    for notice in notices:
-        is_read = bool(notice.get("dismissed_at"))
-        icon = {"gift": "🎁", "upgrade": "⭐", "info": "📣"}.get(notice.get("kind"), "🔔")
-        with st.container(border=True):
-            head, action = st.columns([5, 1])
-            head.markdown(f"**{icon} {'Read' if is_read else 'New'} · {notice.get('created_at', '')[:16].replace('T', ' ')}**")
-            head.write(notice.get("message") or "")
-            if not is_read and action.button("Mark read", key=f"notice_read_{notice['id']}"):
-                dismiss_notice(notice["id"])
-                st.rerun()
+m1, m2, m3 = st.columns(3)
+m1.metric("All notifications", all_count)
+m2.metric("Unread", unread_count)
+m3.metric("College updates", len(college_notices))
 
-if unread and st.button("✓ Mark all as read", type="primary"):
+if unread_count and st.button("✓ Mark all as read", type="primary", key="notifications_mark_all"):
     try:
-        for notice in unread:
-            dismiss_notice(notice["id"])
-        st.success("All notifications marked as read.")
+        for item in unread_account:
+            dismiss_notice(item["id"])
+        if uid:
+            C.mark_all_notifications_read(uid)
         st.rerun()
     except Exception:
-        st.error("Could not update all notifications. Please try again.")
+        st.error("Could not mark all notifications as read. Please try again.")
+
+if not all_count:
+    st.info("You are all caught up. New ORINNCO updates will appear here.")
+else:
+    st.markdown("### Recent updates")
+    combined = []
+    for item in account_notices:
+        combined.append(("account", item))
+    for item in college_notices:
+        combined.append(("college", item))
+    combined.sort(key=lambda pair: str(pair[1].get("created_at") or ""), reverse=True)
+
+    for source, item in combined:
+        is_read = bool(item.get("dismissed_at")) if source == "account" else bool(item.get("read_at"))
+        if source == "account":
+            icon = {"gift": "🎁", "upgrade": "⭐", "info": "📣"}.get(item.get("kind"), "🔔")
+            title = {"gift": "ORINNCO reward", "upgrade": "Plan update", "info": "ORINNCO announcement"}.get(item.get("kind"), "Account notification")
+            message = item.get("message") or ""
+        else:
+            icon = "🏛️" if item.get("kind") == "assignment" else "📚"
+            title = item.get("title") or "College notification"
+            message = item.get("message") or ""
+
+        with st.container(border=True):
+            left, right = st.columns([6, 1])
+            left.markdown(f"**{icon} {title}**")
+            left.write(message)
+            left.caption(f"{'Read' if is_read else '🔴 Unread'} · {str(item.get('created_at') or '')[:16].replace('T', ' ')}")
+            if not is_read and right.button("Mark read", key=f"notification_read_{source}_{item['id']}"):
+                if source == "account":
+                    dismiss_notice(item["id"])
+                elif uid:
+                    C.mark_notification_read(item["id"], uid)
+                st.rerun()
 
 st.page_link("home.py", label="← Back to dashboard")

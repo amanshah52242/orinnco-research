@@ -1391,7 +1391,11 @@ def _submissions_tab(college, members, students, tasks, subs):
             "Test": s.get("test_name") or "", "Sample": s.get("sample") or "", "Result": s.get("headline") or "",
             "Check": {"good": "✅ Good", "warn": "⚠️ Check", "bad": "❌ Problem"}.get(s.get("verdict_level") or "", ""),
             "Readings": "; ".join(f"{x}: {y}" for x, y in (s.get("metrics") or [])[:4]),
-            "Student's note": s.get("note") or "", "Attachment": s.get("attachment_name") or "",
+            "Practical assessment": "; ".join(
+                f"{x}: {y}" for x, y in (s.get("metrics") or [])
+                if x in ("Practical accuracy", "Correct actions", "Recorded mistakes", "Safety mistakes", "Assessment duration")
+            ),
+            "Notes & action sequence": s.get("note") or "", "Attachment": s.get("attachment_name") or "",
             "Grade": s.get("grade") or "", "Feedback": s.get("feedback") or "",
         } for s in these]), hide_index=True, width="stretch")
         for submission in these:

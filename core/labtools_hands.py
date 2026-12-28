@@ -431,7 +431,7 @@ def page(cfg, height=HEIGHT):
                 "e.style.display='flex';e.style.background='rgba(11,16,34,.92)';"
                 "e.textContent='3D could not load (WebGL or internet blocked). The Use the machine and Tutorial tabs still work.';}},6000);</script>")
     js_build = JS_BUILD.replace("__COMMON__", labtools_3d.BASE_JS + SOUND_JS).replace("__CFG__", json.dumps(cfg))
-    body = BODY.replace("__BUILD__", js_build).replace("__ACTIONS__", JS_ACTIONS).replace("__ANIM__", JS_ANIM)
+    body = BODY.replace("__BUILD__", "window.__ASSESSMENT = " + ("true" if cfg.get("assessment") else "false") + ";\\n" + js_build).replace("__ACTIONS__", JS_ACTIONS).replace("__ANIM__", JS_ANIM)
     return (HEAD + labtools_3d.EXTRA_CSS + CSS + body + fallback).replace("__H__", str(height)).replace("__V__", THREE_VERSION).replace("__XV__", EXTRA_VERSION)
 
 
@@ -463,7 +463,8 @@ def render(m, prefix, height=HEIGHT, assessment=False):
         cfg = config(m, ti, assessment=True)
         html = page(cfg, height)
         from core.practical_component import render_assessment
-        return render_assessment(html, key=f"{prefix}_assessment_{m['id']}_{ti}", height=height)
+        events = render_assessment(html, key=f"{prefix}_assessment_{m['id']}_{ti}", height=height)
+        return {"events": events or [], "test_index": ti}
     url = None
     if height == HEIGHT and hasattr(st, "iframe"):  # COST: the page comes from orinnco.com, not this server
         from core.static_lab import hands_url

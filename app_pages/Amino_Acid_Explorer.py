@@ -14,6 +14,9 @@ st.set_page_config(
 st.title("🧬 Amino Acid Composition Explorer")
 st.caption("Explore protein sequences and amino acid composition using RCSB PDB data.")
 
+from core.billing import require_research_access  # noqa: E402
+require_research_access("Amino Acid Explorer")
+
 st.markdown("""
 <style>
 .stApp {

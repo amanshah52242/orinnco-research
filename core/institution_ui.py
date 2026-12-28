@@ -126,7 +126,7 @@ def render_page():
                 context = country_pricing.pricing_context()
                 _calculator_and_form(context, billing.college_seat_price(context), st.session_state.get("sb_user") or {})
                 return
-            if who == "admin":
+            if who in ("admin", "student"):
                 CU.render_dashboard(who)
                 return
 

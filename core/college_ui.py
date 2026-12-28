@@ -781,14 +781,15 @@ def _dashboard(college, actor, owner):
         _college_profile(college, owner=owner, actor=actor)
         return
 
-    avatar_col, identity_col = st.columns([0.9, 5.1], vertical_alignment="center")
+    _, avatar_col, _ = st.columns([1, 1, 1], vertical_alignment="center")
     with avatar_col:
         avatar_key = f"cp_profile_avatar_{college['id']}"
         photo_url = college.get("profile_photo_url") or ""
         safe_photo = json.dumps(photo_url) if photo_url.startswith(("https://", "http://")) else "none"
         initials = "".join(part[0] for part in str(college.get("name") or "C").split()[:2]).upper()
         st.markdown(
-            f'<style>.st-key-{avatar_key} button {{ width:84px !important; height:84px !important; '
+            f'<style>.st-key-{avatar_key} {{ display:flex !important; justify-content:center !important; }} '
+            f'.st-key-{avatar_key} button {{ width:84px !important; height:84px !important; '
             'min-height:84px !important; border-radius:50% !important; padding:0 !important; '
             'display:flex !important; align-items:center !important; justify-content:center !important; '
             'border:3px solid #60a5fa !important; '
@@ -804,9 +805,6 @@ def _dashboard(college, actor, owner):
         if st.button(initials or "🏫", key=avatar_key, help="Open college profile"):
             st.session_state[profile_screen_key] = True
             st.rerun()
-    with identity_col:
-        st.markdown("**College profile**")
-        st.caption("Click the round profile photo to view or edit institution details.")
 
     pct = min(100, round(100 * seats / max(1, college["seat_limit"])))
     st.markdown(

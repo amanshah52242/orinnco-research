@@ -491,8 +491,8 @@ def _machine(mid, prefix):
                 render_out_of_credits("this hands-on practical")
         else:
             with tabs["🎮 Hands-on simulation"]:
+                st.caption("Practice only — Demo Mode, Exam Mode and Next-step controls in this tab do not submit college assignments or award academic completion. A college practical submission requires a completed preparation checklist and a server-generated test result in the Use the machine tab.")
                 if m.get("sim"):
-                    st.caption("Practice simulation only. Demo Mode, Exam Mode and Next-step controls in this tab do not submit assignments or award academic completion. College practical submissions require a completed preparation checklist and a server-generated test result in the Use the machine tab.")
                     from core.lab3d import render_machine
                     render_machine(m["sim"])
                 else:

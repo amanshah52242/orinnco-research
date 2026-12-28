@@ -224,7 +224,8 @@ CSS = """
   @keyframes pulse{50%{box-shadow:0 0 0 3px rgba(251,191,36,.55)}}
   #tutor{max-height:280px}
   /* Exam integrity: never show guided demo/auto controls during assessment. */
-  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice{display:none!important}
+  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice, body.exam #reset{display:none!important}
+  body.exam #xbar button{display:none!important}
   #why{margin-top:6px;font-size:11.5px;color:#94a3b8}
   #res{display:none;position:absolute;left:50%;top:12px;transform:translateX(-50%);width:330px;max-height:calc(100% - 40px);overflow:auto;
        background:rgba(15,23,42,.96);border:1px solid #38bdf8;border-radius:12px;padding:10px 12px;font-size:12.5px;z-index:5;box-sizing:border-box}
@@ -371,6 +372,7 @@ function steps() {
     hint: (k === H.check ? 'Set the machine as the protocol card says, then ' : '') + `press “${LBL[s.act]}”. ` + (s.why || '')}));
 }
 function reset() {
+  if (window.__EXAMON) return;
   shown = null; if (XT.onReset) XT.onReset();
   done.fill(false); cur = 0; mistakes = 0; wrongHere = 0; t0 = 0; started = false; unhl(); smp.disabled = false;
   Object.assign(S, {power: false, open: false, loaded: false, running: 0, done: false, flame: false, fillT: 0, ppe: false});

@@ -524,6 +524,6 @@ try:  # closing the popup also forgets the open machine, so a refresh does not o
     labtools_dialog = st.dialog("🔬 Virtual Laboratory", width=1180, on_dismiss=_close)(_dialog_body)
 except TypeError:  # older Streamlit without on_dismiss
     try:
-        labtools_dialog = st.dialog("🧪 Laboratory Tools", width=1180)(_dialog_body)
+        labtools_dialog = st.dialog("🔬 Virtual Laboratory", width=1180)(_dialog_body)
     except Exception:  # older Streamlit without pixel widths
         labtools_dialog = st.dialog("🔬 Virtual Laboratory", width="large")(_dialog_body)

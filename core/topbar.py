@@ -282,9 +282,14 @@ def run_pending_action():
 def search_items(user, is_admin):
     """Every feature a person can search for: (label, target)."""
     from core.billing import PLANS
+    from core import billing
     items = [("🏠 Dashboard · all tools", ("page", HOME))]
     for group, _, tools in TOOL_GROUPS:
         for _, icon, name, desc, target, premium in tools:
+            if premium == "research" and not billing.has_research_access():
+                continue
+            if premium == "researcher" and not billing.is_researcher():
+                continue
             star = " ⭐" if premium else ""
             items.append((f"{icon} {name}{star} · {group} · {desc}", target))
     if lab_tools_available():
@@ -296,6 +301,8 @@ def search_items(user, is_admin):
         except Exception:
             pass
     for icon, name, desc, target in PREMIUM_FEATURES:
+        if target == ("action", "ai") and not billing.is_researcher():
+            continue
         items.append((f"{icon} {name} ⭐ · Premium · {desc}", target))
     items += [
         (f"💎 Plans & pricing · Student ₹{PLANS['student_year']['price']}/year · Researcher ₹{PLANS['researcher_year']['price']}/year",

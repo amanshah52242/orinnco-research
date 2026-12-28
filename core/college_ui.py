@@ -107,6 +107,27 @@ CSS = """
 .ce-bar > div { height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); border-radius: 999px; }
 .ce-muted { color: #94a3b8; font-size: 12.5px; }
 
+def _notifications_panel(user_id):
+    notices = C.list_notifications(user_id, limit=25)
+    unread = [n for n in notices if not n.get("read_at")]
+    with st.expander(f"🔔 Notifications · {len(unread)} unread", expanded=bool(unread)):
+        if not notices:
+            st.caption("You're all caught up. New college updates will appear here.")
+            return
+        if unread and st.button("Mark all as read", key=f"ce_notif_all_{user_id}"):
+            C.mark_all_notifications_read(user_id)
+            st.rerun()
+        for item in notices:
+            marker = "🔵" if not item.get("read_at") else "✓"
+            st.markdown(f"**{marker} {_esc(item.get('title') or 'Notification')}**")
+            st.caption(item.get("message") or "")
+            st.caption(C.ist(item.get("created_at")))
+            if not item.get("read_at"):
+                if st.button("Mark as read", key=f"ce_notif_read_{item['id']}"):
+                    C.mark_notification_read(item["id"], user_id)
+                    st.rerun()
+
+
 /* ---------- Teacher and student workspace refinement ---------- */
 .ce-workspace-head { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap;
     padding:4px 0 13px; margin:8px 0 14px; border-bottom:1px solid rgba(125,211,252,.18); }
@@ -793,6 +814,8 @@ def _dashboard(college, actor, owner):
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
 
+    _notifications_panel((actor or {}).get("user_id") or (_me().get("id") if _me() else None))
+
     # A single circular avatar button opens a dedicated profile screen.
     profile_screen_key = f"cp_show_profile_{college['id']}"
     if st.session_state.get(profile_screen_key):
@@ -1428,6 +1451,7 @@ def _student_view(mem):
     _college, open_tasks = C.my_tasks("open")
     todo = [(a, s) for a, s in open_tasks if not s]
 
+    _notifications_panel(uid)
     st.markdown(
         f'<div class="ce-hero"><div><div class="ce-kicker">{_esc(college["name"])}'
         + (f' · Roll {_esc(member["roll_no"])}' if member.get("roll_no") else "")

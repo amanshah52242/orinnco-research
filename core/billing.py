@@ -37,11 +37,11 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 # ------------------------------------------------------------------
 # Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {
-    "student_year": {"name": "Student · 1 year", "price": 129, "days": 365, "plan": "pro", "kind": "student",
-                     "note": "All 182 lab machines without limits, every 3D lab and certificates"},
-    "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 149, "days": 365, "plan": "researcher",
+    "student_year": {"name": "Student · 1 year", "price": 1001, "days": 365, "plan": "pro", "kind": "student",
+                     "note": "All 182 lab machines, guided 3D practicals, Education Hub, Student Learning Hub and certificates; research tools and AI are not included"},
+    "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 1111, "days": 365, "plan": "researcher",
                         "kind": "researcher",
-                        "note": "Everything in ORINNCO: all labs plus every research and bioinformatics tool"},
+                        "note": "Everything in ORINNCO: all Student features, every research and bioinformatics tool, and AI Research Assistant"},
 }
 # Older plan ids, never sold now; kept only so an old payment link can still be checked.
 LEGACY_PLANS = {
@@ -53,8 +53,8 @@ LEGACY_PLANS = {
 # The owner can change it with the app setting "free_lab_credits".
 FREE_LAB_CREDITS = 15
 
-# Colleges join through an institutional agreement (core/institution.py). One seat costs the same as the
-# Student plan (one student, one year), and gives every lab and every research tool.
+# Colleges join through an institutional agreement (core/institution.py). One seat is priced at the Student
+# annual rate. Institutional workspaces retain their separate college entitlement.
 COLLEGE_SEAT_PLAN = "student_year"
 
 # OWNER: launch switch.
@@ -68,7 +68,7 @@ FREE_LAUNCH = True
 # 3D machines that stay free for everyone (by function name). Every other *_3d tool needs Pro.
 FREE_3D_TOOLS = {"microscope_3d"}
 PRO_PLANS = {"pro", "college", "researcher"}   # unlimited labs, 3D labs, certificates
-RESEARCHER_PLANS = {"researcher", "college"}               # plus every research and bioinformatics tool
+RESEARCHER_PLANS = {"researcher", "college"}               # plus every research and bioinformatics tool and AI
 PLAN_NAMES = {"pro": "Student plan", "college": "College plan", "researcher": "Researcher / PhD plan"}
 PLAN_CACHE_SECONDS = 300
 
@@ -300,6 +300,29 @@ def is_pro():
     return _free_now(row)
 
 
+def has_research_access():
+    """Basic research tools stay available on Free; an active Student plan excludes them."""
+    row = get_subscription()
+    if has_paid_plan(row):
+        return row.get("plan") in RESEARCHER_PLANS or has_college_access()
+    return True
+
+
+def require_research_access(title):
+    """Allow basic research tools to Free and Researcher users, but not paid Student users."""
+    if has_research_access():
+        return
+    context = country_pricing.pricing_context()
+    amount = local_plan_price("researcher_year", context)
+    label = country_pricing.format_price(amount, context["currency"])
+    st.info(f"🔒 **{title}** is not included in the Student plan. Upgrade to Researcher / PhD ({label}/year) for research and bioinformatics access.")
+    try:
+        st.page_link("pricing.py", label="💎 Compare plans")
+    except Exception:
+        st.markdown("[💎 Compare plans](/pricing)")
+    st.stop()
+
+
 def is_researcher():
     """Every research and bioinformatics tool too (Researcher / PhD plan, or free launch)."""
     row = get_subscription()
@@ -477,7 +500,7 @@ def require_researcher(title):
     label = country_pricing.format_price(amount, context["currency"])
     st.info(f"🔒 **{title}** is part of the **Researcher / PhD plan** "
             f"({label}/year): every research and bioinformatics tool, plus all labs.")
-    st.caption("Literature Search, Research Library, DNA & RNA Analyzer, Protein Sequence and Amino Acid tools stay free.")
+    st.caption("Research access includes Literature Search, Research Library, Scientific Fields, DNA & RNA, protein tools, BLAST, biological databases, project workspace and AI Research Assistant.")
     try:
         st.page_link("pricing.py", label="💎 See plans")
     except Exception:

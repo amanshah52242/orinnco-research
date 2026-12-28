@@ -1,4 +1,4 @@
-"""Laboratory Tools: one popup (and a full page) with every lab machine.
+"""Virtual Laboratory: one popup (and a full page) with every lab machine.
 
 Search a machine, open it, see its 3D model with a step-by-step tutor, run a virtual test,
 see the result and save it. Each machine also has a tutorial (when, what, how much, for whom,
@@ -46,10 +46,10 @@ CSS = """
 
 
 def render_button(auto_open=True):
-    """The 'Laboratory Tools' button just below the header."""
+    """The 'Virtual Laboratory' button just below the header."""
     st.markdown(CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_labtools"):
-        if st.button(f"🧪 Laboratory Tools · {len(MACHINES)} machines", key="open_labtools"):
+        if st.button(f"🔬 Virtual Laboratory · {len(MACHINES)} machines", key="open_labtools"):
             labtools_dialog()
         elif auto_open and _restore_from_url():
             labtools_dialog()  # the page was refreshed while a machine was open: open it again
@@ -521,9 +521,9 @@ def _dialog_body():
 
 
 try:  # closing the popup also forgets the open machine, so a refresh does not open it again
-    labtools_dialog = st.dialog("🧪 Laboratory Tools", width=1180, on_dismiss=_close)(_dialog_body)
+    labtools_dialog = st.dialog("🔬 Virtual Laboratory", width=1180, on_dismiss=_close)(_dialog_body)
 except TypeError:  # older Streamlit without on_dismiss
     try:
         labtools_dialog = st.dialog("🧪 Laboratory Tools", width=1180)(_dialog_body)
     except Exception:  # older Streamlit without pixel widths
-        labtools_dialog = st.dialog("🧪 Laboratory Tools", width="large")(_dialog_body)
+        labtools_dialog = st.dialog("🔬 Virtual Laboratory", width="large")(_dialog_body)

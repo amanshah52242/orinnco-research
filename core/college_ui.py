@@ -436,8 +436,13 @@ def _owner_view(section="🏫 All colleges"):
         _dashboard(college, actor=None, owner=True)
         return
 
-    st.markdown("### 🏫 All colleges")
-    st.caption("Select a college to open its dedicated dashboard. College data is shown only inside that college's workspace.")
+    with st.popover("🏛️  Institution Hub", use_container_width=True):
+        st.caption("ORINNCO OWNER WORKSPACE")
+        st.markdown("**Institution Hub**")
+        st.write("Manage and access all institution workspaces from one place.")
+        st.caption(f"{len(rows)} institution workspace(s) available.")
+
+    st.caption("Select a college below to open its dedicated dashboard. College data is shown only inside that college's workspace.")
     if not rows:
         st.info("No colleges yet. They appear here as soon as a college buys College Premium.")
         return

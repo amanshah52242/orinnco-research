@@ -220,7 +220,7 @@ const Tutor = (() => {
   let steps = [], i = 0, voice = true, idle = null, lastSaid = '', lastFb = ['', ''];
   // ---------- exam mode: ?exam=1 (or window.name for pages without an address). No hints, mistakes are recorded ----------
   const web = /^https?:/.test(location.protocol);
-  const EXAM = (() => { try { return web ? new URLSearchParams(location.search).get('exam') === '1' : /orn_exam/.test(window.name || ''); } catch (e) { return false; } })();
+  const EXAM = (() => { try { return window.__ASSESSMENT === true || (web ? new URLSearchParams(location.search).get('exam') === '1' : /orn_exam/.test(window.name || '')); } catch (e) { return false; } })();
   window.__EXAMON = EXAM; window.__EXAMFINISHED = false; if (EXAM) document.body.classList.add('exam');
   const ex = {t0: 0, log: [], miss: {}, over: false};
   const secs = () => ex.t0 ? Math.round((performance.now() - ex.t0) / 1000) : 0;

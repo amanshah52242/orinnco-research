@@ -130,7 +130,9 @@ def _country_for_ip(ip):
         if currency not in SUPPORTED_CURRENCIES:
             currency = COUNTRY_CURRENCY.get(code, "INR")
         if currency not in SUPPORTED_CURRENCIES:
-            return "IN", "INR"
+            # Preserve the detected foreign country even when its currency cannot be
+            # charged directly; checkout will use the international INR list price.
+            return code or "IN", "INR"
         return code or "IN", currency
     except Exception:
         return "IN", "INR"

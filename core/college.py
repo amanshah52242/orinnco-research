@@ -879,7 +879,7 @@ def submit_result(assignment, test_name, sample, values, res, note="", assessmen
                if assessment.get("source") == "browser_action_exam_verified" else []
            )),
            "note": ((note or "").strip() + (
-               "\\n\\nORINNCO machine assessment: " +
+               "\n\nORINNCO machine assessment: " +
                f"{assessment.get('accuracy')}% accuracy; {assessment.get('steps_completed')}/{assessment.get('steps_total')} correct actions; " +
                f"{assessment.get('mistakes', 0)} recorded mistakes; {assessment.get('safety_mistakes', 0)} safety mistakes; " +
                f"{assessment.get('elapsed', 0)} seconds."

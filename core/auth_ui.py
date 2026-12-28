@@ -201,12 +201,12 @@ def render_auth_forms(prefix="auth"):
     """Sign in / Create account / Forgot password tabs. Returns nothing; reruns the app after a login."""
     st.markdown(AUTH_CSS, unsafe_allow_html=True)
     # Links from orinnco.com open the right form at once: ?auth=signup or ?auth=login
-    tab_names = ["Sign in", "Create free account", "Forgot password"]
-    wanted = {"signup": "Create free account", "login": "Sign in"}.get(str(st.query_params.get("auth", "")).lower())
+    tab_names = ["Sign in", "Create free account", "Forgot password", "Join your college"]
+    wanted = {"signup": "Create free account", "login": "Sign in", "join": "Join your college"}.get(str(st.query_params.get("auth", "")).lower())
     try:
-        login_tab, signup_tab, reset_tab = st.tabs(tab_names, default=wanted)
+        login_tab, signup_tab, reset_tab, join_tab = st.tabs(tab_names, default=wanted)
     except TypeError:  # older Streamlit without default
-        login_tab, signup_tab, reset_tab = st.tabs(tab_names)
+        login_tab, signup_tab, reset_tab, join_tab = st.tabs(tab_names)
 
     with login_tab:
         render_login_cat(password_mode=bool(st.session_state.get(f"{prefix}_login_password", "")))
@@ -254,13 +254,7 @@ def render_auth_forms(prefix="auth"):
                                      help="At least 8 characters, with letters and numbers.", autocomplete="new-password")
             confirm = st.text_input("Confirm password", type="password", key=f"{prefix}_signup_confirm",
                                     autocomplete="new-password")
-            st.markdown("**Joining through your college?**")
-            college_code = st.text_input("College joining code (optional)", key=f"{prefix}_signup_college_code",
-                                         value=(st.query_params.get("join") or "")[:12],
-                                         placeholder="Enter the 8-character code shared by your college", max_chars=12)
-            roll_no = st.text_input("College roll number (optional)", key=f"{prefix}_signup_roll_no",
-                                    placeholder="e.g. 21BMLT045", max_chars=40)
-            st.caption("Already have an ORINNCO account? Sign in first, then open Institutions → Join your college.")
+            st.caption("Joining a college? Use the separate **Join your college** tab after signing in.")
             agree = st.checkbox("I agree to the Terms & Conditions and Privacy Policy", key=f"{prefix}_signup_agree")
             submitted = st.form_submit_button("Create free account", type="primary", width="stretch")
         if submitted:
@@ -275,18 +269,12 @@ def render_auth_forms(prefix="auth"):
                 problem = "This email address does not look right. Please check it."
             else:
                 problem = password_problem(password, confirm)
-            if not problem and bool(college_code.strip()) != bool(roll_no.strip()):
-                problem = "To join a college, enter both the college code and your roll number."
             if not problem and not agree:
                 problem = "Please tick the box to agree to the Terms and Privacy Policy."
             if problem:
                 st.warning(problem)
             else:
                 try:
-                    if college_code.strip() and roll_no.strip():
-                        st.session_state["pending_college_join"] = {
-                            "code": college_code.strip(), "roll_no": roll_no.strip()
-                        }
                     with st.spinner("Creating your account..."):
                         user, session = sign_up(email, password, full_name, institution)
                     if session is not None:
@@ -306,6 +294,36 @@ def render_auth_forms(prefix="auth"):
         if st.session_state.get(f"{prefix}_signup_sent"):
             _resend_box(prefix + "_su", st.session_state[f"{prefix}_signup_sent"])
         st.markdown('<p class="orinnco-auth-note">Free forever plan. No card needed.</p>', unsafe_allow_html=True)
+
+    with join_tab:
+        st.subheader("🎓 Join your college")
+        st.caption("Connect your ORINNCO account to your college using the joining details shared by your institution.")
+        if not st.session_state.get("sb_user"):
+            st.info("Please sign in to your ORINNCO account first. Then return here to join your college.")
+        else:
+            with st.form(f"{prefix}_college_join_form"):
+                college_code = st.text_input("College joining code", key=f"{prefix}_college_join_code",
+                                             value=(st.query_params.get("join") or "")[:12],
+                                             placeholder="Enter the code shared by your college", max_chars=12)
+                roll_no = st.text_input("College roll number", key=f"{prefix}_college_join_roll",
+                                        placeholder="e.g. 21BMLT045", max_chars=40)
+                join_submitted = st.form_submit_button("Join your college", type="primary", width="stretch")
+            if join_submitted:
+                if not college_code.strip() or not roll_no.strip():
+                    st.warning("Please enter both your college joining code and roll number.")
+                else:
+                    try:
+                        from core import college as C
+                        with st.spinner("Connecting your college account..."):
+                            college = C.join_with_code(college_code.strip(), roll_no.strip())
+                        st.success(f"🎓 Your account is now linked to {college['name']}. Open My college to continue.")
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(friendly_error(exc, "join your college"))
+        st.divider()
+        st.markdown("**🏫 College / Institution portal**")
+        st.write("Colleges and institutions can explore ORINNCO's institutional workspace, manage student access and use academic features through a Premium institutional plan.")
+        st.caption("The college dashboard becomes active after the institution's Premium plan is purchased.")
 
     with reset_tab:
         with st.form(f"{prefix}_reset_form"):

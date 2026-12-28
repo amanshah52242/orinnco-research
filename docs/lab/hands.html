@@ -114,7 +114,7 @@
   @keyframes pulse{50%{box-shadow:0 0 0 3px rgba(251,191,36,.55)}}
   #tutor{max-height:280px}
   /* Exam integrity: never show guided demo/auto controls during assessment. */
-  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice, body.exam #reset{display:none!important}
+  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice, body.exam #reset, body.exam #tsubmit{display:none!important}
   body.exam #xbar button{display:none!important}
   #why{margin-top:6px;font-size:11.5px;color:#94a3b8}
   #res{display:none;position:absolute;left:50%;top:12px;transform:translateX(-50%);width:330px;max-height:calc(100% - 40px);overflow:auto;
@@ -132,7 +132,7 @@
     #actbox .lab{margin-top:2px} .acts{grid-template-columns:1fr 1fr 1fr} .acts button{font-size:10.5px!important;padding:5px!important}
     #tutor{max-height:27%} }
 </style>
-
+<script>window.__ASSESSMENT = false;</script>
 <div id="wrap"><div id="ui"><h4 id="mname"></h4><div id="mcat" class="set"></div>
  <div class="lab">1 · Sample / task</div><select id="smp"></select>
  <div id="proto" class="proto"></div>
@@ -242,7 +242,7 @@ const Tutor = (() => {
   let steps = [], i = 0, voice = true, idle = null, lastSaid = '', lastFb = ['', ''];
   // ---------- exam mode: ?exam=1 (or window.name for pages without an address). No hints, mistakes are recorded ----------
   const web = /^https?:/.test(location.protocol);
-  const EXAM = (() => { try { return web ? new URLSearchParams(location.search).get('exam') === '1' : /orn_exam/.test(window.name || ''); } catch (e) { return false; } })();
+  const EXAM = (() => { try { return window.__ASSESSMENT === true || (web ? new URLSearchParams(location.search).get('exam') === '1' : /orn_exam/.test(window.name || '')); } catch (e) { return false; } })();
   window.__EXAMON = EXAM; window.__EXAMFINISHED = false; if (EXAM) document.body.classList.add('exam');
   const ex = {t0: 0, log: [], miss: {}, over: false};
   const secs = () => ex.t0 ? Math.round((performance.now() - ex.t0) / 1000) : 0;
@@ -1053,8 +1053,16 @@ document.querySelectorAll('#acts button').forEach(b => b.onclick = () => press(b
 const btn = a => document.querySelector(`#acts button[data-act="${a}"]`);
 function unhl() { document.querySelectorAll('#acts button.hl').forEach(b => b.classList.remove('hl')); }
 
+function emitAssessment(payload) {
+  if (!CFG.assessment) return;
+  try { window.parent.postMessage({type: 'orinnco_lab_event', payload: Object.assign({
+    machine: CFG.id, sample: smp.value, settings: Object.assign({}, vals),
+    elapsed: t0 ? Math.round((performance.now() - t0) / 1000) : 0
+  }, payload)}, '*'); } catch (e) {}
+}
 function mistake(t) {
   mistakes++; wrongHere++; Tutor.wrong(t);
+  emitAssessment({kind: 'mistake', step_index: cur, mistakes, detail: String(t).slice(0, 240)});
   if (!window.__EXAMON && wrongHere >= 2 && cur < CFG.steps.length) { unhl(); const b = btn(CFG.steps[cur].act); if (b) b.classList.add('hl'); }
 }
 function settingsOk(act) {
@@ -1089,7 +1097,9 @@ function press(act) {
   (A[act] || A.set)();
   if (act === 'start') { started = true; if (XT.onStart) XT.onStart(vals); }
   if (act === 'load') smp.disabled = true;
+  const completedIndex = cur;
   done[cur] = true; cur++; wrongHere = 0; unhl();
+  emitAssessment({kind: 'step', step_index: completedIndex, action: act, mistakes});
   const b = btn(act); if (b) { b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 900); }
   msg(`<b>Step ${cur}:</b> ${st.text}` + (st.why ? `<div id="why">Why: ${st.why}</div>` : ''));
   if (act === 'read') showResult();
@@ -1107,6 +1117,7 @@ function showResult() {
 }
 function finish() {
   const secs = Math.round((performance.now() - t0) / 1000), mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
+  emitAssessment({kind: 'finish', steps: CFG.steps.length, mistakes, elapsed: secs});
   const off = XT.real && shown && shown !== H.results[smp.value];
   const grade = off ? '🔎 The steps were right, but a setting was not. Read the note above, correct it and repeat.' : mistakes === 0 ? '🏆 Excellent, no mistakes!' : mistakes <= 2 ? '👍 Good, a few mistakes.' : '🔁 Practise again to make fewer mistakes.';
   if (window.__EXAMON) { if (XT.onFinish) XT.onFinish(mistakes); S.power = false; return; }   // exam mode: the tutor shows the exam result

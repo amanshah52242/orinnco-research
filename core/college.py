@@ -681,6 +681,59 @@ def join_with_code(code, roll_no=""):
 
 
 # ------------------------------------------------------------------ homework and classwork
+def notify_user(user_id, college_id, title, message, kind="general", link=""):
+    """Create a private in-app notification for one ORINNCO college member."""
+    if not user_id:
+        return
+    try:
+        _db().table("college_notifications").insert({
+            "user_id": user_id, "college_id": college_id, "title": str(title)[:140],
+            "message": str(message)[:500], "kind": str(kind)[:40],
+            "link": str(link)[:200] or None
+        }).execute()
+    except Exception as exc:
+        log.warning("notification could not be saved: %s", exc)
+
+
+def notify_college(college_id, title, message, kind="general", role=None, class_name=None, exclude_user_id=None):
+    """Notify matching college members, optionally filtered by role/class."""
+    try:
+        people = list_members(college_id)
+        for person in people:
+            if not person.get("user_id") or person.get("user_id") == exclude_user_id:
+                continue
+            if role and person.get("role") != role:
+                continue
+            if class_name and (person.get("class_name") or "").strip().lower() != class_name.strip().lower():
+                continue
+            notify_user(person["user_id"], college_id, title, message, kind)
+    except Exception as exc:
+        log.warning("college notifications could not be sent: %s", exc)
+
+
+def list_notifications(user_id, limit=30):
+    try:
+        return _rows(_db().table("college_notifications").select("*").eq("user_id", user_id)
+                     .order("created_at", desc=True).limit(limit))
+    except Exception as exc:
+        log.warning("notifications could not be loaded: %s", exc)
+        return []
+
+
+def unread_notifications_count(user_id):
+    return sum(1 for item in list_notifications(user_id, 100) if not item.get("read_at"))
+
+
+def mark_notification_read(notification_id, user_id):
+    _db().table("college_notifications").update({"read_at": _now().isoformat()}) \
+        .eq("id", notification_id).eq("user_id", user_id).execute()
+
+
+def mark_all_notifications_read(user_id):
+    _db().table("college_notifications").update({"read_at": _now().isoformat()}) \
+        .eq("user_id", user_id).is_("read_at", "null").execute()
+
+
 def create_assignment(college, kind, title, instructions="", machine_id=None, machine_name=None, class_name="",
                       due_at=None, by=""):
     if kind not in KIND_LABELS:
@@ -697,7 +750,11 @@ def create_assignment(college, kind, title, instructions="", machine_id=None, ma
     row = {"college_id": college["id"], "kind": kind, "title": title[:150], "instructions": (instructions or "").strip()[:3000] or None,
            "machine_id": machine_id or None, "machine_name": (machine_name or None) and machine_name[:120],
            "class_name": (class_name or "").strip()[:80] or None, "due_at": due, "status": "open", "created_by": (by or "")[:150] or None}
-    return _rows(_db().table("college_assignments").insert(row))[0]
+    created = _rows(_db().table("college_assignments").insert(row))[0]
+    notify_college(college["id"], f"New {kind}: {title[:100]}",
+                   (instructions or "A new assignment has been posted.")[:450],
+                   kind="assignment", role="student", class_name=row.get("class_name"))
+    return created
 
 
 def list_assignments(college_id, status=None):
@@ -711,6 +768,15 @@ def set_assignment_status(college, assignment_id, status):
     if status not in ("open", "closed"):
         raise CollegeError("Unknown status.")
     _db().table("college_assignments").update({"status": status}).eq("id", assignment_id).eq("college_id", college["id"]).execute()
+    try:
+        assignment = next((a for a in list_assignments(college["id"]) if a.get("id") == assignment_id), None)
+        if assignment:
+            notify_college(college["id"], "Assignment updated",
+                           f"{assignment.get('title') or 'Assignment'} was {status}.",
+                           kind="assignment", role="student",
+                           class_name=assignment.get("class_name"))
+    except Exception as exc:
+        log.warning("assignment status notification failed: %s", exc)
 
 
 def delete_assignment(college, assignment_id):
@@ -787,6 +853,9 @@ def submit_result(assignment, test_name, sample, values, res, note=""):
            "submitted_at": _now().isoformat(), "grade": None, "feedback": None, "reviewed_at": None}
     _db().table("assignment_submissions").upsert(row, on_conflict="assignment_id,user_id").execute()
     st.session_state.pop("college_pending_cache", None)
+    notify_college(assignment["college_id"], "New student submission",
+                   f"A student submitted: {assignment.get('title') or 'Assignment'}",
+                   kind="submission", role=None)
     log_activity("submission", assignment.get("machine_id"), assignment["title"])
 
 
@@ -813,9 +882,14 @@ def list_submissions(college_id, assignment_id=None):
 
 
 def review_submission(college, submission_id, grade="", feedback=""):
+    rows = _rows(_db().table("assignment_submissions").select("user_id,assignment_id").eq("id", submission_id).eq("college_id", college["id"]).limit(1))
     _db().table("assignment_submissions").update({
         "grade": (grade or "").strip()[:20] or None, "feedback": (feedback or "").strip()[:2000] or None,
         "reviewed_at": _now().isoformat()}).eq("id", submission_id).eq("college_id", college["id"]).execute()
+    if rows:
+        notify_user(rows[0].get("user_id"), college["id"], "Your assignment was reviewed",
+                    f"Grade: {(grade or 'Not specified')[:20]}. Feedback: {(feedback or 'Open your college workspace to view feedback.')[:350]}",
+                    kind="feedback")
 
 
 # ------------------------------------------------------------------ activity

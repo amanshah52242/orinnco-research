@@ -792,7 +792,16 @@ def _dashboard(college, actor, owner):
     with nav_col:
         with st.popover("☰  College Dashboard", use_container_width=True):
             st.caption("COLLEGE WORKSPACE")
-            st.radio("Open section", names, key=menu_key, label_visibility="collapsed")
+            for item_index, item in enumerate(names):
+                active = st.session_state[menu_key] == item
+                if st.button(
+                    ("✓  " if active else "") + item,
+                    key=f"cp_nav_{college['id']}_{item_index}",
+                    type="primary" if active else "secondary",
+                    use_container_width=True,
+                ):
+                    st.session_state[menu_key] = item
+                    st.rerun()
     with identity_col:
         st.markdown(
             f'<div class="ce-section-head"><div><h3>🏫 {_esc(college["name"])}</h3>'
@@ -813,14 +822,72 @@ def _dashboard(college, actor, owner):
     elif selected == "📈 Activity":
         _activity_tab(members, activity)
     elif selected == "👥 Admins":
-        st.dataframe(pd.DataFrame([{"Role": ROLE_LABELS[m["role"]], "Name": m.get("full_name") or "", "Email": m["email"],
-                                    "Joined": "Yes" if m.get("user_id") else "Invited (not logged in yet)"} for m in admins]),
-                     hide_index=True, width="stretch")
-        st.caption("Each college has two admins: one Dean and one HOD or Lab instructor. "
-                   + ("Change them in Owner controls above." if owner else "To change an admin, write to hello@orinnco.com."))
+        _admins_tab(college, admins, owner=owner, actor=actor)
     elif selected == "🏛️ College profile":
         _college_profile(college, owner=owner, actor=actor)
 
+
+
+def _admins_tab(college, admins, owner=False, actor=None):
+    """Manage college leadership without exposing or storing account passwords."""
+    st.markdown("### 👥 College administrators")
+    st.caption("Manage the Dean and second administrator (HOD / Lab Instructor). Password changes use secure email reset links.")
+    rows = [{"Role": ROLE_LABELS[m["role"]], "Name": m.get("full_name") or "",
+             "Email": m["email"], "Account": "Active" if m.get("user_id") else "Invitation pending"}
+            for m in admins]
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    else:
+        st.info("No college administrators have been assigned yet.")
+
+    can_manage = owner or bool(actor and actor.get("role") in ADMIN_ROLES)
+    if not can_manage:
+        st.info("Only an authorised college administrator can manage leadership accounts.")
+        return
+
+    st.markdown("#### Change / replace an administrator")
+    dean = next((m for m in admins if m["role"] == "dean"), {})
+    second = next((m for m in admins if m["role"] in ("hod", "lab_instructor")), {})
+    with st.form(f"cp_leadership_form_{college['id']}"):
+        st.markdown("**Dean**")
+        c1, c2 = st.columns(2)
+        dean_name = c1.text_input("Dean name", value=dean.get("full_name") or "", key=f"cp_dean_name_{college['id']}")
+        dean_email = c2.text_input("Dean email", value=dean.get("email") or "", key=f"cp_dean_email_{college['id']}")
+        st.markdown("**Second administrator**")
+        c3, c4, c5 = st.columns([1, 1.5, 1.5])
+        second_role = c3.selectbox("Position", ["hod", "lab_instructor"],
+                                   index=0 if second.get("role", "hod") == "hod" else 1,
+                                   format_func=ROLE_LABELS.get, key=f"cp_second_role_{college['id']}")
+        second_name = c4.text_input("HOD / Instructor name", value=second.get("full_name") or "",
+                                    key=f"cp_second_name_{college['id']}")
+        second_email = c5.text_input("HOD / Instructor email", value=second.get("email") or "",
+                                     key=f"cp_second_email_{college['id']}")
+        save = st.form_submit_button("Save leadership changes", type="primary", width="stretch")
+    if save:
+        try:
+            if dean_email.strip():
+                C.set_admin(college, "dean", dean_email.strip(), dean_name.strip(), by=_me().get("email", ""))
+            if second_email.strip():
+                C.set_admin(college, second_role, second_email.strip(), second_name.strip(), by=_me().get("email", ""))
+            st.success("Leadership details updated. Replaced administrators lose access to this college.")
+            st.rerun()
+        except CollegeError as exc:
+            st.warning(str(exc))
+        except Exception as exc:
+            st.error(f"Could not update administrators: {str(exc)[:180]}")
+
+    st.markdown("#### Password reset")
+    st.caption("Send a secure reset link to an administrator's registered email. Passwords are never visible to college staff.")
+    for m in admins:
+        left, right = st.columns([3, 1])
+        left.markdown(f"**{ROLE_LABELS[m['role']]}**  \n{m['email']}")
+        if right.button("Send reset link", key=f"cp_pw_reset_{college['id']}_{m['id']}",
+                        disabled=not bool(m.get("user_id")), use_container_width=True):
+            try:
+                C._db().auth.reset_password_email(m["email"])
+                st.success(f"Password reset link requested for {m['email']}.")
+            except Exception as exc:
+                st.error(f"Could not send reset link: {str(exc)[:180]}")
 
 
 def _college_profile(college, owner=False, actor=None):

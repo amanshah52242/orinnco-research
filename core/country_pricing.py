@@ -167,18 +167,22 @@ def foreign_currency_enabled():
 
 
 def pricing_context():
-    """Resolve country/currency on the server; safe INR fallback if lookup or FX fails."""
-    if not foreign_currency_enabled():
-        return dict(INDIA)
+    """Resolve country on the server; fall back to INR without losing the country tier."""
     ip = _client_ip()
     country_hint = st.session_state.get("pricing_country_hint")
     if country_hint:
-        country, currency = country_hint, COUNTRY_CURRENCY.get(country_hint, "INR")
+        country = country_hint
+        currency = COUNTRY_CURRENCY.get(country_hint, "INR")
     else:
         country, currency = _country_for_ip(ip)
+
+    # If international currency checkout is paused/disabled, still retain the
+    # visitor's country so foreign users see the international INR list price.
+    if not foreign_currency_enabled():
+        return {"country": country, "currency": "INR", "rate": 1.0}
+
     if currency not in SUPPORTED_CURRENCIES:
         currency = "INR"
-        country = "IN"
     rate = 1.0
     if currency != "INR":
         try:
@@ -186,7 +190,8 @@ def pricing_context():
             if not math.isfinite(rate) or rate <= 0:
                 raise ValueError("Invalid FX rate")
         except Exception:
-            country, currency, rate = "IN", "INR", 1.0
+            # Keep the detected country and use its international INR list price.
+            currency, rate = "INR", 1.0
     return {"country": country, "currency": currency, "rate": rate}
 
 def _rounded_local_price(base_inr, country, currency, rate, kind=None):

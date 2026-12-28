@@ -431,7 +431,7 @@ const A = {
 const done = CFG.steps.map(() => false);
 let cur = 0, autoOn = false, autoT = 0;
 function doStep(k) {
-  if (k >= CFG.steps.length) return;
+  if ((window.__EXAMON && window.__EXAMFINISHED) || k >= CFG.steps.length) return;
   const st = CFG.steps[k]; (A[st.act] || A.set)(); done[k] = true; cur = k + 1;
   msg(`<b>Step ${k + 1}:</b> ${st.text}` + (st.why ? `<div id="why">Why: ${st.why}</div>` : ''));
   Tutor.check(st.why ? 'Done. ' + st.why : undefined);

@@ -279,8 +279,8 @@ def run_pending_action():
 # ------------------------------------------------------------------
 # Search
 # ------------------------------------------------------------------
-def search_items(user, is_admin):
-    """Every feature a person can search for: (label, target)."""
+def search_items(user, is_admin, college_role=None):
+    """Every feature a person can search for, filtered by their account role."""
     from core.billing import PLANS
     from core import billing
     items = [("🏠 Dashboard · all tools", ("page", HOME))]
@@ -307,11 +307,13 @@ def search_items(user, is_admin):
     items += [
         (f"💎 Plans & pricing · Student ₹{PLANS['student_year']['price']}/year · Researcher ₹{PLANS['researcher_year']['price']}/year",
          ("page", "pricing.py")),
-        ("🏛️ Institutional Hub · colleges, universities, agreements", ("page", "institutional.py")),
         ("🧪 University Demonstration · microscopy, imaging & spectrophotometry", ("page", "app_pages/University_Demonstration.py")),
         ("✅ Verify a certificate · Plans", ("page", "pricing.py")),
         ("⚖️ Privacy, terms & refund policy · Legal", ("page", "legal.py")),
     ]
+    if user and college_role in ("owner", "admin", "student"):
+        label = {"owner": "🏫 All colleges", "admin": "🏫 My college", "student": "🏫 My College"}[college_role]
+        items.append((f"{label} · Institutional workspace", ("page", "institutional.py")))
     if user:
         items += [
             ("👤 My profile · name, photo", ("profile", "Overview")),
@@ -472,7 +474,14 @@ def render_topbar():
     apply_fx_css()
     user = st.session_state.get("sb_user")
     is_admin = bool(user) and looks_like_admin()
-    items = search_items(user, is_admin)
+    college_role = None
+    if user:
+        try:
+            from core.college_ui import role as college_access_role
+            college_role = college_access_role()
+        except Exception:
+            college_role = None
+    items = search_items(user, is_admin, college_role=college_role)
     unread_notifications = 0
     if user:
         try:
@@ -515,11 +524,11 @@ def render_topbar():
             if st.button("🔔", key="topbar_notifications", help=f"Notifications · {unread_notifications} unread"):
                 open_target(("page", "app_pages/Notifications.py"))
 
-        if user:
-            # Keep institutional navigation inside the signed-in workspace, not on the login screen.
+        if user and college_role in ("owner", "admin", "student"):
+            # Students get only their own workspace; no public directory is exposed.
             from core.college_ui import header_label
-            label, tip = header_label() or ("🏛️ Institutional Hub", "Institutional Hub: plans and agreements for colleges")
-            if st.button(label, key="topbar_institutional", help=tip):
+            label, tip = header_label()
+            if label and st.button(label, key="topbar_institutional", help=tip):
                 open_target(("page", "institutional.py"))
 
         if user:

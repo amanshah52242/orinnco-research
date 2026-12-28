@@ -8,7 +8,6 @@ import hashlib
 import json
 import time
 import uuid
-import uuid
 
 import pandas as pd
 import streamlit as st

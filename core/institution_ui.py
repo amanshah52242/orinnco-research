@@ -94,20 +94,41 @@ def render_page():
         CU.render_join(code)
         return
     if who:
-        views = {"owner": ["🏫 Colleges", "📄 Agreements", "🌐 Public page"], "admin": ["📊 Dashboard", "📄 Agreement & payments"], "student": []}[who]
-        view = (st.segmented_control("View", views, default=views[0], key="inst_view", label_visibility="collapsed") or views[0]) if views else ""
-        if view == "📄 Agreements":
-            render_admin((st.session_state.get("sb_user") or {}).get("email", "ORINNCO"))
-            return
-        if view == "📄 Agreement & payments":
-            if not _my_agreements((st.session_state.get("sb_user") or {}).get("email")):
-                st.info(f"No agreement is saved for your email. To renew, press the button below or write to {billing.support_email()}.")
-            context = country_pricing.pricing_context()
-            _calculator_and_form(context, billing.college_seat_price(context), st.session_state.get("sb_user") or {})
-            return
-        if view != "🌐 Public page":
-            CU.render_dashboard(who)
-            return
+        if who == "owner":
+            owner_views = ["🏫 All colleges", "📋 Records", "📈 Activity across ORINNCO",
+                           "⚙️ Owner controls", "📄 Agreements", "🌐 Public page"]
+            menu_key = "inst_owner_main_menu"
+            if menu_key not in st.session_state:
+                st.session_state[menu_key] = "🏫 All colleges"
+            left, right = st.columns([5, 1.5], vertical_alignment="center")
+            with left:
+                st.markdown("### ORINNCO Institutional Control Center")
+                st.caption("Owner workspace · Manage institutions, agreements and platform activity.")
+            with right:
+                with st.popover("☰  Owner Menu", use_container_width=True):
+                    st.caption("OWNER WORKSPACE")
+                    st.radio("Open section", owner_views, key=menu_key, label_visibility="collapsed")
+            view = st.session_state[menu_key]
+            if view == "📄 Agreements":
+                render_admin((st.session_state.get("sb_user") or {}).get("email", "ORINNCO"))
+                return
+            if view == "🌐 Public page":
+                pass
+            else:
+                CU.render_dashboard(who, owner_section=view)
+                return
+        else:
+            views = ["📊 Dashboard", "📄 Agreement & payments"] if who == "admin" else []
+            view = (st.segmented_control("View", views, default=views[0], key="inst_view", label_visibility="collapsed") or views[0]) if views else ""
+            if view == "📄 Agreement & payments":
+                if not _my_agreements((st.session_state.get("sb_user") or {}).get("email")):
+                    st.info(f"No agreement is saved for your email. To renew, press the button below or write to {billing.support_email()}.")
+                context = country_pricing.pricing_context()
+                _calculator_and_form(context, billing.college_seat_price(context), st.session_state.get("sb_user") or {})
+                return
+            if who == "admin":
+                CU.render_dashboard(who)
+                return
 
     context = country_pricing.pricing_context()
     rate = billing.college_seat_price(context)

@@ -221,7 +221,7 @@ const Tutor = (() => {
   // ---------- exam mode: ?exam=1 (or window.name for pages without an address). No hints, mistakes are recorded ----------
   const web = /^https?:/.test(location.protocol);
   const EXAM = (() => { try { return web ? new URLSearchParams(location.search).get('exam') === '1' : /orn_exam/.test(window.name || ''); } catch (e) { return false; } })();
-  window.__EXAMON = EXAM; if (EXAM) document.body.classList.add('exam');
+  window.__EXAMON = EXAM; window.__EXAMFINISHED = false; if (EXAM) document.body.classList.add('exam');
   const ex = {t0: 0, log: [], miss: {}, over: false};
   const secs = () => ex.t0 ? Math.round((performance.now() - ex.t0) / 1000) : 0;
   const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -241,7 +241,7 @@ const Tutor = (() => {
   addEventListener('pointerdown', () => { if (EXAM && !ex.t0 && !ex.over) ex.t0 = performance.now(); }, {capture: true});
   if (EXAM) setInterval(() => { if (!ex.over) $('tclock').textContent = '⏱ ' + mmss(secs()); }, 500);
   function examEnd() {
-    if (!EXAM || ex.over || !steps.length) return; ex.over = true; clearTimeout(idle);
+    if (!EXAM || ex.over || !steps.length) return; ex.over = true; window.__EXAMFINISHED = true; clearTimeout(idle);
     const total = steps.length, missed = total - i, time = secs();
     let pts = 0; for (let k = 0; k < i; k++) if (!ex.miss[k]) pts++;
     const n = t => ex.log.filter(e => e.type === t).length, safety = n('safety_violation');

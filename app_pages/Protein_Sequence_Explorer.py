@@ -19,6 +19,9 @@ st.set_page_config(
 st.title("🧬 Protein Sequence Explorer")
 st.caption("Retrieve, explore and export real protein sequences from UniProt.")
 
+from core.billing import require_research_access  # noqa: E402
+require_research_access("Protein Sequence Explorer")
+
 st.markdown("""
 <style>
 .stApp {

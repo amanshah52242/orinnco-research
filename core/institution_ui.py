@@ -129,7 +129,7 @@ def render_page():
                 st.markdown("### ORINNCO Institutional Control Center")
                 st.caption("Owner workspace · Manage institutions, agreements and platform activity.")
             with right:
-                with st.popover("☰  Owner Menu", use_container_width=True):
+                with st.popover("☰  Owner Menu", use_container_width=False):
                     st.caption("OWNER WORKSPACE")
                     st.radio("Open section", owner_views, key=menu_key, label_visibility="collapsed")
             view = st.session_state[menu_key]

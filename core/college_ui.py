@@ -108,6 +108,8 @@ CSS = """
 .ce-muted { color: #94a3b8; font-size: 12.5px; }
 
 def _notifications_panel(user_id):
+    if not user_id:
+        return
     notices = C.list_notifications(user_id, limit=25)
     unread = [n for n in notices if not n.get("read_at")]
     with st.expander(f"🔔 Notifications · {len(unread)} unread", expanded=bool(unread)):

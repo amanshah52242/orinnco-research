@@ -1689,6 +1689,7 @@ def render_submit_box(m, data, prefix):
                 C.submit_result(
                     tasks[i][0], data.get("test"), data.get("sample"), data.get("values"), data["res"], note,
                     assessment={
+                        **(data.get("assessment") or {}),
                         "source": data.get("assessment_source"),
                         "machine_id": data.get("machine_id"),
                         "run_id": data.get("run_id"),

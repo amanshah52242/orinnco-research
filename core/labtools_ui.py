@@ -7,6 +7,7 @@ why), details and specifications, and a buy / enquiry form (Laboratory Equipment
 import json
 import time
 import uuid
+import uuid
 
 import pandas as pd
 import streamlit as st
@@ -454,8 +455,190 @@ def _saved_tab(m, prefix):
                     st.error("Could not delete. Please try again.")
 
 
+def _verify_action_assessment(m, ti, events):
+    """Validate the browser-reported action sequence against the server's machine protocol."""
+    from core import labtools_hands, labtools_sim as sim
+    from core.labtools_tests import tests_for
+
+    tests = tests_for(m)
+    if ti < 0 or ti >= len(tests):
+        return None, "Invalid practical selection."
+    test_label, vm = tests[ti]
+    setup = sim.setup(vm)
+    hands = labtools_hands.hands_data(m["id"], ti)
+    steps = hands["steps"]
+    if not isinstance(events, list):
+        return None, "No machine action record has reached the server yet."
+
+    step_events, mistake_events = [], []
+    finish = None
+    sample = None
+    invalid = None
+    for event in events:
+        if not isinstance(event, dict) or event.get("machine") != m["id"]:
+            invalid = "The machine event could not be verified."
+            break
+        kind = event.get("kind")
+        event_sample = event.get("sample")
+        if event_sample not in hands["samples"]:
+            invalid = "The practical sample is invalid."
+            break
+        if sample is None:
+            sample = event_sample
+        elif sample != event_sample:
+            invalid = "The sample was changed during the practical. Restart the assessment."
+            break
+        if kind == "step":
+            idx = event.get("step_index")
+            if not isinstance(idx, int) or idx != len(step_events) or idx >= len(steps):
+                invalid = "The machine actions were not completed in the required order. Restart the assessment."
+                break
+            if event.get("action") != steps[idx]["act"]:
+                invalid = "A machine action did not match the required protocol step."
+                break
+            step_events.append(event)
+        elif kind == "mistake":
+            mistake_events.append(event)
+        elif kind == "finish":
+            if finish is not None:
+                invalid = "Duplicate assessment completion event."
+                break
+            finish = event
+        else:
+            invalid = "Unknown machine assessment event."
+            break
+    if invalid:
+        return None, invalid
+    if finish is None:
+        return {"progress": len(step_events), "total": len(steps)}, None
+    if len(step_events) != len(steps) or finish.get("steps") != len(steps):
+        return None, "The practical is incomplete. Every machine action must be performed in sequence."
+    if finish.get("mistakes") != len(mistake_events):
+        return None, "The assessment event log is incomplete. Restart and repeat the practical."
+    elapsed = int(finish.get("elapsed") or 0)
+    if elapsed < max(10, len(steps) * 2):
+        return None, "The practical was completed too quickly to verify. Restart and perform each action carefully."
+
+    values = finish.get("settings")
+    if not isinstance(values, dict):
+        return None, "The machine settings could not be verified."
+    target = hands["targets"].get(sample, {})
+    accuracy = 100
+    step_mistakes = {e.get("step_index") for e in mistake_events}
+    accuracy = round(100 * (len(steps) - len(step_mistakes.intersection(set(range(len(steps)))))) / max(1, len(steps)))
+    for param in hands["params"]:
+        key = param["key"]
+        actual, expected = values.get(key), target.get(key)
+        if param["type"] == "select":
+            if actual != expected:
+                return None, f"Incorrect setting: {param['label']}. Match the sample protocol and restart the assessment."
+        else:
+            try:
+                tolerance = max(float(param.get("step") or 1), (float(param["hi"]) - float(param["lo"])) * 0.015) + 1e-9
+                if abs(float(actual) - float(expected)) > tolerance:
+                    return None, f"Incorrect setting: {param['label']}. Match the sample protocol and restart the assessment."
+            except (TypeError, ValueError):
+                return None, f"Could not verify the {param['label']} setting."
+
+    safety_words = ("unsafe", "never ", "danger", "safety", "scald", "unbalanced", "high voltage", "hot ", "without gloves")
+    safety_mistakes = sum(
+        1 for e in mistake_events
+        if any(word in str(e.get("detail", "")).lower() for word in safety_words)
+    )
+    if accuracy < 80 or safety_mistakes:
+        return {"progress": len(steps), "total": len(steps), "accuracy": accuracy,
+                "mistakes": len(mistake_events), "safety_mistakes": safety_mistakes,
+                "elapsed": elapsed}, "Assessment not passed. You need at least 80% accuracy and zero safety mistakes. Restart to try again."
+
+    return {
+        "test_label": test_label, "vm": vm, "setup": setup, "sample": sample, "values": values,
+        "accuracy": accuracy, "steps_total": len(steps), "steps_completed": len(step_events),
+        "mistakes": len(mistake_events), "safety_mistakes": safety_mistakes,
+        "elapsed": elapsed, "event_log": [
+            {"step": int(e.get("step_index", -1)) + 1, "action": str(e.get("action", ""))}
+            for e in step_events
+        ],
+    }, None
+
+
+def _assigned_practical(m, prefix, tasks):
+    """College students with an open task must use the action-verified assessment flow."""
+    from core import labtools_hands, labtools_sim as sim
+    from core.college_ui import _due_text
+    from core.labtools_practical import practical
+
+    labels = [
+        f"{a.get('title') or 'Practical'} · {_due_text(a)}"
+        for a, _submission in tasks
+    ]
+    chosen = st.selectbox("Assigned practical", range(len(tasks)), format_func=labels.__getitem__,
+                          key=f"{prefix}_assigned_task_{m['id']}")
+    assignment = tasks[chosen][0]
+    st.markdown(f"**Assigned by your college:** {assignment.get('title') or 'Machine practical'}")
+    st.caption("This is a controlled assessment. Demo Mode, Auto/Next-step and reset controls are disabled. The server checks the action order, protocol settings, mistakes and completion time.")
+    nonce_key = f"{prefix}_assessment_nonce_{assignment['id']}"
+    if nonce_key not in st.session_state:
+        st.session_state[nonce_key] = 0
+    if st.button("↻ Restart assessment", key=f"{prefix}_assessment_restart_{assignment['id']}"):
+        st.session_state[nonce_key] += 1
+        st.session_state.pop(f"labres_{m['id']}", None)
+        st.rerun()
+    attempt = labtools_hands.render(
+        m, f"{prefix}_{assignment['id']}_{st.session_state[nonce_key]}",
+        assessment=True
+    )
+    events = attempt.get("events", []) if isinstance(attempt, dict) else []
+    ti = int(attempt.get("test_index", 0)) if isinstance(attempt, dict) else 0
+    verified, error = _verify_action_assessment(m, ti, events)
+    if error:
+        st.warning(error)
+        if verified and verified.get("progress") is not None:
+            st.caption(f"Verified machine actions: {verified['progress']} / {verified['total']}")
+        return
+    if not verified or verified.get("progress") is not None:
+        progress = verified.get("progress", 0) if verified else 0
+        total = verified.get("total", 0) if verified else 0
+        st.info(f"Assessment in progress · {progress} of {total} machine actions verified by ORINNCO.")
+        return
+
+    run_key = f"labrun_{m['id']}"
+    run_no = st.session_state.get(run_key, 0) + 1
+    st.session_state[run_key] = run_no
+    result = sim.run_test(verified["vm"], verified["sample"], verified["values"], run_no)
+    rec_key = f"labres_{m['id']}"
+    st.session_state[rec_key] = dict(
+        res=result, sample=verified["sample"], values=verified["values"],
+        test=verified["test_label"], ti=ti, skipped=[], machine_id=m["id"],
+        run_id=uuid.uuid4().hex, assessment_source="browser_action_exam_verified",
+        prepared=True, time=pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"),
+        run=run_no, assessment={
+            "steps_verified": True, "accuracy": verified["accuracy"],
+            "steps_total": verified["steps_total"], "steps_completed": verified["steps_completed"],
+            "mistakes": verified["mistakes"], "safety_mistakes": verified["safety_mistakes"],
+            "missed_steps": 0, "elapsed": verified["elapsed"], "event_log": verified["event_log"],
+        }
+    )
+    st.success(f"Practical passed · {verified['accuracy']}% accuracy · {verified['steps_completed']} / {verified['steps_total']} actions · no safety violations.")
+    _show_result(m, rec_key, prefix, practical(verified["vm"], verified["setup"], verified["sample"]))
+
+
 def _machine(mid, prefix):
     m = BY_ID[mid]
+    # Students with an active college task are routed into the server-verified assessment.
+    # The ordinary machine/demo tabs are not rendered for that assignment.
+    try:
+        from core import college as C
+        membership = C.my_membership()
+        if C.is_student_member(membership):
+            _college, pending = C.open_tasks_for_machine(mid)
+            pending = [(a, s) for a, s in pending if not s]
+            if pending:
+                st.markdown(f"### {m['cat_icon']} {m['name']}")
+                _assigned_practical(m, prefix, pending)
+                return
+    except Exception as exc:
+        st.error("Could not load your assigned practical. Please refresh or contact your college administrator.")
+        return
     top = st.columns([1, 5])
     top[0].button("← All machines", key=f"{prefix}_back", on_click=_close, use_container_width=True)
     top[1].markdown(f"### {m['cat_icon']} {m['name']}")

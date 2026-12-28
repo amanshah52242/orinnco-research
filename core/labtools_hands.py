@@ -326,6 +326,7 @@ function settingsOk(act) {
 }
 const SAFETY = {open: 'open the lid or door', load: 'load or remove a sample', clean: 'clean it or switch it off', oil: 'touch the slide', close: 'handle the lid'};
 function press(act) {
+  if (window.__EXAMON && window.__EXAMFINISHED) return;
   if (!t0) t0 = performance.now();
   const expected = cur < CFG.steps.length ? CFG.steps[cur].act : null;
   if (S.running > 0 && SAFETY[act] && act !== expected) { mistake(`Stop! Never ${SAFETY[act]} while the ${CFG.name} is running. Wait until the run finishes.`); return; }

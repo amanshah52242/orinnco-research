@@ -11,9 +11,9 @@ def test_minor_units_for_common_currency_exponents():
 def test_fixed_market_prices_are_used_without_changing_india():
     lk = {"country": "LK", "currency": "LKR", "rate": 1.0}
     india = {"country": "IN", "currency": "INR", "rate": 1.0}
-    assert plan_price(99, lk) == 399
-    assert plan_price(149, lk) == 599
-    assert plan_price(99, india) == 99
+    assert plan_price(1001, lk) == 399
+    assert plan_price(1111, lk) == 599
+    assert plan_price(1001, india) == 1001
 
 
 def test_format_price_includes_currency_symbol():

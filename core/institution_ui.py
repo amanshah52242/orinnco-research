@@ -124,14 +124,17 @@ def render_page():
             menu_key = "inst_owner_main_menu"
             if menu_key not in st.session_state:
                 st.session_state[menu_key] = "🏫 All colleges"
-            left, right = st.columns([1.7, 5], vertical_alignment="center")
-            with left:
-                with st.popover("☰  Owner Workspace", use_container_width=False):
+            with st.sidebar:
+                st.markdown("## 🌐 ORINNCO")
+                st.caption("INSTITUTIONAL CONTROL")
+                with st.popover("☰  Owner Workspace", use_container_width=True):
                     st.caption("OWNER WORKSPACE")
-                    st.radio("Open section", owner_views, key=menu_key, label_visibility="collapsed")
-            with right:
-                st.markdown("### ORINNCO Institutional Control Center")
-                st.caption("Manage institutions, agreements and platform activity.")
+                    st.radio("Open section", owner_views, key=menu_key, label_visibility="collapsed",
+                             on_change=lambda: st.session_state.pop("cp_owner_open_college", None))
+                st.divider()
+                st.caption("Research Beyond Boundaries")
+            st.markdown("### ORINNCO Institutional Control Center")
+            st.caption("Manage institutions, agreements and platform activity.")
             view = st.session_state[menu_key]
             if view == "📄 Agreements":
                 render_admin((st.session_state.get("sb_user") or {}).get("email", "ORINNCO"))

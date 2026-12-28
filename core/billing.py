@@ -324,9 +324,14 @@ def require_research_access(title):
 
 
 def is_researcher():
-    """Every research and bioinformatics tool too (Researcher / PhD plan, or free launch)."""
+    """Full research suite and AI: active Researcher/College plans, or eligible free-launch accounts.
+
+    An active paid Student plan must remain excluded even while free launch is enabled.
+    """
     row = get_subscription()
-    if (has_paid_plan(row) and row.get("plan") in RESEARCHER_PLANS) or has_college_access():
+    if has_paid_plan(row):
+        return row.get("plan") in RESEARCHER_PLANS or has_college_access()
+    if has_college_access():
         return True
     return _free_now(row)
 

@@ -1,4 +1,4 @@
-"""🎓 Practical Exam Prep: one popup where a student picks any lab machine and gets
+"""🎓 Academic Learning Center: one popup where a student picks any lab machine and gets
 operate in 3D · run a test · auto lab record (PDF) · viva practice · timed exam mode ·
 a lab-skill certificate with a QR code · and a report of their weak areas.
 """
@@ -1078,14 +1078,14 @@ def _dismiss():
 
 
 try:
-    exam_dialog = st.dialog("🎓 Exam Prep & Certificate Courses", width=1180, on_dismiss=_dismiss)(_body)
+    exam_dialog = st.dialog("🎓 Academic Learning Center", width=1180, on_dismiss=_dismiss)(_body)
 except TypeError:
     exam_dialog = st.dialog("🎓 Exam Prep & Certificate Courses", width="large")(_body)
 
 
 def render_button():
-    """The '🎓 Practical Exam Prep' button under the header, next to Laboratory Tools."""
+    """The '🎓 Academic Learning Center' button under the header, next to Laboratory Tools."""
     st.markdown(CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_examprep"):
-        if st.button("🎓 Exam Prep & Courses", key="open_examprep"):
+        if st.button("🎓 Academic Learning Center", key="open_examprep"):
             exam_dialog()

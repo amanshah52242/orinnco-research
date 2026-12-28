@@ -809,10 +809,10 @@ def _dashboard(college, actor, owner):
 
     if owner:
         with colleges_col:
-            with st.popover("🏫  All Colleges", use_container_width=True):
+            with st.popover("🏛️  Institution Hub", use_container_width=True):
                 st.caption("ORINNCO OWNER WORKSPACE")
-                st.write("Return to the complete college directory.")
-                if st.button("← Open all colleges", key=f"cp_all_colleges_{college['id']}",
+                st.write("Manage and access your institution workspaces.")
+                if st.button("View college directory →", key=f"cp_all_colleges_{college['id']}",
                              type="primary", use_container_width=True):
                     st.session_state.pop("cp_owner_open_college", None)
                     st.rerun()

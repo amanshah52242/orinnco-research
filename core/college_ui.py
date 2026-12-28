@@ -420,22 +420,37 @@ def _owner_view(section="🏫 All colleges"):
         _owner_controls(college)
         return
 
+    # The selected college gets its own screen. Never render its data below the college directory.
+    opened_id = st.session_state.get("cp_owner_open_college")
+    opened = next((r for r in rows if str(r["college"]["id"]) == str(opened_id)), None)
+    if opened:
+        college = opened["college"]
+        back_col, title_col = st.columns([1, 4], vertical_alignment="center")
+        if back_col.button("← All colleges", key="cp_owner_back_to_colleges"):
+            st.session_state.pop("cp_owner_open_college", None)
+            st.rerun()
+        title_col.markdown(f"### 🏫 { _esc(college['name']) }")
+        st.caption("Dedicated college workspace · All student, academic and activity data for this college.")
+        _dashboard(college, actor=None, owner=True)
+        return
+
     st.markdown("### 🏫 All colleges")
-    st.caption("A college joins ORINNCO only with a paid institutional agreement (Admin > Agreements). After "
-               "the payment is confirmed it is switched on by itself and appears here.")
+    st.caption("Select a college to open its dedicated dashboard. College data is shown only inside that college's workspace.")
     if not rows:
         st.info("No colleges yet. They appear here as soon as a college buys College Premium.")
         return
-    st.dataframe(pd.DataFrame([{
-        "College": r["college"]["name"], "Plan": TIERS.get(r["college"]["tier"], ("",))[0],
-        "Students": f"{r['students']} / {r['college']['seat_limit']}", "Active (7 days)": r["active_7d"],
-        "Invited, not joined": r["pending"], "Admins": r["admins"],
-        "Valid until": C.ist(r["college"]["valid_until"], "%d %b %Y"),
-        "Status": "Active" if C.college_active(r["college"]) else "Paused / ended",
-    } for r in rows]), hide_index=True, width="stretch")
-    names = [r["college"]["name"] for r in rows]
-    i = st.selectbox("Open a college workspace", range(len(rows)), format_func=names.__getitem__, key="cp_owner_pick")
-    _dashboard(rows[i]["college"], actor=None, owner=True)
+    for idx, row in enumerate(rows):
+        college = row["college"]
+        with st.container(border=True):
+            name_col, detail_col, action_col = st.columns([2.5, 2.4, 1.2], vertical_alignment="center")
+            name_col.markdown(f"**🏫 {_esc(college['name'])}**")
+            name_col.caption(f"{TIERS.get(college['tier'], ('College',))[0]} · "
+                             f"{'Active' if C.college_active(college) else 'Paused / ended'}")
+            detail_col.markdown(f"**{row['students']} / {college['seat_limit']} students**")
+            detail_col.caption(f"{row['active_7d']} active this week · {row['pending']} invited · {row['admins']} admins")
+            if action_col.button("Open dashboard →", key=f"cp_owner_open_{college['id']}", type="primary", width="stretch"):
+                st.session_state["cp_owner_open_college"] = college["id"]
+                st.rerun()
 
 
 def _records():

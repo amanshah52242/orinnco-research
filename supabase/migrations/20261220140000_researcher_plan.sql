@@ -1,7 +1,7 @@
 -- ORINNCO: Researcher / PhD plan (subscriptions.plan = 'researcher').
 -- Run once in Supabase > SQL Editor before turning on online payments. Safe to run again.
--- Plans: free, pro (= Student plan, Rs 49/year), college (Rs 50 per student per year),
---        researcher (= Researcher / PhD plan, Rs 149/year: everything).
+-- Plans: free, pro (= Student plan, Rs 1001/year), college (Rs 50 per student per year),
+--        researcher (= Researcher / PhD plan, Rs 1111/year: everything).
 
 -- Replace the old check on subscriptions.plan (it allowed only free / pro / college)
 DO $$

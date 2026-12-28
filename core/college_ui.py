@@ -815,9 +815,6 @@ def _dashboard(college, actor, owner):
     menu_key = f"cp_section_{college['id']}"
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
-
-    _notifications_panel((actor or {}).get("user_id") or (_me().get("id") if _me() else None))
-
     # A single circular avatar button opens a dedicated profile screen.
     profile_screen_key = f"cp_show_profile_{college['id']}"
     if st.session_state.get(profile_screen_key):
@@ -1452,8 +1449,6 @@ def _student_view(mem):
     hello = first[0].title() if first else "Scientist"
     _college, open_tasks = C.my_tasks("open")
     todo = [(a, s) for a, s in open_tasks if not s]
-
-    _notifications_panel(uid)
     st.markdown(
         f'<div class="ce-hero"><div><div class="ce-kicker">{_esc(college["name"])}'
         + (f' · Roll {_esc(member["roll_no"])}' if member.get("roll_no") else "")

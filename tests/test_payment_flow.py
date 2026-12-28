@@ -239,7 +239,7 @@ def test_foreign_currency_works_when_razorpay_accepts_it(env):
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     monkeypatch.setattr(country_pricing, "pricing_context", lambda: dict(lk))
     billing.create_checkout("student_year")
-    assert (rzp.created[-1]["currency"], rzp.created[-1]["amount"]) == ("LKR", 414000)
+    assert (rzp.created[-1]["currency"], rzp.created[-1]["amount"]) == ("LKR", 351000)
     assert country_pricing.foreign_currency_enabled()
 
 

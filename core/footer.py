@@ -45,7 +45,10 @@ def render_footer(legal_page):
 FEATURE_SHORTCUT_CSS = """
 <style>
 [data-testid="stLayoutWrapper"]:has(> .st-key-orinnco_footer_tools) { order: 100000 !important; }
-.st-key-orinnco_footer_tools { margin-top: 12px; padding: 12px 0 22px; }
+ .st-key-orinnco_footer_tools { margin-top: 12px; padding: 12px 0 22px; }
+.st-key-orinnco_login_anatomy { margin: 10px 0 14px; padding: 0; }
+.st-key-orinnco_login_anatomy [data-testid="stHorizontalBlock"] { justify-content: center !important; }
+.st-key-orinnco_login_anatomy [data-testid="column"] { max-width: 280px !important; flex: 0 1 280px !important; }
 .st-key-orinnco_footer_tools [data-testid="stHorizontalBlock"] { gap: 12px !important; align-items: center !important; }
 .st-key-orinnco_footer_tools [data-testid="column"] { min-width: 0 !important; }
 .st-key-orinnco_footer_tools button {
@@ -82,7 +85,8 @@ def render_feature_shortcuts(logged_in=True):
                 from core.exam_prep import render_button as render_exam_prep_button
                 render_exam_prep_button()
         else:
-            _, center, _ = st.columns([1, 1, 1])
-            with center:
-                from core.body_lens import render_button as render_body_lens_button
-                render_body_lens_button()
+            with st.container(key="orinnco_login_anatomy"):
+                _, center, _ = st.columns([1, 1, 1])
+                with center:
+                    from core.body_lens import render_button as render_body_lens_button
+                    render_body_lens_button()

@@ -224,7 +224,7 @@ CSS = """
   @keyframes pulse{50%{box-shadow:0 0 0 3px rgba(251,191,36,.55)}}
   #tutor{max-height:280px}
   /* Exam integrity: never show guided demo/auto controls during assessment. */
-  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice, body.exam #reset{display:none!important}
+  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice, body.exam #reset, body.exam #tsubmit{display:none!important}
   body.exam #xbar button{display:none!important}
   #why{margin-top:6px;font-size:11.5px;color:#94a3b8}
   #res{display:none;position:absolute;left:50%;top:12px;transform:translateX(-50%);width:330px;max-height:calc(100% - 40px);overflow:auto;

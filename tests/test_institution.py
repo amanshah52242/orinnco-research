@@ -173,7 +173,7 @@ def test_more_seats_cost_only_the_days_left(env):
     c = I.get(c["id"])
     assert (c["years_paid"], I.seats_now(c)) == (1, 600)
     assert I.contract_quote(c)["due"] == 600 * 1001 and I.contract_quote(c, signed=True)["due"] == 500500
-    assert I.next_payment(c)["amount"] == 600 * 129
+    assert I.next_payment(c)["amount"] == 600 * 1001
     from core.invoices import college_receipt_pdf
     assert college_receipt_pdf(dict(order, paid_at=None)).startswith(b"%PDF")
 

@@ -318,7 +318,7 @@ def test_owner_recheck_switches_on_everything_paid(env):
     assert result["plans_activated"] == 1 and result["colleges_activated"] == 1 and result["errors"] == 0
 
 
-def test_college_seat_costs_one_researcher_plan():
+def test_college_seat_costs_one_student_plan():
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     india = {"country": "IN", "currency": "INR", "rate": 1.0}
     assert billing.college_seat_price(lk) == billing.local_plan_price("student_year", lk)

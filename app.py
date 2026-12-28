@@ -89,7 +89,13 @@ if pg.url_path == home.url_path:
         with st.container(horizontal=True, gap="small"):
             render_body_lens_button()
             if logged_in:
-                render_institutions_button()
+                try:
+                    from core.college_ui import role as college_access_role
+                    _college_role = college_access_role()
+                except Exception:
+                    _college_role = None
+                if _college_role in ("owner", "admin"):
+                    render_institutions_button()
                 if feature_lab_tools:
                     render_lab_tools_button(auto_open=True)
                 render_exam_prep_button()
@@ -104,7 +110,13 @@ if logged_in:
 
 render_sound()
 render_dock()
-if pg.url_path != institutional_page.url_path:  # that page has its own application form
+# Individual accounts and college students do not see institutional sales/enquiry UI.
+try:
+    from core.college_ui import role as college_access_role
+    _college_role_for_enquiry = college_access_role() if logged_in else None
+except Exception:
+    _college_role_for_enquiry = None
+if pg.url_path != institutional_page.url_path and (not logged_in or _college_role_for_enquiry in ("owner", "admin")):
     render_college_enquiry_button()
 if logged_in and feature_ai_assistant and billing.is_researcher():
     render_ai_button()

@@ -62,9 +62,7 @@
   #texam button{margin:0;padding:3px 8px;font-size:11.5px;border-color:#fbbf24}
   body.exam #texam{display:flex} body.exam #tutor details{display:none} body.exam #why{display:none}
   body.exam #tutor{border-color:#fbbf24}
-  /* Exam integrity: remove guided/demo controls while the student is being assessed. */
-  body.exam #auto, body.exam #next, body.exam #benchbtn, body.exam #tpractice, body.exam #reset{display:none!important}
-  /* Keep only the language selector available; hide learning aids and alternate modes in exams. */
+  body.exam #auto, body.exam #next, body.exam #reset, body.exam #benchbtn, body.exam #tpractice{display:none!important}
   body.exam #xbar button{display:none!important}
   #xexam{position:absolute;inset:0;z-index:9;display:none;overflow:auto;background:rgba(6,10,26,.97);padding:16px 18px;box-sizing:border-box;font-size:13px}
   #xexam h3{margin:0 0 4px;color:#fbbf24}
@@ -309,7 +307,7 @@ window.__LAB = {THREE, scene, camera, renderer, controls, wrap, Tutor, Sound, X:
 setTimeout(() => {
   const m = /^\/lab\/(sim\/)?([\w-]+)\.html$/.exec(location.pathname);
   if (m && m[1]) window.__LAB.sim = m[2]; else if (window.__SIM) window.__LAB.sim = window.__SIM;
-  import((m ? location.origin + '/lab/' : 'https://orinnco.com/lab/') + 'extra.js?v=examlock1').then(x => x.start(window.__LAB)).catch(e => console.warn('extras not loaded', e));
+  import((m ? location.origin + '/lab/' : 'https://orinnco.com/lab/') + 'extra.js?v=ff2601b336').then(x => x.start(window.__LAB)).catch(e => console.warn('extras not loaded', e));
 }, 60);
 
 // a small LCD screen drawn on a canvas texture
@@ -972,7 +970,7 @@ function doStep(k) {
 Tutor.set(CFG.steps.map((s, k) => ({text: s.text, hint: s.why || s.text, ok: () => done[k]})), `This is the ${CFG.name}. ${CFG.intro}`);
 $('next').onclick = () => doStep(cur);
 $('auto').onclick = () => { autoOn = !autoOn; $('auto').classList.toggle('on', autoOn); autoT = 0; if (cur >= CFG.steps.length) reset(); };
-function reset() { done.fill(false); cur = 0; Object.assign(S, {power: false, open: false, loaded: false, running: 0, done: false, flame: false, fillT: 0});
+function reset() { if (window.__EXAMON) return; done.fill(false); cur = 0; Object.assign(S, {power: false, open: false, loaded: false, running: 0, done: false, flame: false, fillT: 0});
   if (P.sample) P.sample.visible = false; if (P.flame) P.flame.visible = false; if (P.bands) P.bands.visible = false; if (P.lamp) P.lamp.emissive.setHex(0); draw('', '', '');
   Tutor.set(CFG.steps.map((s, k) => ({text: s.text, hint: s.why || s.text, ok: () => done[k]})), 'Reset. Start again from step 1.'); msg(''); status(''); }
 $('reset').onclick = reset;

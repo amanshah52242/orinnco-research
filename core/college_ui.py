@@ -317,10 +317,10 @@ def header_label():
         if who == "owner":
             return "🏫 Colleges", "All colleges and agreements"
         if who == "admin":
-            return "🏫 My college", "Your college dashboard"
+            return "🏫 My College", "Your college dashboard"
         if who == "student":
             n = C.pending_count()
-            return f"🏫 My college · {n}" if n else "🏫 My college", f"{n} tasks to do" if n else "Your college"
+            return f"🏫 My College · {n}" if n else "🏫 My College", f"{n} tasks to do" if n else "Your college"
     except Exception:
         pass
     return None

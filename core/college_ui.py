@@ -848,6 +848,9 @@ def _college_profile(college, owner=False, actor=None):
     if not can_edit:
         st.info("Only this college's Dean, HOD or Lab Instructor can edit its profile.")
         return
+    uploaded = st.file_uploader("Upload / change profile photo", type=["png", "jpg", "jpeg", "webp"],
+                                key=f"cp_profile_photo_{college['id']}",
+                                help="Square logo or institution photo recommended. Maximum 5 MB.")
     with st.form(f"cp_profile_form_{college['id']}"):
         name = st.text_input("Institution / college name", value=college.get("name") or "", max_chars=150)
         city = st.text_input("City and state", value=college.get("city") or "", max_chars=120)
@@ -859,9 +862,6 @@ def _college_profile(college, owner=False, actor=None):
         description = st.text_area("About the institution", value=college.get("profile_description") or "",
                                    max_chars=1200, height=110,
                                    placeholder="Write a short introduction to your institution...")
-        uploaded = st.file_uploader("Upload / change profile photo", type=["png", "jpg", "jpeg", "webp"],
-                                    key=f"cp_profile_photo_{college['id']}",
-                                    help="Square logo or institution photo recommended. Maximum 5 MB.")
         submitted = st.form_submit_button("Save college profile", type="primary", width="stretch")
     if uploaded:
         st.image(uploaded, width=150, caption="New profile photo preview")

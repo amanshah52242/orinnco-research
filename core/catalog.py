@@ -10,31 +10,31 @@ import importlib.util
 from pathlib import Path
 
 # (group title, group caption, [ (key, icon, name, what it does, target, premium) ])
-# premium: False = free, True = Student plan (labs), "researcher" = Researcher / PhD plan
+# premium: False = free, True = Student plan (labs), "research" = Free + Researcher (not Student), "researcher" = Researcher / PhD
 TOOL_GROUPS = [
     ("Research", "Find papers, keep a library and manage your projects.", [
         ("literature", "📚", "Literature Search", "Search Europe PMC and PubMed and save papers.",
-         ("section", "Literature Search"), False),
+         ("section", "Literature Search"), "research"),
         ("library", "🗂️", "Research Library", "All the papers you saved, with search.",
-         ("section", "Research Library"), False),
+         ("section", "Research Library"), "research"),
         ("projects", "📁", "Research Project Workspace", "Create projects and keep research notes.",
          ("page", "app_pages/Research_Project_Workspace.py"), "researcher"),
         ("fields", "🧬", "Scientific Fields", "Topics and methods of every research discipline.",
-         ("section", "Scientific Fields"), False),
+         ("section", "Scientific Fields"), "research"),
         ("explorer", "🔭", "Scientific Explorer", "Explore scientific topics and concepts.",
-         ("section", "Scientific Explorer"), False),
+         ("section", "Scientific Explorer"), "research"),
         ("databases", "🔎", "Biological Database Explorer", "Search UniProt, NCBI Gene and NCBI Taxonomy.",
          ("section", "Biological Database Explorer"), "researcher"),
     ]),
     ("Bioinformatics", "Analyse DNA, RNA and proteins online.", [
         ("dna", "🧬", "DNA & RNA Analyzer", "GC content, reverse complement, transcription and reading frames.",
-         ("page", "app_pages/DNA_RNA_Analyzer.py"), False),
+         ("page", "app_pages/DNA_RNA_Analyzer.py"), "research"),
         ("blast", "🎯", "BLAST Explorer", "Find similar sequences with NCBI BLAST and save hits.",
          ("page", "app_pages/BLAST_Explorer.py"), "researcher"),
         ("protseq", "🧪", "Protein Sequence Explorer", "Fetch and study protein sequences.",
-         ("page", "app_pages/Protein_Sequence_Explorer.py"), False),
+         ("page", "app_pages/Protein_Sequence_Explorer.py"), "research"),
         ("amino", "🔤", "Amino Acid Explorer", "Amino acid composition of any protein.",
-         ("page", "app_pages/Amino_Acid_Explorer.py"), False),
+         ("page", "app_pages/Amino_Acid_Explorer.py"), "research"),
         ("prot3d", "🧊", "Protein 3D Structure", "Rotate and inspect 3D protein structures.",
          ("page", "app_pages/Protein_3D_Structure_Explorer.py"), "researcher"),
         ("protstruct", "🔬", "Protein Structure Analysis", "Chains, residues and structure details.",

@@ -151,13 +151,18 @@ with tab_plans:
     with cards[1].container(border=True):
         st.subheader("Student ⭐")
         st.markdown(f"### {student_display} / year")
-        st.markdown("- Everything in Free\n- **All 182 lab machines without limits**: tests and hands-on practicals\n"
-                    "- Every 3D lab with the tutor\n- **Completion certificates (PDF)** with a verify ID")
+        st.markdown("- **All 182 lab machines without limits**: tests and hands-on practicals\n"
+                    "- Every 3D lab with the guided tutor\n- Education Hub, Student Learning Hub, Body Lens and Exam Prep\n"
+                    "- **Completion certificates (PDF)** with a verify ID\n"
+                    "- Research & bioinformatics tools and AI Research Assistant are not included")
     with cards[2].container(border=True):
         st.subheader("Researcher / PhD 🔬")
         st.markdown(f"### {researcher_display} / year")
-        st.markdown("- **Everything in ORINNCO**\n- Everything in Student\n- Research Project Workspace and BLAST Explorer\n"
-                    "- Protein 3D Structure, Structure Analysis and Active Site tools\n- Biological Database Explorer")
+        st.markdown("- **Everything in ORINNCO — all Student features plus the full research suite**\n"
+                    "- Literature Search, Research Library, Scientific Fields and Scientific Explorer\n"
+                    "- DNA & RNA Analyzer, Protein Sequence, Amino Acid and all protein structure tools\n"
+                    "- BLAST Explorer, Biological Database Explorer and Research Project Workspace\n"
+                    "- **AI Research Assistant included**")
 
     with st.container(border=True):
         a, b = st.columns([3, 1], vertical_alignment="center")

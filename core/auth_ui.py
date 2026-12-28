@@ -244,10 +244,6 @@ def render_auth_forms(prefix="auth"):
         with st.form(f"{prefix}_signup_form"):
             full_name = st.text_input("Your name *", key=f"{prefix}_signup_name", placeholder="e.g. Priya Sharma",
                                       autocomplete="name", max_chars=60)
-            institution = st.text_input("College / institute / university *", key=f"{prefix}_signup_institution",
-                                        placeholder="e.g. BRD Medical College, Gorakhpur", max_chars=150,
-                                        autocomplete="organization",
-                                        help="The place where you study or work. Not studying? Write Self-study.")
             email = st.text_input("Email address", key=f"{prefix}_signup_email", placeholder="you@example.com",
                                   autocomplete="email")
             password = st.text_input("Create password", type="password", key=f"{prefix}_signup_password",
@@ -261,8 +257,6 @@ def render_auth_forms(prefix="auth"):
             problem = None
             if len(full_name.strip()) < 2:
                 problem = "Please enter your name."
-            elif len(institution.strip()) < 2:
-                problem = "Please enter your college, institute or university (or Self-study)."
             elif not email.strip():
                 problem = "Please enter your email address."
             elif not valid_email(email):
@@ -276,7 +270,7 @@ def render_auth_forms(prefix="auth"):
             else:
                 try:
                     with st.spinner("Creating your account..."):
-                        user, session = sign_up(email, password, full_name, institution)
+                        user, session = sign_up(email, password, full_name)
                     if session is not None:
                         _complete_pending_college_join()
                         if not st.session_state.get("auth_flash"):

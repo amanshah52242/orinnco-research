@@ -440,11 +440,11 @@ function doStep(k) {
 Tutor.set(CFG.steps.map((s, k) => ({text: s.text, hint: s.why || s.text, ok: () => done[k]})), `This is the ${CFG.name}. ${CFG.intro}`);
 $('next').onclick = () => doStep(cur);
 $('auto').onclick = () => { autoOn = !autoOn; $('auto').classList.toggle('on', autoOn); autoT = 0; if (cur >= CFG.steps.length) reset(); };
-function reset() { done.fill(false); cur = 0; Object.assign(S, {power: false, open: false, loaded: false, running: 0, done: false, flame: false, fillT: 0});
+function reset() { if (window.__EXAMON) return; done.fill(false); cur = 0; Object.assign(S, {power: false, open: false, loaded: false, running: 0, done: false, flame: false, fillT: 0});
   if (P.sample) P.sample.visible = false; if (P.flame) P.flame.visible = false; if (P.bands) P.bands.visible = false; if (P.lamp) P.lamp.emissive.setHex(0); draw('', '', '');
   Tutor.set(CFG.steps.map((s, k) => ({text: s.text, hint: s.why || s.text, ok: () => done[k]})), 'Reset. Start again from step 1.'); msg(''); status(''); }
 $('reset').onclick = reset;
-if (CFG.autoplay) { autoOn = true; $('auto').classList.add('on'); status('▶ Playing your test run…'); }
+if (CFG.autoplay && !window.__EXAMON) { autoOn = true; $('auto').classList.add('on'); status('▶ Playing your test run…'); }
 if (P.doorClosedStart === false) S.open = true;
 
 // ---------- animation ----------

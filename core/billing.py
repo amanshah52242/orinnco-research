@@ -184,7 +184,8 @@ def local_plan_price(plan_id, context=None):
     context = context or country_pricing.pricing_context()
     # India gets the locally affordable price; all other countries use the international
     # list price converted to local currency by the shared country-pricing layer.
-    base_price = plan["price"] if context.get("country") == "IN" or context.get("currency") == "INR" else plan.get("international_price", plan["price"])
+    # Country, not currency, determines the price tier. A foreign visitor may temporarily use INR when Razorpay or FX cannot serve their local currency.
+    base_price = plan["price"] if context.get("country") == "IN" else plan.get("international_price", plan["price"])
     return country_pricing.plan_price(base_price, context, plan.get("kind"))
 
 

@@ -864,8 +864,6 @@ def _dashboard(college, actor, owner):
         _activity_tab(members, activity)
     elif selected == "👥 Admins":
         _admins_tab(college, admins, owner=owner, actor=actor)
-    elif selected == "🏛️ College profile":
-        _college_profile(college, owner=owner, actor=actor)
 
 
 

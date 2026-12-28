@@ -276,11 +276,11 @@ def header_label():
     return None
 
 
-def render_dashboard(who):
+def render_dashboard(who, owner_section="🏫 All colleges"):
     """The live workspace: the owner's list, a college admin's dashboard or a student's page."""
     st.markdown(CSS, unsafe_allow_html=True)
     if who == "owner":
-        _owner_view()
+        _owner_view(owner_section)
         return
     mem = C.my_membership()
     if who == "student":
@@ -395,31 +395,47 @@ def render_preview():
 
 
 # ------------------------------------------------------------------ owner
-def _owner_view():
-    t_all, t_rec, t_act = st.tabs(["🏫 All colleges", "📋 Records", "📈 Activity across ORINNCO"])
-    with t_all:
-        st.caption("A college joins ORINNCO only with a paid institutional agreement (Admin > Agreements). After "
-                   "the payment is confirmed it is switched on by itself and appears here.")
-        rows = C.college_overview_rows()
-        if not rows:
-            st.info("No colleges yet. They appear here as soon as a college buys College Premium.")
-        else:
-            st.dataframe(pd.DataFrame([{
-                "College": r["college"]["name"], "Plan": TIERS.get(r["college"]["tier"], ("",))[0],
-                "Students": f"{r['students']} / {r['college']['seat_limit']}", "Active (7 days)": r["active_7d"],
-                "Invited, not joined": r["pending"], "Admins": r["admins"],
-                "Valid until": C.ist(r["college"]["valid_until"], "%d %b %Y"),
-                "Status": "Active" if C.college_active(r["college"]) else "Paused / ended",
-            } for r in rows]), hide_index=True, width="stretch")
-            names = [r["college"]["name"] for r in rows]
-            i = st.selectbox("Open a college", range(len(rows)), format_func=names.__getitem__, key="cp_owner_pick")
-            college = rows[i]["college"]
-            _owner_controls(college)
-            _dashboard(college, actor=None, owner=True)
-    with t_rec:
+def _owner_view(section="🏫 All colleges"):
+    """Owner-only workspace sections, selected by the top Institutional menu."""
+    if section == "📋 Records":
+        st.markdown("### 📋 ORINNCO records")
         _records()
-    with t_act:
+        return
+    if section == "📈 Activity across ORINNCO":
+        st.markdown("### 📈 Activity across ORINNCO")
         _all_activity()
+        return
+
+    rows = C.college_overview_rows()
+    if section == "⚙️ Owner controls":
+        st.markdown("### ⚙️ Owner controls")
+        if not rows:
+            st.info("No active college workspaces are available to manage yet.")
+            return
+        names = [r["college"]["name"] for r in rows]
+        i = st.selectbox("Select a college to manage", range(len(rows)),
+                         format_func=names.__getitem__, key="cp_owner_controls_pick")
+        college = rows[i]["college"]
+        st.caption(f"Manage access, seats, validity, administrators and deletion for **{college['name']}**.")
+        _owner_controls(college)
+        return
+
+    st.markdown("### 🏫 All colleges")
+    st.caption("A college joins ORINNCO only with a paid institutional agreement (Admin > Agreements). After "
+               "the payment is confirmed it is switched on by itself and appears here.")
+    if not rows:
+        st.info("No colleges yet. They appear here as soon as a college buys College Premium.")
+        return
+    st.dataframe(pd.DataFrame([{
+        "College": r["college"]["name"], "Plan": TIERS.get(r["college"]["tier"], ("",))[0],
+        "Students": f"{r['students']} / {r['college']['seat_limit']}", "Active (7 days)": r["active_7d"],
+        "Invited, not joined": r["pending"], "Admins": r["admins"],
+        "Valid until": C.ist(r["college"]["valid_until"], "%d %b %Y"),
+        "Status": "Active" if C.college_active(r["college"]) else "Paused / ended",
+    } for r in rows]), hide_index=True, width="stretch")
+    names = [r["college"]["name"] for r in rows]
+    i = st.selectbox("Open a college workspace", range(len(rows)), format_func=names.__getitem__, key="cp_owner_pick")
+    _dashboard(rows[i]["college"], actor=None, owner=True)
 
 
 def _records():

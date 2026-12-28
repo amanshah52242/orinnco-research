@@ -1471,7 +1471,7 @@ def _student_view(mem):
     if college_photo.startswith(("https://", "http://")):
         st.image(college_photo, width=112)
     st.markdown(
-        f'<div class="ce-hero"><div><div class="ce-kicker">{_esc(college["name"])}'
+        f'<div class="ce-hero"><div><div class="ce-kicker">MY COLLEGE · {_esc(college["name"])}'
         + (f' · Roll {_esc(member["roll_no"])}' if member.get("roll_no") else "")
         + (f' · {_esc(member["class_name"])}' if member.get("class_name") else "")
         + f'</div><div class="ce-hello">Hi {_esc(hello)} 👋</div>'

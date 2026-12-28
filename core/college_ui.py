@@ -334,6 +334,10 @@ def render_dashboard(who, owner_section="🏫 All colleges"):
         return
     mem = C.my_membership()
     if who == "student":
+        # Clear stale admin profile state before rendering a student session.
+        for key in list(st.session_state):
+            if str(key).startswith("cp_show_profile_") or str(key).startswith("cp_profile_avatar_"):
+                st.session_state.pop(key, None)
         _student_view(mem)
     elif C.college_active(mem["college"]):
         _dashboard(mem["college"], actor=mem["member"], owner=False)
@@ -988,6 +992,10 @@ def _admins_tab(college, admins, owner=False, actor=None):
 
 def _college_profile(college, owner=False, actor=None):
     """College admins maintain the public-facing identity shown in their workspace."""
+    # Defence in depth: never render profile details or edit controls for students.
+    if not (owner or (actor and actor.get("role") in ADMIN_ROLES)):
+        st.error("You are not authorised to access college profile management.")
+        return
     st.markdown("### 🏛️ College profile")
     st.caption("Keep your institution's information current. Changes are saved to the college profile.")
     photo_col, info_col = st.columns([1, 2.5], vertical_alignment="top")

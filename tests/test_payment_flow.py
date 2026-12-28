@@ -191,9 +191,9 @@ def test_student_checkout_and_return_switches_plan_on(env):
     url = billing.create_checkout("student_year")
     assert url.startswith("https://rzp.io/")
     body = rzp.created[-1]
-    assert (body["amount"], body["currency"]) == (100100, "INR")
+    assert (body["amount"], body["currency"]) == (19900, "INR")
     pay = db.tables["payments"][-1]
-    assert pay["status"] == "created" and pay["amount_minor"] == 100100
+    assert pay["status"] == "created" and pay["amount_minor"] == 19900
 
     assert billing.confirm_payment_link(pay["payment_link_id"]) == "created"
     rzp.pay(pay["payment_link_id"])
@@ -227,7 +227,7 @@ def test_foreign_currency_refused_falls_back_to_inr(env):
     monkeypatch.setattr(country_pricing, "pricing_context", lambda: dict(usd))
     rzp.refuse_currency.add("USD")
     billing.create_checkout("student_year")
-    assert rzp.created[-1]["currency"] == "INR" and rzp.created[-1]["amount"] == 100100
+    assert rzp.created[-1]["currency"] == "INR" and rzp.created[-1]["amount"] == 19900
     assert db.tables["payments"][-1]["currency"] == "INR"
     assert "INR" in session["checkout_currency_note"]
     assert not country_pricing.foreign_currency_enabled()  # prices now show in INR too
@@ -239,7 +239,7 @@ def test_foreign_currency_works_when_razorpay_accepts_it(env):
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     monkeypatch.setattr(country_pricing, "pricing_context", lambda: dict(lk))
     billing.create_checkout("student_year")
-    assert (rzp.created[-1]["currency"], rzp.created[-1]["amount"]) == ("LKR", 39900)
+    assert (rzp.created[-1]["currency"], rzp.created[-1]["amount"]) == ("LKR", 414000)
     assert country_pricing.foreign_currency_enabled()
 
 
@@ -277,7 +277,7 @@ def test_college_payment_activates_college_and_tells_owner(env):
     db, rzp, notes, *_ = env
     order = _college_order(db)
     notes.clear()
-    assert rzp.created[-1]["amount"] == 50 * 1001 * 100 and rzp.created[-1]["currency"] == "INR"
+    assert rzp.created[-1]["amount"] == 50 * 199 * 100 and rzp.created[-1]["currency"] == "INR"
     assert rzp.created[-1]["customer"]["contact"] == "+919876543210"
     assert billing.confirm_college_payment_link(order["payment_link_id"]) == "created"
     rzp.pay(order["payment_link_id"])
@@ -322,8 +322,8 @@ def test_college_seat_costs_one_student_plan():
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     india = {"country": "IN", "currency": "INR", "rate": 1.0}
     assert billing.college_seat_price(lk) == billing.local_plan_price("student_year", lk)
-    assert billing.college_seat_price(india) == 1001
-    assert billing.local_plan_price("student_year", india) == 1001
+    assert billing.college_seat_price(india) == 199
+    assert billing.local_plan_price("student_year", india) == 199
 
 
 def test_invoice_amounts_use_checkout_exponents():

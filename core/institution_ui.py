@@ -96,6 +96,11 @@ def render_page():
     _after_payment()
     number, key = st.query_params.get("agreement"), st.query_params.get("key")
     who = CU.role()
+    # Signed-in individual accounts must not see the public institutional directory,
+    # application form or college workspace. Keep plan details on the Pricing page.
+    if st.session_state.get("sb_user") and who is None and not number and not st.query_params.get("join"):
+        st.switch_page("home.py")
+        return
     if number:
         try:
             contract = I.by_link(number, key)

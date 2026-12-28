@@ -609,6 +609,7 @@ def _assigned_practical(m, prefix, tasks):
     st.session_state[rec_key] = dict(
         res=result, sample=verified["sample"], values=verified["values"],
         test=verified["test_label"], ti=ti, skipped=[], machine_id=m["id"],
+        assignment_id=assignment["id"],
         run_id=uuid.uuid4().hex, assessment_source="browser_action_exam_verified",
         prepared=True, time=pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"),
         run=run_no, assessment={
@@ -628,7 +629,7 @@ def _machine(mid, prefix):
     # The ordinary machine/demo tabs are not rendered for that assignment.
     try:
         from core import college as C
-        membership = C.my_membership()
+        membership = C.my_membership() if C.ready() else None
         if C.is_student_member(membership):
             _college, pending = C.open_tasks_for_machine(mid)
             pending = [(a, s) for a, s in pending if not s]

@@ -92,3 +92,12 @@ def test_both_paid_plans_unlock_all_student_lab_features(monkeypatch):
         monkeypatch.setattr(billing, "has_college_access", lambda: False)
         monkeypatch.setattr(billing, "_free_now", lambda _row=None: False)
         assert billing.is_pro() is True
+
+
+def test_free_launch_is_off_by_default_even_without_payment_credentials(monkeypatch):
+    monkeypatch.setattr(billing, "_secret", lambda name, default="": "")
+    monkeypatch.setattr(billing, "app_setting", lambda key, default=None: default)
+    monkeypatch.setattr(billing, "payment_option_added", lambda: False)
+    assert billing.FREE_LAUNCH is False
+    assert billing.free_launch() is False
+    assert billing._free_now(None) is False

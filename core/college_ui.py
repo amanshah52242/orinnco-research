@@ -397,6 +397,9 @@ def render_preview():
 # ------------------------------------------------------------------ owner
 def _owner_view(section="🏫 All colleges"):
     """Owner-only workspace sections, selected by the top Institutional menu."""
+    if section == "💳 Subscription & Billing Matrix":
+        _subscription_billing_matrix()
+        return
     if section == "📋 Records":
         st.markdown("### 📋 ORINNCO records")
         _records()
@@ -451,6 +454,118 @@ def _owner_view(section="🏫 All colleges"):
             if action_col.button("Open dashboard →", key=f"cp_owner_open_{college['id']}", type="primary", width="stretch"):
                 st.session_state["cp_owner_open_college"] = college["id"]
                 st.rerun()
+
+
+def _subscription_billing_matrix():
+    """Owner-only overview of ORINNCO plans, entitlements and billing health."""
+    from core import country_pricing, institution as I
+
+    st.markdown("### 💳 Subscription & Billing Matrix")
+    st.caption("Central view of individual plans, institutional pricing, subscription activity and payment readiness.")
+
+    context = country_pricing.pricing_context()
+    currency = context.get("currency", "INR")
+    student_price = billing.local_plan_price("student_year", context)
+    researcher_price = billing.local_plan_price("researcher_year", context)
+    college_price = billing.college_seat_price(context)
+    configured = billing.payment_option_added()
+    mode = "Test mode" if billing.is_test_mode() else ("Live mode" if configured else "Not configured")
+
+    active_subs = []
+    contracts = []
+    query_error = None
+    if configured:
+        try:
+            active_subs = billing.service_client().table("subscriptions").select(
+                "plan,status,current_period_end"
+            ).limit(5000).execute().data or []
+        except Exception as exc:
+            query_error = "Individual subscription records could not be loaded."
+            logging.exception("Owner billing matrix: subscription query failed")
+        try:
+            contracts = billing.service_client().table("institution_contracts").select(
+                "status,kind,seats,added_seats,paid_until,currency,rate"
+            ).limit(5000).execute().data or []
+        except Exception:
+            logging.exception("Owner billing matrix: institution contract query failed")
+
+    now = billing._now()
+    active_subs = [r for r in active_subs if r.get("status") == "active" and
+                   (not billing._parse_time(r.get("current_period_end")) or
+                    billing._parse_time(r.get("current_period_end")) > now)]
+    active_individual = sum(1 for r in active_subs if r.get("plan") in ("pro", "researcher"))
+    active_students = sum(1 for r in active_subs if r.get("plan") == "pro")
+    active_researchers = sum(1 for r in active_subs if r.get("plan") == "researcher")
+    active_contracts = [r for r in contracts if r.get("status") == "active" and
+                        (not billing._parse_time(r.get("paid_until")) or
+                         billing._parse_time(r.get("paid_until")) > now)]
+    active_seats = sum(int(r.get("seats") or 0) + int(r.get("added_seats") or 0)
+                       for r in active_contracts)
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Active individual plans", f"{active_individual:,}")
+    m2.metric("Student subscriptions", f"{active_students:,}")
+    m3.metric("Researcher subscriptions", f"{active_researchers:,}")
+    m4.metric("Active institutional seats", f"{active_seats:,}")
+
+    left, right = st.columns(2)
+    with left:
+        st.markdown("#### Payment gateway")
+        st.markdown(f"**Razorpay:** {'🟢 Configured' if configured else '🟠 Not configured'}")
+        st.caption(f"Environment: {mode}")
+        st.caption("API credentials are never displayed here.")
+    with right:
+        st.markdown("#### Billing data")
+        st.markdown(f"**Individual subscriptions:** {len(active_subs):,} active")
+        st.markdown(f"**Institution agreements:** {len(contracts):,} total · {len(active_contracts):,} active")
+        if query_error:
+            st.warning(query_error)
+        if not configured:
+            st.info("Add Razorpay Key ID, Razorpay Key Secret and Supabase Service Role Key in Streamlit Secrets to enable paid checkout and live billing records.")
+
+    st.divider()
+    st.markdown("#### Individual subscription matrix")
+    plans = [
+        {"Plan": "Free", "India price": "₹0", "International base": "₹0",
+         "Labs": f"{billing.free_lab_credits()} monthly credits", "3D practicals": "Limited",
+         "Research suite": "Basic access", "AI Research Assistant": "No"},
+        {"Plan": "Student", "India price": "₹199/year", "International base": "₹1,001/year",
+         "Labs": "All 182 lab machines", "3D practicals": "Guided 3D practicals",
+         "Research suite": "Not included", "AI Research Assistant": "No"},
+        {"Plan": "Researcher / PhD", "India price": "₹249/year", "International base": "₹1,111/year",
+         "Labs": "All 182 lab machines", "3D practicals": "All guided practicals",
+         "Research suite": "Full research & bioinformatics suite", "AI Research Assistant": "Included"},
+    ]
+    st.dataframe(pd.DataFrame(plans), hide_index=True, width="stretch")
+    st.caption("International base prices are converted into supported local currencies at checkout. Country-based pricing rules apply.")
+
+    st.markdown("#### Institutional billing matrix")
+    st.dataframe(pd.DataFrame([
+        {"Item": "College seat", "India rate": "₹199 / student / year",
+         "International base": "₹1,001 / student / year", "Billing": "Per licensed student seat"},
+        {"Item": "1-year agreement", "Discount": "0%", "Payment schedule": "One annual payment",
+         "Renewal": "Renew annually"},
+        {"Item": "2-year agreement", "Discount": "8% on full advance", "Payment schedule": "Yearly or full advance",
+         "Renewal": "Annual renewal if yearly billing"},
+        {"Item": "3-year agreement", "Discount": "10% on full advance", "Payment schedule": "Yearly or full advance",
+         "Renewal": "Annual renewal if yearly billing"},
+    ]), hide_index=True, width="stretch")
+    st.caption(f"Current detected region: {context.get('country', '—')} · Current display currency: {currency} · "
+               f"Indicative current-region rates: Student {country_pricing.format_price(student_price, currency)}/year, "
+               f"Researcher {country_pricing.format_price(researcher_price, currency)}/year, "
+               f"College {country_pricing.format_price(college_price, currency)}/seat/year.")
+    st.caption("Institutional agreement prices are stored per contract. Approved quotations, discounts, taxes and payment schedules remain the source of truth for each college.")
+
+    if contracts:
+        st.markdown("#### Institutional agreement status")
+        status_counts = {}
+        for row in contracts:
+            label = str(row.get("status") or "unknown").replace("_", " ").title()
+            status_counts[label] = status_counts.get(label, 0) + 1
+        st.dataframe(pd.DataFrame([{"Status": k, "Agreements": v}
+                                   for k, v in sorted(status_counts.items())]),
+                     hide_index=True, width="stretch")
+    st.caption("This page is an owner reporting view. It does not change prices, renew subscriptions or collect payments.")
 
 
 def _records():

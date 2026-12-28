@@ -2,6 +2,7 @@ import streamlit as st
 
 from services.ai_agent import stream_answer
 from core import billing
+from core import billing
 
 # Set to True to allow only signed-in users to use the AI
 AI_LOGIN_REQUIRED = True

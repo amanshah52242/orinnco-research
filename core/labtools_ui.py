@@ -300,8 +300,8 @@ def _use_tab(m, prefix):
             st.error("Practical locked: complete every preparation item and confirm the safety precautions before running the test. Missing: " + ", ".join(skipped) + ".")
             go = False
         if go:
-            # This is the server-generated assessment run. The 3D demo / Next controls
-            # are a separate practice experience and never create a college submission.
+            # Ordinary machine tests are practice results only. College assignments
+            # use the separate browser-action exam flow below _machine().
             run_no = st.session_state.get(f"labrun_{m['id']}", 0) + 1
             st.session_state[f"labrun_{m['id']}"] = run_no
             res = sim.run_test(vm, sample, values, run_no)
@@ -311,7 +311,7 @@ def _use_tab(m, prefix):
                 note_credit_used()
             st.session_state[rec_key] = dict(
                 res=res, sample=sample, values=values, test=tlabel, ti=ti, skipped=[],
-                machine_id=m["id"], run_id=uuid.uuid4().hex, assessment_source="server_run_test",
+                machine_id=m["id"], run_id=uuid.uuid4().hex, assessment_source="practice_run",
                 prepared=True, time=pd.Timestamp.now("UTC").strftime("%Y-%m-%d %H:%M UTC"), run=run_no
             )
     data = st.session_state.get(rec_key)

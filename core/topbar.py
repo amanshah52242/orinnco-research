@@ -290,7 +290,7 @@ def search_items(user, is_admin):
                 continue
             if premium == "researcher" and not billing.is_researcher():
                 continue
-            star = " ⭐" if premium else ""
+            star = " ⭐" if premium is True or premium == "researcher" else ""
             items.append((f"{icon} {name}{star} · {group} · {desc}", target))
     if lab_tools_available():
         items.append(("🧪 Laboratory Tools · virtual lab machines, instruments and tests", ("page", "lab_tools.py")))

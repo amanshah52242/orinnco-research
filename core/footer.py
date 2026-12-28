@@ -40,3 +40,52 @@ def render_footer(legal_page):
                 st.session_state["legal_doc"] = doc
                 st.switch_page(legal_page)
         st.link_button("📘 Brochure", "https://orinnco.com/brochure/", type="tertiary")
+
+
+FEATURE_SHORTCUT_CSS = """
+<style>
+[data-testid="stLayoutWrapper"]:has(> .st-key-orinnco_footer_tools) { order: 100000 !important; }
+.st-key-orinnco_footer_tools { margin-top: 12px; padding: 12px 0 22px; }
+.st-key-orinnco_footer_tools [data-testid="stHorizontalBlock"] { gap: 12px !important; align-items: center !important; }
+.st-key-orinnco_footer_tools [data-testid="column"] { min-width: 0 !important; }
+.st-key-orinnco_footer_tools button {
+    width: 100% !important; min-width: 0 !important; height: 42px !important; min-height: 42px !important;
+    padding: 6px 10px !important; border-radius: 999px !important; white-space: nowrap !important;
+    font-size: 0.84rem !important; font-weight: 750 !important; line-height: 1.1 !important;
+    justify-content: center !important; overflow: hidden !important;
+}
+.st-key-orinnco_footer_tools button p {
+    white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+    font-size: 0.84rem !important; margin: 0 !important;
+}
+@media (max-width: 680px) {
+    .st-key-orinnco_footer_tools [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; }
+    .st-key-orinnco_footer_tools [data-testid="column"] { flex: 1 1 100% !important; width: 100% !important; }
+}
+</style>
+"""
+
+
+def render_feature_shortcuts(logged_in=True, feature_lab_tools=True):
+    """One consistent feature-shortcut row below the footer on every page."""
+    st.markdown(FEATURE_SHORTCUT_CSS, unsafe_allow_html=True)
+    with st.container(key="orinnco_footer_tools"):
+        if logged_in:
+            cols = st.columns(3, gap="small")
+            with cols[0]:
+                from core.body_lens import render_button as render_body_lens_button
+                render_body_lens_button()
+            with cols[1]:
+                if feature_lab_tools:
+                    from core.lab_tools import render_lab_tools_button
+                    render_lab_tools_button(auto_open=False)
+                else:
+                    st.button("🔬 Virtual Laboratory", key="footer_lab_disabled", disabled=True, width="stretch")
+            with cols[2]:
+                from core.exam_prep import render_button as render_exam_prep_button
+                render_exam_prep_button()
+        else:
+            _, center, _ = st.columns([1, 1, 1])
+            with center:
+                from core.body_lens import render_button as render_body_lens_button
+                render_body_lens_button()

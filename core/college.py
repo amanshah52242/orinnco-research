@@ -702,7 +702,9 @@ def notify_college(college_id, title, message, kind="general", role=None, class_
         for person in people:
             if not person.get("user_id") or person.get("user_id") == exclude_user_id:
                 continue
-            if role and person.get("role") != role:
+            if role == "admin" and person.get("role") == "student":
+                continue
+            if role and role != "admin" and person.get("role") != role:
                 continue
             if class_name and (person.get("class_name") or "").strip().lower() != class_name.strip().lower():
                 continue
@@ -855,7 +857,7 @@ def submit_result(assignment, test_name, sample, values, res, note=""):
     st.session_state.pop("college_pending_cache", None)
     notify_college(assignment["college_id"], "New student submission",
                    f"A student submitted: {assignment.get('title') or 'Assignment'}",
-                   kind="submission", role=None)
+                   kind="submission", role="admin")
     log_activity("submission", assignment.get("machine_id"), assignment["title"])
 
 

@@ -1667,7 +1667,7 @@ def render_submit_box(m, data, prefix):
     source = data.get("assessment_source") if isinstance(data, dict) else None
     verified_run = (
         isinstance(data, dict)
-        and source in ("server_run_test", "browser_action_exam_verified")
+        and source == "browser_action_exam_verified"
         and data.get("machine_id") == m.get("id")
         and bool(data.get("run_id"))
         and data.get("prepared") is True
@@ -1675,16 +1675,11 @@ def render_submit_box(m, data, prefix):
         and bool(data.get("res"))
         and bool(data.get("test"))
         and bool(data.get("sample"))
-        and (
-            source == "server_run_test"
-            or (
-                isinstance(action_assessment, dict)
-                and action_assessment.get("steps_verified") is True
-                and int(action_assessment.get("accuracy", 0)) >= 80
-                and int(action_assessment.get("safety_mistakes", 1)) == 0
-                and int(action_assessment.get("missed_steps", 1)) == 0
-            )
-        )
+        and isinstance(action_assessment, dict)
+        and action_assessment.get("steps_verified") is True
+        and int(action_assessment.get("accuracy", 0)) >= 80
+        and int(action_assessment.get("safety_mistakes", 1)) == 0
+        and int(action_assessment.get("missed_steps", 1)) == 0
     )
     if not verified_run:
         st.info("College submission is locked. Complete the machine's action-based assessment first. Demo Mode / Next-step practice is not a submission.")

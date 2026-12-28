@@ -8,7 +8,7 @@ from core.auth import clear_legacy_login_cookie, restore_session
 from core.auth_ui import handle_auth_links, render_password_recovery, show_auth_flash, _complete_pending_college_join
 from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
-from core.footer import render_footer
+from core.footer import render_footer, render_feature_shortcuts
 from core.admin_tools import looks_like_admin
 from core import billing, remember
 from core.notices import render_notices
@@ -102,6 +102,7 @@ if logged_in and feature_ai_assistant and billing.is_researcher():
 # Footer with legal links. Drawn before the page so it also shows on the login page;
 # core/footer.py moves it to the bottom of the screen.
 render_footer(legal_page)
+render_feature_shortcuts(logged_in=logged_in)
 try:  # agreement renewal emails: once in 12 hours for the whole server, in the background
     from core.institution import start_reminder_check
     start_reminder_check()

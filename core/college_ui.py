@@ -104,6 +104,71 @@ CSS = """
 .ce-bar { height: 9px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; margin: 4px 0 2px; }
 .ce-bar > div { height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); border-radius: 999px; }
 .ce-muted { color: #94a3b8; font-size: 12.5px; }
+
+/* ---------- Institutional workspace polish ---------- */
+.ce-hero {
+    min-height: 174px; padding: 26px 30px; border-radius: 22px;
+    background:
+      radial-gradient(ellipse at 82% 18%, rgba(34,211,238,.22), transparent 34%),
+      radial-gradient(ellipse at 100% 100%, rgba(167,139,250,.22), transparent 42%),
+      linear-gradient(118deg, #08172f 0%, #111c43 52%, #25134d 100%);
+    border-color: rgba(125,211,252,.28);
+    box-shadow: 0 16px 42px rgba(2,8,23,.28), inset 0 1px 0 rgba(255,255,255,.07);
+}
+.ce-kicker { letter-spacing: 2.4px; font-size: 10px; }
+.ce-hello { font-size: clamp(25px, 3vw, 34px); letter-spacing: -.7px; line-height: 1.15; }
+.ce-sub { color: #dbeafe; font-size: 13.5px; font-weight: 600; margin-top: 7px; }
+.ce-xp { max-width: 480px; height: 8px; background: rgba(255,255,255,.13); }
+.ce-ring { width: 108px; height: 108px; background: conic-gradient(#22d3ee calc(var(--p) * 1%), rgba(255,255,255,.10) 0); }
+.ce-ring > div { width: 84px; height: 84px; background: #0c1633; }
+.ce-tiles { gap: 13px; margin: 14px 0 20px; }
+.ce-tile {
+    min-height: 116px; padding: 17px 18px; border-radius: 17px;
+    background: linear-gradient(145deg, rgba(15,23,42,.96), rgba(21,31,65,.92));
+    box-shadow: 0 7px 20px rgba(2,8,23,.14), inset 0 1px 0 rgba(255,255,255,.045);
+    transition: transform .18s ease, border-color .18s ease;
+}
+.ce-tile:hover { transform: translateY(-2px); border-color: rgba(125,211,252,.65); }
+.ce-tile .ic { font-size: 20px; margin-bottom: 8px; }
+.ce-tile .v { font-size: clamp(23px, 2vw, 28px); letter-spacing: -.5px; }
+.ce-tile .l { font-size: 10px; letter-spacing: .9px; line-height: 1.4; }
+.ce-card { border-radius: 17px; padding: 18px 20px; }
+.ce-row { border-radius: 13px; padding: 11px 14px; }
+.ce-section-head {
+    display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap;
+    margin: 2px 0 15px; padding: 0 0 12px;
+    border-bottom: 1px solid rgba(148,163,184,.18);
+}
+.ce-section-head h3 { margin:0; color:#f8fafc; font-size:19px; letter-spacing:-.35px; }
+.ce-section-head p { margin:3px 0 0; color:#94a3b8; font-size:12.5px; }
+.stTabs [data-baseweb="tab-list"] {
+    gap: 7px; padding: 7px; border-radius: 15px;
+    background: rgba(15,23,42,.58); border: 1px solid rgba(148,163,184,.16);
+}
+.stTabs [data-baseweb="tab"] {
+    border-radius: 10px; padding: 9px 13px; height: auto;
+    color: #aab8d0; font-weight: 650;
+}
+.stTabs [aria-selected="true"] {
+    background: linear-gradient(110deg, rgba(14,116,144,.38), rgba(109,40,217,.34));
+    color: #f8fafc !important;
+}
+.stTabs [data-baseweb="tab-highlight"] { background: #22d3ee; height: 2px; }
+div[data-testid="stDataFrame"] { border: 1px solid rgba(148,163,184,.18); border-radius: 13px; overflow: hidden; }
+div[data-testid="stPlotlyChart"], div[data-testid="stVegaLiteChart"] {
+    border: 1px solid rgba(148,163,184,.14); border-radius: 15px; padding: 8px;
+    background: rgba(15,23,42,.22);
+}
+@media (max-width: 700px) {
+    .ce-hero { padding: 20px; gap: 16px; }
+    .ce-ring { width: 84px; height: 84px; }
+    .ce-ring > div { width: 66px; height: 66px; }
+    .ce-ring b { font-size: 19px; }
+    .ce-tiles.six { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .stTabs [data-baseweb="tab-list"] { overflow-x: auto; }
+    .stTabs [data-baseweb="tab"] { white-space: nowrap; padding: 8px 10px; }
+}
+
 </style>
 """
 
@@ -585,6 +650,10 @@ def _dashboard(college, actor, owner):
 
 
 def _overview(college, students, activity, subs, tasks, stats, eng):
+    st.markdown(
+        '<div class="ce-section-head"><div><h3>Institution overview</h3>'
+        '<p>A live snapshot of student participation, practical learning and academic follow-up.</p></div></div>',
+        unsafe_allow_html=True)
     week = C._now() - dt.timedelta(days=7)
     recent = [a for a in activity if (C.parse_time(a["created_at"]) or week) >= week]
     student_ids = {m["user_id"] for m in students if m.get("user_id")}

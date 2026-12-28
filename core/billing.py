@@ -548,7 +548,9 @@ def _new_payment_link(payload, price_for, context):
                 raise
             log.warning("Razorpay refused a %s payment link (%s): %s", context["currency"], status,
                         (getattr(exc.response, "text", "") or "")[:300])
-            context, tried_inr, fell_back = dict(INDIA_CONTEXT), True, True
+            # Retry in INR but retain the visitor country, so the international price tier remains active.
+            context = {"country": context.get("country", "IN"), "currency": "INR", "rate": 1.0}
+            context, tried_inr, fell_back = context, True, True
             continue
         if fell_back:  # INR worked where the foreign currency did not: show INR prices for a while
             country_pricing.pause_foreign_currency()

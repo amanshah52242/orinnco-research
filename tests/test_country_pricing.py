@@ -33,3 +33,25 @@ def test_forwarded_ip_rejects_private_addresses():
     from core.country_pricing import extract_public_ip
 
     assert extract_public_ip({"X-Real-IP": "10.0.0.5", "X-Forwarded-For": "192.168.1.2"}) == ""
+
+
+
+def test_disabled_foreign_currency_keeps_foreign_country_for_price_tier(monkeypatch):
+    from core import country_pricing
+
+    monkeypatch.setattr(country_pricing.st, "session_state", {"pricing_country_hint": "US"})
+    monkeypatch.setattr(country_pricing, "_client_ip", lambda: "")
+    monkeypatch.setattr(country_pricing, "foreign_currency_enabled", lambda: False)
+    context = country_pricing.pricing_context()
+    assert context == {"country": "US", "currency": "INR", "rate": 1.0}
+
+
+def test_fx_failure_keeps_foreign_country_and_falls_back_to_inr(monkeypatch):
+    from core import country_pricing
+
+    monkeypatch.setattr(country_pricing.st, "session_state", {"pricing_country_hint": "GB"})
+    monkeypatch.setattr(country_pricing, "_client_ip", lambda: "")
+    monkeypatch.setattr(country_pricing, "foreign_currency_enabled", lambda: True)
+    monkeypatch.setattr(country_pricing, "_fx_rates", lambda: (_ for _ in ()).throw(RuntimeError("FX unavailable")))
+    context = country_pricing.pricing_context()
+    assert context == {"country": "GB", "currency": "INR", "rate": 1.0}

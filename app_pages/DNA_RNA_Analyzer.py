@@ -18,6 +18,9 @@ st.set_page_config(
 st.title("🧬 DNA & RNA Sequence Analyzer")
 st.caption("Nucleotide analysis, transcription, reverse complement and translation.")
 
+from core.billing import require_research_access  # noqa: E402
+require_research_access("DNA & RNA Analyzer")
+
 st.markdown("""
 <style>
 .stApp {

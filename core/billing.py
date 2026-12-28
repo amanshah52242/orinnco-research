@@ -136,14 +136,15 @@ def payment_option_added():
 
 
 def free_launch():
-    """Whether the owner has deliberately enabled the free-launch promotion.
-    Secrets override the Admin setting, which overrides the source-code default.
-    Missing payment credentials never silently turn premium access on."""
+    """Whether the source-code launch switch explicitly enables a free promotion.
+    A False source switch cannot be overridden by stale Secrets or Admin settings."""
+    if not FREE_LAUNCH:
+        return False
     for value in (_secret("FREE_LAUNCH"), app_setting("free_launch")):
         flag = _truthy(value)
         if flag is not None:
             return flag
-    return FREE_LAUNCH
+    return True
 
 
 def certificates_ready():

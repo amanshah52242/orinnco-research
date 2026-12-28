@@ -301,6 +301,7 @@ def search_items(user, is_admin):
         (f"💎 Plans & pricing · Student ₹{PLANS['student_year']['price']}/year · Researcher ₹{PLANS['researcher_year']['price']}/year",
          ("page", "pricing.py")),
         ("🏛️ Institutional Partnership · colleges, universities, agreements", ("page", "institutional.py")),
+        ("🧪 University Demonstration · microscopy, imaging & spectrophotometry", ("page", "app_pages/University_Demonstration.py")),
         ("✅ Verify a certificate · Plans", ("page", "pricing.py")),
         ("⚖️ Privacy, terms & refund policy · Legal", ("page", "legal.py")),
     ]
@@ -415,6 +416,8 @@ def menu_panel(is_admin):
             open_target(("page", "app_pages/Notifications.py"))
         if st.button("🛟 Support Center", key="menu_support", width="stretch"):
             open_target(("page", "app_pages/Support_Center.py"))
+        if st.button("🧪 University Demonstration", key="menu_university_demo", width="stretch"):
+            open_target(("page", "app_pages/University_Demonstration.py"))
         if st.button("🎬 How to use ORINNCO", key="menu_howto", width="stretch"):
             open_target(("action", "tutorials"))
         if st.button("⚖️ Legal & policies", key="menu_legal", width="stretch"):

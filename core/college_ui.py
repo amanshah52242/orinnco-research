@@ -10,6 +10,7 @@
 - The "Submit to my college" box under a machine test result.
 """
 import datetime as dt
+import json
 import re
 from collections import Counter
 from urllib.parse import quote
@@ -766,29 +767,46 @@ def _dashboard(college, actor, owner):
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
 
-    # Circular institution avatar at the top; clicking its action opens the full profile page.
-    avatar_col, identity_col = st.columns([0.85, 5.15], vertical_alignment="center")
-    with avatar_col:
-        profile_photo = college.get("profile_photo_url")
-        if profile_photo:
-            st.markdown(
-                f'<div style="width:76px;height:76px;border-radius:50%;overflow:hidden;'
-                f'border:2px solid #60a5fa;box-shadow:0 4px 18px #2563eb44">'
-                f'<img src="{_esc(profile_photo)}" style="width:100%;height:100%;object-fit:cover"></div>',
-                unsafe_allow_html=True)
-        else:
-            initials = _esc("".join(part[0] for part in str(college.get("name") or "C").split()[:2]).upper())
-            st.markdown(
-                f'<div style="width:76px;height:76px;border-radius:50%;display:grid;place-items:center;'
-                f'background:linear-gradient(135deg,#0e7490,#312e81);border:2px solid #60a5fa;'
-                f'color:white;font-size:25px;font-weight:800">{initials}</div>',
-                unsafe_allow_html=True)
-    with identity_col:
-        if st.button("🏛️  College Profile  ·  View / Edit", key=f"cp_profile_open_{college['id']}",
-                     type="secondary", use_container_width=False):
-            st.session_state[menu_key] = "🏛️ College profile"
+    # A single circular avatar button opens a dedicated profile screen.
+    profile_screen_key = f"cp_show_profile_{college['id']}"
+    if st.session_state.get(profile_screen_key):
+        back_col, spacer_col = st.columns([1, 5])
+        if back_col.button("← Back to dashboard", key=f"cp_profile_back_{college['id']}"):
+            st.session_state[profile_screen_key] = False
             st.rerun()
-        st.caption("Click to update your institution photo and details.")
+        st.markdown(
+            '<div class="ce-section-head"><div><h3>College profile</h3>'
+            '<p>Manage your institution identity, photo and contact information.</p></div></div>',
+            unsafe_allow_html=True)
+        _college_profile(college, owner=owner, actor=actor)
+        return
+
+    avatar_col, identity_col = st.columns([0.9, 5.1], vertical_alignment="center")
+    with avatar_col:
+        avatar_key = f"cp_profile_avatar_{college['id']}"
+        photo_url = college.get("profile_photo_url") or ""
+        safe_photo = json.dumps(photo_url) if photo_url.startswith(("https://", "http://")) else "none"
+        initials = "".join(part[0] for part in str(college.get("name") or "C").split()[:2]).upper()
+        st.markdown(
+            f'<style>.st-key-{avatar_key} button {{ width:84px !important; height:84px !important; '
+            'min-height:84px !important; border-radius:50% !important; padding:0 !important; '
+            'display:flex !important; align-items:center !important; justify-content:center !important; '
+            'border:3px solid #60a5fa !important; '
+            'background:linear-gradient(135deg,#0e7490,#312e81) !important; '
+            f'background-image:{"url(" + safe_photo + ")" if safe_photo != "none" else "none"} !important; '
+            'background-size:cover !important; background-position:center !important; '
+            'box-shadow:0 5px 22px rgba(37,99,235,.35) !important; '
+            'font-size:25px !important; font-weight:850 !important; color:#fff !important; '
+            'transition:transform .18s ease, box-shadow .18s ease !important; } '
+            f'.st-key-{avatar_key} button:hover {{ transform:scale(1.05); '
+            'box-shadow:0 7px 26px rgba(34,211,238,.42) !important; }}</style>',
+            unsafe_allow_html=True)
+        if st.button(initials or "🏫", key=avatar_key, help="Open college profile"):
+            st.session_state[profile_screen_key] = True
+            st.rerun()
+    with identity_col:
+        st.markdown("**College profile**")
+        st.caption("Click the round profile photo to view or edit institution details.")
 
     pct = min(100, round(100 * seats / max(1, college["seat_limit"])))
     st.markdown(

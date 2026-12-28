@@ -7,6 +7,7 @@ from core.database import initialize_database, upgrade_database
 from core.auth_ui import render_auth_page
 from config.settings import SCIENTIFIC_FIELDS
 from core.paper_manager import save_paper, get_saved_papers, search_saved_papers
+from core import billing
 
 
 @st.cache_resource
@@ -156,7 +157,7 @@ if page == "Dashboard":
     # Load dashboard-only modules only when the Dashboard is actually open.
     from modules.dashboard_extras import render_dashboard_extras
 
-    papers = get_saved_papers() or []
+    papers = (get_saved_papers() or []) if billing.has_research_access() else []
     account = st.session_state.get("sb_user") or {}
     display_name = account.get("full_name") or account.get("email", "").split("@")[0] or "Researcher"
     st.markdown(
@@ -167,18 +168,21 @@ if page == "Dashboard":
         unsafe_allow_html=True,
     )
 
-    metric1, metric2, metric3, metric4 = st.columns(4)
-    metric1.metric("Research Tools", tool_count())
-    metric2.metric("Saved Papers", len(papers))
-    metric3.metric("Scientific Fields", len(SCIENTIFIC_FIELDS))
-    metric4.metric("Data Sources", 5)
+    if billing.has_research_access():
+        metric1, metric2, metric3, metric4 = st.columns(4)
+        metric1.metric("Research Tools", tool_count())
+        metric2.metric("Saved Papers", len(papers))
+        metric3.metric("Scientific Fields", len(SCIENTIFIC_FIELDS))
+        metric4.metric("Data Sources", 5)
+    else:
+        metric1, metric2 = st.columns(2)
+        metric1.metric("Lab Machines", "182")
+        metric2.metric("Learning Tools", "Education + Student Hub")
 
 
     with st.expander("🚀 Quick start checklist", expanded=False):
-        tasks = [
-            ("Build your research library", bool(papers),
-             "Search PubMed or Europe PMC and save useful papers."),
-        ]
+        tasks = ([("Build your research library", bool(papers), "Search PubMed or Europe PMC and save useful papers.")]
+                 if billing.has_research_access() else [("Explore the Education Hub", False, "Choose your subject and open guided learning tools.")])
         completed_tasks = sum(1 for _, done, _ in tasks)
         st.progress(completed_tasks / len(tasks), text=f"{completed_tasks} of {len(tasks)} steps completed")
         for task, done, hint in tasks:
@@ -188,77 +192,81 @@ if page == "Dashboard":
 
     render_tool_grid()
 
-    st.markdown("---")
-    left, right = st.columns([1.35, 1])
-
-    with left:
-        st.subheader("Recent Research")
-        if papers:
-            for paper in papers[:5]:
-                title = paper.get("title", "Untitled research paper")
-                authors = paper.get("authors", "Authors unavailable")
-                journal = paper.get("journal", "Journal unavailable")
-                year = paper.get("publication_year") or paper.get("year") or "Year unavailable"
-                with st.container(border=True):
-                    st.markdown(f"**{title}**")
-                    st.caption(f"{authors} · {journal} · {year}")
-                    if paper.get("url"):
-                        st.markdown(f"[Open original paper]({paper['url']})")
-        else:
-            st.info("Your research library is empty. Search scientific literature and save papers to see them here.")
-
-        render_dashboard_extras()
-
-    with right:
-        st.subheader("Scientific Database Hub")
-        sources = [
-            ("Europe PMC", "Literature and life-science publications"),
-            ("PubMed", "Biomedical and life-science literature"),
-            ("UniProt", "Protein sequences and functional information"),
-            ("NCBI Gene", "Gene records and annotations"),
-            ("NCBI Taxonomy", "Organism classification records"),
-        ]
-        for name, description in sources:
-            st.markdown(f"**{name}**")
-            st.caption(description)
-
+    if billing.has_research_access():
         st.markdown("---")
-        st.subheader("Research Activity")
-        st.metric("Papers in your library", len(papers))
-        st.caption("Activity figures are based on papers saved in your own Research Library.")
-
-    st.markdown("---")
-    st.subheader("Explore Research Domains")
-    # Small, compact domain chips
-    st.markdown(
-        "<div style='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px'>"
-        + "".join(
-            "<span style='padding:6px 12px;border-radius:999px;font-size:0.82rem;"
-            "border:1px solid #394e7b;background:linear-gradient(135deg,#172747,#241c43);"
-            f"color:#e2e8ff'>{field}</span>"
-            for field in SCIENTIFIC_FIELDS
+        left, right = st.columns([1.35, 1])
+    
+        with left:
+            st.subheader("Recent Research")
+            if papers:
+                for paper in papers[:5]:
+                    title = paper.get("title", "Untitled research paper")
+                    authors = paper.get("authors", "Authors unavailable")
+                    journal = paper.get("journal", "Journal unavailable")
+                    year = paper.get("publication_year") or paper.get("year") or "Year unavailable"
+                    with st.container(border=True):
+                        st.markdown(f"**{title}**")
+                        st.caption(f"{authors} · {journal} · {year}")
+                        if paper.get("url"):
+                            st.markdown(f"[Open original paper]({paper['url']})")
+            else:
+                st.info("Your research library is empty. Search scientific literature and save papers to see them here.")
+    
+            render_dashboard_extras()
+    
+        with right:
+            st.subheader("Scientific Database Hub")
+            sources = [
+                ("Europe PMC", "Literature and life-science publications"),
+                ("PubMed", "Biomedical and life-science literature"),
+                ("UniProt", "Protein sequences and functional information"),
+                ("NCBI Gene", "Gene records and annotations"),
+                ("NCBI Taxonomy", "Organism classification records"),
+            ]
+            for name, description in sources:
+                st.markdown(f"**{name}**")
+                st.caption(description)
+    
+            st.markdown("---")
+            st.subheader("Research Activity")
+            st.metric("Papers in your library", len(papers))
+            st.caption("Activity figures are based on papers saved in your own Research Library.")
+    
+        st.markdown("---")
+        st.subheader("Explore Research Domains")
+        # Small, compact domain chips
+        st.markdown(
+            "<div style='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px'>"
+            + "".join(
+                "<span style='padding:6px 12px;border-radius:999px;font-size:0.82rem;"
+                "border:1px solid #394e7b;background:linear-gradient(135deg,#172747,#241c43);"
+                f"color:#e2e8ff'>{field}</span>"
+                for field in SCIENTIFIC_FIELDS
+            )
+            + "</div>",
+            unsafe_allow_html=True
         )
-        + "</div>",
-        unsafe_allow_html=True
-    )
-
+    
+    
     # Education streams (Engineering, Medical, AYUSH, Pharmacy...) right below
     st.markdown("---")
     from core.edu_ui import render_dashboard_education
     render_dashboard_education()
 
-    st.markdown("---")
-    st.subheader("Suggested Research Workflow")
-    workflow = [
-        "Search scientific literature using Europe PMC and PubMed.",
-        "Explore proteins, genes and organisms in biological databases.",
-        "Save useful publications to your Research Library.",
-        "Explore scientific fields and specialist research tools.",
-        "Use the AI Research Assistant to help investigate scientific questions."
-    ]
-    for number, step in enumerate(workflow, 1):
-        st.write(f"**{number}.** {step}")
-
+    if billing.has_research_access():
+        st.markdown("---")
+        st.subheader("Suggested Research Workflow")
+        workflow = [
+            "Search scientific literature using Europe PMC and PubMed.",
+            "Explore proteins, genes and organisms in biological databases.",
+            "Save useful publications to your Research Library.",
+            "Explore scientific fields and specialist research tools.",
+            "Use the AI Research Assistant to help investigate scientific questions."
+        ]
+        for number, step in enumerate(workflow, 1):
+            st.write(f"**{number}.** {step}")
+    
+    
     st.info("ORINNCO Research is a free-first multidisciplinary scientific research platform.")
 
 
@@ -267,6 +275,8 @@ if page == "Dashboard":
 # ==================================================
 
 elif page == "Literature Search":
+
+    billing.require_research_access("Literature Search")
 
     from services.providers.literature_engine import search_literature
     from services.classifier import classify_research
@@ -380,6 +390,8 @@ elif page == "Literature Search":
 
 elif page == "Research Library":
 
+    billing.require_research_access("Research Library")
+
     st.header("📖 Research Library")
 
     keyword = st.text_input(
@@ -434,6 +446,8 @@ elif page == "Research Library":
 # ==================================================
 
 elif page == "Scientific Fields":
+
+    billing.require_research_access("Scientific Fields")
 
     from modules.field_content import FIELD_CONTENT
 
@@ -499,6 +513,8 @@ elif page == "Scientific Fields":
 # ==================================================
 
 elif page == "Scientific Explorer":
+
+    billing.require_research_access("Scientific Explorer")
 
     from services.classifier import classify_research
 
@@ -726,6 +742,7 @@ elif page == "Biological Database Explorer":
 # ==================================================
 
 elif page == "Research Project Workspace":
+    billing.require_researcher("Research Project Workspace")
     import pandas as pd
     from core.auth import get_authenticated_supabase_client
 

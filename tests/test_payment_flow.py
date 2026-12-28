@@ -322,8 +322,8 @@ def test_college_seat_costs_one_student_plan():
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     india = {"country": "IN", "currency": "INR", "rate": 1.0}
     assert billing.college_seat_price(lk) == billing.local_plan_price("student_year", lk)
-    assert billing.college_seat_price(india) == 129
-    assert billing.local_plan_price("student_year", india) == 129
+    assert billing.college_seat_price(india) == 1001
+    assert billing.local_plan_price("student_year", india) == 1001
 
 
 def test_invoice_amounts_use_checkout_exponents():

@@ -293,11 +293,11 @@ def search_items(user, is_admin):
             star = " ⭐" if premium is True or premium == "researcher" else ""
             items.append((f"{icon} {name}{star} · {group} · {desc}", target))
     if lab_tools_available():
-        items.append(("🧪 Laboratory Tools · virtual lab machines, instruments and tests", ("page", "lab_tools.py")))
+        items.append(("🔬 Virtual Laboratory · virtual lab machines, instruments and tests", ("page", "lab_tools.py")))
         try:
             from core.lab_tools import search_entries
             for label in search_entries():
-                items.append((f"🧪 {label} · Laboratory Tools", ("lab_machine", label)))
+                items.append((f"🧪 {label} · Virtual Laboratory", ("lab_machine", label)))
         except Exception:
             pass
     for icon, name, desc, target in PREMIUM_FEATURES:
@@ -307,7 +307,7 @@ def search_items(user, is_admin):
     items += [
         (f"💎 Plans & pricing · Student ₹{PLANS['student_year']['price']}/year · Researcher ₹{PLANS['researcher_year']['price']}/year",
          ("page", "pricing.py")),
-        ("🏛️ Institutional Partnership · colleges, universities, agreements", ("page", "institutional.py")),
+        ("🏛️ Institutional Hub · colleges, universities, agreements", ("page", "institutional.py")),
         ("🧪 University Demonstration · microscopy, imaging & spectrophotometry", ("page", "app_pages/University_Demonstration.py")),
         ("✅ Verify a certificate · Plans", ("page", "pricing.py")),
         ("⚖️ Privacy, terms & refund policy · Legal", ("page", "legal.py")),
@@ -495,7 +495,7 @@ def render_topbar():
         if user:
             # Keep institutional navigation inside the signed-in workspace, not on the login screen.
             from core.college_ui import header_label
-            label, tip = header_label() or ("🏛️ Institutions", "Institutional Partnership: plans and agreements for colleges")
+            label, tip = header_label() or ("🏛️ Institutional Hub", "Institutional Hub: plans and agreements for colleges")
             if st.button(label, key="topbar_institutional", help=tip):
                 open_target(("page", "institutional.py"))
 

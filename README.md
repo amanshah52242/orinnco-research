@@ -78,3 +78,7 @@ https://orinnco-research.streamlit.app/
 
    With these links a student can open the email on any phone or browser and is signed in straight away.
    The old links still work, but they only confirm the email and then ask the student to sign in.
+
+## Copyright
+
+Copyright (c) 2026 Aman Shah. All rights reserved. This project is not open source; see [LICENSE](LICENSE).

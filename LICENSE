@@ -1,0 +1,25 @@
+ORINNCO - Copyright (c) 2026 Aman Shah. All rights reserved.
+
+This repository is public so that the ORINNCO website and app can be served. It is not open source.
+
+Without written permission from the copyright holder, you may not copy, modify, publish, distribute, sell,
+sublicense or host this software, or any substantial part of it, or use it to run or build another product
+or service. This covers the source code, the 3D machines and simulations, the text, the page designs,
+the ORINNCO name and the ORINNCO logo.
+
+You may read the code here on GitHub, and you may use the ORINNCO website and app under the terms at
+https://orinnco.com/legal/. Nothing in this notice limits rights that the law or the GitHub Terms of Service
+give you.
+
+THIRD-PARTY MATERIAL
+
+This notice does not cover material made by others. It stays under its own licence, including:
+
+- Body Lens anatomy models and data in docs/body, based on BodyParts3D and Z-Anatomy (CC BY-SA 4.0), and
+  text there taken from Wikipedia (CC BY-SA). The credits are shown on the Body Lens page.
+- DejaVu fonts in assets/fonts (see assets/fonts/DejaVu-LICENSE.txt).
+- Software libraries loaded or installed by the app, and results from public scientific databases.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+For permission: hello@orinnco.com

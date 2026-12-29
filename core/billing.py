@@ -56,9 +56,9 @@ LEGACY_PLANS = {
 # The owner can change it with the app setting "free_lab_credits".
 FREE_LAB_CREDITS = 15
 
-# Colleges join through an institutional agreement (core/institution.py). One seat is priced at the Student
-# annual rate. Institutional workspaces retain their separate college entitlement.
-COLLEGE_SEAT_PLAN = "student_year"
+# Colleges join through an institutional agreement (core/institution.py). One seat costs the same as the
+# Researcher plan, because college students also get the research tools. Institutional workspaces retain their separate college entitlement.
+COLLEGE_SEAT_PLAN = "researcher_year"
 
 # OWNER: launch switch. False means premium features require an active plan.
 # Keep False for paid launch; set FREE_LAUNCH=true in Streamlit secrets only for a deliberate promotion.

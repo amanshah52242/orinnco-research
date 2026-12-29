@@ -277,7 +277,7 @@ def test_college_payment_activates_college_and_tells_owner(env):
     db, rzp, notes, *_ = env
     order = _college_order(db)
     notes.clear()
-    assert rzp.created[-1]["amount"] == 50 * 1001 * 100 and rzp.created[-1]["currency"] == "INR"
+    assert rzp.created[-1]["amount"] == 50 * 1111 * 100 and rzp.created[-1]["currency"] == "INR"
     assert rzp.created[-1]["customer"]["contact"] == "+919876543210"
     assert billing.confirm_college_payment_link(order["payment_link_id"]) == "created"
     rzp.pay(order["payment_link_id"])
@@ -318,11 +318,11 @@ def test_owner_recheck_switches_on_everything_paid(env):
     assert result["plans_activated"] == 1 and result["colleges_activated"] == 1 and result["errors"] == 0
 
 
-def test_college_seat_costs_one_student_plan():
+def test_college_seat_costs_one_researcher_plan():
     lk = {"country": "LK", "currency": "LKR", "rate": 3.5}
     india = {"country": "IN", "currency": "INR", "rate": 1.0}
-    assert billing.college_seat_price(lk) == billing.local_plan_price("student_year", lk)
-    assert billing.college_seat_price(india) == 1001
+    assert billing.college_seat_price(lk) == billing.local_plan_price("researcher_year", lk)
+    assert billing.college_seat_price(india) == 1111
     assert billing.local_plan_price("student_year", india) == 1001
 
 

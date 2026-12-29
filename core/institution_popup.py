@@ -15,7 +15,7 @@ CSS = """<style>
 def institutions_dialog():
     price = billing.PLANS[billing.COLLEGE_SEAT_PLAN]["price"]
     st.markdown(f"Virtual labs, Human Anatomy Explorer, research tools and a teaching dashboard for your whole institution, "
-                f"from **₹{price} per student per year** in India.")
+                f"from **₹{price:,} per student per year** in India.")
     for label, icon in (("See prices and apply", "📝"), ("Try a free pilot first", "🧪"),
                         ("Open my college dashboard", "🏫"), ("Student? Join your college", "🎓")):
         if st.button(f"{icon} {label}", key=f"inst_pop_{icon}", width="stretch", type="primary" if icon == "📝" else "secondary"):

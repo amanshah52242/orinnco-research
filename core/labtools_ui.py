@@ -22,6 +22,7 @@ from core.labtools_tests import tests_for
 PAGE, MACHINE_PAGE = "lab_tools.py", "machine_page.py"
 PARAM = "machine"  # the open machine is in the address, so a refresh or a shared link opens the same one
 BACK = "lab_back"
+GROUP = "lab_group_open"
 
 CSS = """
 <style>
@@ -40,10 +41,14 @@ CSS = """
 .lab-hero .k { letter-spacing: .14em; font-size: .75rem; color: #7dd3fc; font-weight: 700; }
 .lab-hero h1 { font-size: clamp(1.5rem, 4vw, 2rem); margin: 0 0 8px; padding: 0; color: #fff; }
 .lab-hero p { color: #d5e8ff; margin: 0; }
-.lab-card { padding: 14px 16px; border: 1px solid rgba(56,189,248,.25); border-radius: 14px; background: rgba(15,23,42,.45); margin: 8px 0; }
-.lab-card .i { font-size: 1.5rem; } .lab-card h3 { margin: 0 0 2px; padding: 0; font-size: 1.15rem; color: #fff; }
-.lab-card p { margin: 0; color: #a9b9dd; font-size: .9rem; }
-[class*="st-key-labgrid"] { gap: 8px !important; }
+[class*="st-key-lab_group_"] button { min-height: 128px !important; border-radius: 14px !important; padding: 12px 16px !important;
+    border: 1px solid rgba(56,189,248,.35) !important; color: #fff !important;
+    background: linear-gradient(135deg, rgba(23,39,71,.92), rgba(36,28,67,.92)) !important; }
+[class*="st-key-lab_group_"] button:hover { border-color: #7dd3fc !important; box-shadow: 0 8px 22px rgba(56,189,248,.22) !important; }
+[class*="st-key-lab_group_"] button[kind="primary"] { border-color: #22d3ee !important;
+    background: linear-gradient(135deg, #0e7490, #6d28d9) !important; }
+[class*="st-key-lab_group_"] button p { white-space: normal !important; line-height: 1.45 !important; }
+[class*="st-key-labgrid"] { gap: 8px !important; padding: 0 0 10px 14px; border-left: 2px solid rgba(34,211,238,.5); }
 [class*="st-key-labgrid"] button { min-height: 44px !important; line-height: 1.2 !important; }
 [class*="st-key-labgrid"] button p { white-space: normal !important; }
 .lab-chip { display:inline-block; margin:2px 6px 2px 0; padding:2px 10px; border-radius:999px; background:#13203d;
@@ -69,6 +74,7 @@ def open_machine(mid, back=PAGE):
     from core.topbar import open_target
     st.session_state[BACK] = back
     st.session_state["_lab_seen"] = True
+    st.session_state.pop(GROUP, None)  # back on the list, every group is closed again
     open_target(("machine", mid))
 
 
@@ -125,33 +131,34 @@ def render_catalog():
     pre = st.session_state.pop("lab_tools_query", None)
     if pre:
         st.session_state["lab_q"] = pre
-    c1, c2 = st.columns([3, 2])
-    q = c1.text_input("Search", key="lab_q", placeholder="🔎 Search a machine by name: PCR, autoclave, HPLC, pipette ...",
+    q = st.text_input("Search", key="lab_q", placeholder="🔎 Search a machine by name: PCR, autoclave, HPLC, pipette ...",
                       label_visibility="collapsed")
-    cats = ["All categories"] + [f"{i} {c}" for c, i in CATEGORIES]
-    cat = c2.selectbox("Category", cats, key="lab_cat", label_visibility="collapsed")
-    cat_name = None if cat == cats[0] else cat.split(" ", 1)[1]
-    found = search(q, cat_name)
-    st.caption(f"{len(found)} of {len(MACHINES)} machines. Click a machine to open its own page.")
+    found = search(q, None)
+    st.caption(f"{len(found)} of {len(MACHINES)} machines match." if q else "Click a group to see its machines, then click a machine to open its own page.")
     if not found:
         st.info("No machine found. Try another word, for example 'centrifuge' or 'microscope'.")
         return
-    if q or cat_name:
+    if q:
         for k, col in enumerate(st.columns(3)):
             with col:
                 _buttons(found[k::3], f"found{k}")
         return
-    cols, height = st.columns(3), [0, 0, 0]
+    cols, opened = st.columns(3), st.session_state.get(GROUP)
     for n, (cname, icon) in enumerate(CATEGORIES):
         items = [m for m in found if m["category"] == cname]
         if not items:
             continue
-        k = height.index(min(height))  # the shortest column gets the next card, so the page has no big gaps
-        height[k] += len(items) + 3
-        with cols[k]:
-            st.markdown(f'<div class="lab-card"><div class="i">{icon}</div><h3>{html.escape(cname)}</h3>'
-                        f'<p>{html.escape(INTRO.get(cname, ""))} {len(items)} machines.</p></div>', unsafe_allow_html=True)
-            _buttons(items, f"cat{n}")
+        with cols[n % 3]:  # the machines open right below their own button, also on a phone
+            is_open = opened == cname
+            st.button(f"{icon} **{cname}**  \n:small[{INTRO.get(cname, '')}]  \n{len(items)} machines {'▴' if is_open else '▾'}", key=f"lab_group_{n}", width="stretch",
+                      type="primary" if is_open else "secondary", on_click=_toggle_group, args=(cname,))
+            if is_open:
+                _buttons(items, f"cat{n}")
+
+
+def _toggle_group(cname):
+    """Only one group is open at a time; a second click closes it."""
+    st.session_state[GROUP] = None if st.session_state.get(GROUP) == cname else cname
 
 
 def _widget(p, prefix, mid):

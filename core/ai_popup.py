@@ -25,7 +25,7 @@ AI_BUTTON_CSS = """
 @st.dialog("AI Research Assistant", width="large")
 def ai_dialog():
     if not billing.is_researcher():
-        st.info("🔒 AI Research Assistant is included in the Researcher / PhD plan. Student plans do not include AI research access.")
+        st.info("🔒 AI Research Assistant is included in the Researcher / College Student plan. Student plans do not include AI research access.")
         st.page_link("pricing.py", label="💎 Compare plans")
         return
     if AI_LOGIN_REQUIRED and not st.session_state.get("sb_user"):

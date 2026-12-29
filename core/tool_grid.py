@@ -48,9 +48,9 @@ def _tool_popup(key, icon, name, desc, target, premium, unlocked):
     star = premium is True or researcher_only
     with st.popover(f"{icon}  {name}" + ("  ⭐" if star else ""), key=f"tool_{key}", width="stretch"):
         if researcher_only:
-            label = "⭐ Researcher / PhD plan"
+            label = "⭐ Researcher / College Student plan"
         elif research_access:
-            label = "Research access · Free + Researcher"
+            label = "Research access · Free + Researcher / College Student"
         else:
             label = "⭐ Student plan"
         badge = (f'<span class="orinnco-badge pro">{label}' + (" · unlocked" if unlocked else " · 🔒 locked") + "</span>"
@@ -59,9 +59,9 @@ def _tool_popup(key, icon, name, desc, target, premium, unlocked):
                     unsafe_allow_html=True)
         if premium and not unlocked:
             if research_access:
-                st.caption("Available on Free and Researcher / PhD plans; not included in the Student plan.")
+                st.caption("Available on Free and Researcher / College Student plans; not included in the Student plan.")
             elif researcher_only:
-                st.caption("This tool requires the Researcher / PhD plan.")
+                st.caption("This tool requires the Researcher / College Student plan.")
             else:
                 st.caption("This tool needs the Student plan.")
         if st.button("Open " + name + " →", key=f"grid_open_{key}", type="primary", width="stretch"):

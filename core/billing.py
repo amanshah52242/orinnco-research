@@ -38,8 +38,8 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 # Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {
     "student_year": {"name": "Student · 1 year", "price": 1001, "international_price": 1001, "days": 365, "plan": "pro", "kind": "student",
-                     "note": "All 182 lab machines, guided 3D practicals, Education Hub, Student Learning Hub, Body Lens, Exam Prep and certificates; advanced research tools and AI Research Assistant are exclusive to Researcher / PhD"},
-    "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 1111, "international_price": 1111, "days": 365, "plan": "researcher",
+                     "note": "All 182 lab machines, guided 3D practicals, Education Hub, Student Learning Hub, Body Lens, Exam Prep and certificates; advanced research tools and AI Research Assistant are exclusive to Researcher / College Student"},
+    "researcher_year": {"name": "Researcher / College Student · 1 year", "price": 1111, "international_price": 1111, "days": 365, "plan": "researcher",
                         "kind": "researcher",
                         "note": "Everything in ORINNCO: all Student features, every research and bioinformatics tool, and AI Research Assistant"},
 }
@@ -68,7 +68,7 @@ FREE_LAUNCH = False
 FREE_3D_TOOLS = {"microscope_3d"}
 PRO_PLANS = {"pro", "college", "researcher"}   # unlimited labs, 3D labs, certificates
 RESEARCHER_PLANS = {"researcher", "college"}               # plus every research and bioinformatics tool and AI
-PLAN_NAMES = {"pro": "Student plan", "college": "College plan", "researcher": "Researcher / PhD plan"}
+PLAN_NAMES = {"pro": "Student plan", "college": "College plan", "researcher": "Researcher / College Student plan"}
 PLAN_CACHE_SECONDS = 300
 
 
@@ -317,7 +317,7 @@ def require_research_access(title):
     context = country_pricing.pricing_context()
     amount = local_plan_price("researcher_year", context)
     label = country_pricing.format_price(amount, context["currency"])
-    st.info(f"🔒 **{title}** is not included in the Student plan. Upgrade to Researcher / PhD ({label}/year) for research and bioinformatics access.")
+    st.info(f"🔒 **{title}** is not included in the Student plan. Upgrade to Researcher / College Student ({label}/year) for research and bioinformatics access.")
     try:
         st.page_link("pricing.py", label="💎 Compare plans")
     except Exception:
@@ -360,10 +360,10 @@ def days_left():
 
 
 def plan_name():
-    """Short name for badges: Student, College, Researcher, Free launch or Free."""
+    """Short name for badges: Student, College, Researcher / College Student, Free launch or Free."""
     row = get_subscription()
     if has_paid_plan(row):
-        return {"college": "College", "researcher": "Researcher"}.get(row.get("plan"), "Student")
+        return {"college": "College", "researcher": "Researcher / College Student"}.get(row.get("plan"), "Student")
     if has_college_access():
         return "College"
     if _free_now(row):
@@ -499,13 +499,13 @@ def render_locked(title="This lab"):
 
 
 def require_researcher(title):
-    """Stop the page with a short message if this research tool needs the Researcher / PhD plan."""
+    """Stop the page with a short message if this research tool needs the Researcher / College Student plan."""
     if is_researcher():
         return
     context = country_pricing.pricing_context()
     amount = local_plan_price("researcher_year", context)
     label = country_pricing.format_price(amount, context["currency"])
-    st.info(f"🔒 **{title}** is part of the **Researcher / PhD plan** "
+    st.info(f"🔒 **{title}** is part of the **Researcher / College Student plan** "
             f"({label}/year): every research and bioinformatics tool, plus all labs.")
     st.caption("Research access includes Literature Search, Research Library, Scientific Fields, DNA & RNA, protein tools, BLAST, biological databases, project workspace and AI Research Assistant.")
     try:

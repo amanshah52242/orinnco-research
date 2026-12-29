@@ -207,7 +207,7 @@ elif section == "Subscription":
     elif billing.free_for_me():
         detail, source = "Everything is free for everyone until paid plans start.", "🎉 Free launch"
     else:
-        detail, source = "Basic tools are free, with monthly lab credits. Upgrade to the Student or Researcher plan for more.", ""
+        detail, source = "Basic tools are free, with monthly lab credits. Upgrade to the Student or Researcher / College Student plan for more.", ""
     st.markdown(f'<div class="orinnco-plan-hero"><div class="k">CURRENT PLAN</div>'
                 f'<div class="v">{html.escape(billing.plan_name())}</div>'
                 f'<small>{html.escape(detail)}{" · " + html.escape(source) if source else ""}</small></div>',
@@ -223,7 +223,7 @@ elif section == "Subscription":
     with a:
         with st.container(border=True):
             st.markdown("**⭐ Upgrade or renew**")
-            st.caption("Student and Researcher / PhD plans last 1 year. Renewing early adds the days on top of your current plan.")
+            st.caption("Student and Researcher / College Student plans last 1 year. Renewing early adds the days on top of your current plan.")
             if st.button("See plans", key="sub_plans", type="primary", width="stretch"):
                 st.switch_page("pricing.py")
     with b:
@@ -382,7 +382,7 @@ elif section == "Privacy & data":
                                 elif key == "plan_id":
                                     clean[label] = {
                                         "student_year": "Student",
-                                        "researcher_year": "Researcher / PhD",
+                                        "researcher_year": "Researcher / College Student",
                                     }.get(str(value), str(value).replace("_", " ").title())
                                 else:
                                     clean[label] = value

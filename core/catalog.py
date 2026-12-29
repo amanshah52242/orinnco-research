@@ -10,7 +10,7 @@ import importlib.util
 from pathlib import Path
 
 # (group title, group caption, [ (key, icon, name, what it does, target, premium) ])
-# premium: False = free, True = Student plan (labs), "research" = Free + Researcher (not Student), "researcher" = Researcher / PhD
+# premium: False = free, True = Student plan (labs), "research" = Free + Researcher (not Student), "researcher" = Researcher / College Student
 TOOL_GROUPS = [
     ("Research", "Find papers, keep a library and manage your projects.", [
         ("literature", "📚", "Literature Search", "Search Europe PMC and PubMed and save papers.",

@@ -26,7 +26,7 @@ SELLER = {"name": "ORINNCO Research", "place": "Gorakhpur, Uttar Pradesh, India"
           "email": "hello@orinnco.com", "web": "https://orinnco.com"}
 PLAN_NAMES = {
     "student_year": ("Student Plan - 1 Year", 365),
-    "researcher_year": ("Researcher / PhD Plan - 1 Year", 365),
+    "researcher_year": ("Researcher / College Student Plan - 1 Year", 365),
     "pro_month": ("Pro Plan - 1 Month", 30),
     "pro_6month": ("Pro Plan - 6 Months", 180),
     "pro_year": ("Pro Plan - 1 Year", 365),

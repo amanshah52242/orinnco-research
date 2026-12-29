@@ -188,7 +188,7 @@ def refund_text(mail=CONTACT_EMAIL, launch_free=False):
               if launch_free else "")
     return f"""**Last updated:** 29 December 2026
 
-{launch}**What you buy.** The ORINNCO Student plan and Researcher / PhD plan are digital subscriptions. A plan switches
+{launch}**What you buy.** The ORINNCO Student plan and Researcher / College Student plan are digital subscriptions. A plan switches
 on in your account right after the payment succeeds. Nothing is shipped. Access lasts for 1 year (365 days)
 and does **not** renew automatically. Free accounts get a set number of lab credits each month.
 

@@ -133,8 +133,8 @@ def html():
   <tr><td>Exam Prep &amp; Courses</td><td>Viva, timed exam, lab record and {len(COURSES)} certificate courses</td></tr>
   <tr><td>Education Hub</td><td>Subjects year by year, entrance exams, career paths and a 3D lab for each field</td></tr>
   <tr><td>Student Learning Hub</td><td>Glossary, practice sequences, quiz and lab calculators</td></tr>
-  <tr><td>Research tools</td><td>Researcher / PhD plan: papers, library, databases, DNA, RNA and protein analysis, BLAST and 3D structures</td></tr>
-  <tr><td>AI Research Assistant</td><td>Included in Researcher / PhD plan; ask scientific questions from any page</td></tr>
+  <tr><td>Research tools</td><td>Researcher / College Student plan: papers, library, databases, DNA, RNA and protein analysis, BLAST and 3D structures</td></tr>
+  <tr><td>AI Research Assistant</td><td>Included in Researcher / College Student plan; ask scientific questions from any page</td></tr>
   <tr><td>College dashboard</td><td>Students, homework, grades, activity and leaderboard</td></tr>
   <tr><td>Profile, support, ideas</td><td>Your certificates and data, help tickets, and a form to send your own idea</td></tr></table>
   <h3 style="margin:24px 0 10px">Start in three steps</h3>
@@ -170,13 +170,13 @@ def html():
   <div class="panel"><h3>Student Learning Hub</h3><p style="margin:0">Glossary, practice DNA and protein sequences, quizzes, and calculators for dilution, molarity, DNA concentration and primer Tm.</p></div></div>
   <h2 style="margin-top:34px">Plans for one person</h2>
   <table class="fields"><tr><td>Free</td><td>Body Lens, literature search and library, DNA, RNA and basic protein tools, 3D microscope, calculators, and some lab credits every month (1 credit is 1 test or 1 practical)</td></tr>
-  <tr><td>Student, {rs(billing.PLANS["student_year"]["price"])} a year</td><td>All {n} machines without limits, guided 3D labs, Education Hub, Student Learning Hub, Body Lens and certificates. Advanced research tools and AI Research Assistant are exclusive to Researcher / PhD.</td></tr>
-  <tr><td>Researcher / PhD, {rs(billing.PLANS["researcher_year"]["price"])} a year</td><td>Everything in Student plus Literature Search, Research Library, DNA/RNA and protein analysis, BLAST, databases, project workspace and AI Research Assistant.</td></tr></table>
+  <tr><td>Student, {rs(billing.PLANS["student_year"]["price"])} a year</td><td>All {n} machines without limits, guided 3D labs, Education Hub, Student Learning Hub, Body Lens and certificates. Advanced research tools and AI Research Assistant are exclusive to Researcher / College Student.</td></tr>
+  <tr><td>Researcher / College Student, {rs(billing.PLANS["researcher_year"]["price"])} a year</td><td>Everything in Student plus Literature Search, Research Library, DNA/RNA and protein analysis, BLAST, databases, project workspace and AI Research Assistant.</td></tr></table>
 </section>
 
 <section class="page">
   <h2>Research and bioinformatics tools</h2>
-  <p class="lead">The Researcher / PhD plan brings public databases and analysis tools together, with your work saved in your account.</p>
+  <p class="lead">The Researcher / College Student plan brings public databases and analysis tools together, with your work saved in your account.</p>
   <table class="fields">
   <tr><td>Literature Search</td><td>Type a topic. Results come from Europe PMC and PubMed. Save papers to your Research Library</td></tr>
   <tr><td>Research Project Workspace</td><td>Create a project and keep its papers, notes and status together</td></tr>

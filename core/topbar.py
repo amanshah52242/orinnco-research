@@ -535,7 +535,7 @@ def render_topbar():
         if user:
             sound_toggle_button()
             if billing.has_paid_plan():
-                if st.button(f"⭐ {billing.plan_name()}", key="topbar_plan", help=billing.plan_label()):
+                if st.button(f"⭐ {billing.plan_name().split(' / ')[0]}", key="topbar_plan", help=billing.plan_label()):
                     open_target(("profile", "Subscription"))
             elif st.button("⭐ Upgrade", key="topbar_upgrade",
                            help="Free during launch" if billing.free_for_me() else "See plans"):

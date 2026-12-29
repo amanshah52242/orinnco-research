@@ -388,7 +388,7 @@ def _plan_text(row):
     if _is_pro(row):
         end = at._time(row.get("current_period_end"))
         until = "lifetime" if end and end.year > now.year + 50 else "until " + _d(row["current_period_end"])[:11]
-        kind = {"college": "College", "researcher": "Researcher"}.get(row["plan"], "Student")
+        kind = {"college": "College", "researcher": "Researcher / College Student"}.get(row["plan"], "Student")
         return f"{kind} {until}" + (" 🎁" if row.get("source") == "admin_gift" else "")
     if row and row.get("launch_excluded"):
         return "Free · must pay ⚠️"
@@ -473,7 +473,7 @@ if admin_section == admin_sections[1]:
                 custom = g2.number_input("Custom days", min_value=1, max_value=3650, value=90)
                 # College Premium comes only from a college's purchase, so it cannot be gifted here.
                 kind = g3.selectbox("Plan", ["pro", "researcher"],
-                                    format_func={"pro": "Student", "researcher": "Researcher / PhD"}.get)
+                                    format_func={"pro": "Student", "researcher": "Researcher / College Student"}.get)
                 note = st.text_input("Private note (only you see it)", placeholder="e.g. topper of BSc batch, beta tester")
                 tell = st.checkbox("Tell the user with a message in the app", value=True)
                 if st.form_submit_button("🎁 Give Premium", type="primary"):
@@ -482,10 +482,10 @@ if admin_section == admin_sections[1]:
                         end = at.grant_pro(uid, days, kind, note or None)
                         if tell:
                             at.send_notice(uid, "🎁 You have been given the ORINNCO "
-                                           + {"college": "College plan", "researcher": "Researcher / PhD plan"}.get(kind, "Student plan")
+                                           + {"college": "College plan", "researcher": "Researcher / College Student plan"}.get(kind, "Student plan")
                                            + (" for lifetime" if days is None else f" until {_d(end)[:11]}")
                                            + ". Enjoy every Premium feature!", "gift")
-                        st.success(f"{pick} now has the {({'college': 'College', 'researcher': 'Researcher / PhD'}).get(kind, 'Student')} plan " + ("for lifetime." if days is None else f"until {_d(end)[:11]}."))
+                        st.success(f"{pick} now has the {({'college': 'College', 'researcher': 'Researcher / College Student'}).get(kind, 'Student')} plan " + ("for lifetime." if days is None else f"until {_d(end)[:11]}."))
                         st.cache_data.clear()
                     except Exception:
                         st.error("Could not save. Check the service key and run the latest Supabase migration.")

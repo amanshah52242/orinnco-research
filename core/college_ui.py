@@ -603,7 +603,7 @@ def _subscription_billing_matrix():
         {"Plan": "Student", "India price": yearly("student_year", india) + "/year", "International base": yearly("student_year", abroad) + "/year",
          "Labs": "All 182 lab machines", "3D practicals": "Guided 3D practicals",
          "Research suite": "Not included", "AI Research Assistant": "No"},
-        {"Plan": "Researcher / PhD", "India price": yearly("researcher_year", india) + "/year", "International base": yearly("researcher_year", abroad) + "/year",
+        {"Plan": "Researcher / College Student", "India price": yearly("researcher_year", india) + "/year", "International base": yearly("researcher_year", abroad) + "/year",
          "Labs": "All 182 lab machines", "3D practicals": "All guided practicals",
          "Research suite": "Full research & bioinformatics suite", "AI Research Assistant": "Included"},
     ]

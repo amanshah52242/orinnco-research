@@ -364,6 +364,8 @@ def issue_skill_certificate(user, full_name, m, score):
     cert_id = "ORN-" + secrets.token_hex(4).upper()
     row = {"id": cert_id, "user_id": user["id"], "full_name": full_name.strip()[:80], "course_id": _skill_course(m["id"]),
            "course_title": f"Lab Skill: {m['name']} - hands-on practical exam", "score": int(score)}
+    from core.college_brand import college_stamp
+    row.update(college_stamp(user["id"]))
     service_client().table("certificates").insert(row).execute()
     st.session_state.pop("exprep_certs", None)
     return cert_id
@@ -408,6 +410,8 @@ def issue_practical_certificate(user, full_name, picks):
     title = "Verified Practical Certificate: " + ", ".join(names)
     row = {"id": cert_id, "user_id": user["id"], "full_name": full_name.strip()[:80], "course_id": PRACTICAL_COURSE,
            "course_title": title[:240], "score": round(sum(a["score"] for a in picks) / len(picks))}
+    from core.college_brand import college_stamp
+    row.update(college_stamp(user["id"]))
     service_client().table("certificates").insert(row).execute()
     index = {m["id"]: k for k, m in enumerate(MACHINES)}
     card = [[index[a["mid"]], int(a["score"]), int(a.get("secs") or 0), int(a.get("safety") or 0)] for a in picks if a["mid"] in index]

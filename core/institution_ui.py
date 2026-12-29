@@ -6,6 +6,7 @@ import logging
 import streamlit as st
 
 from core import billing, country_pricing
+from core import college_brand as B
 from core import institution as I
 
 CSS = """
@@ -57,7 +58,7 @@ def _status(c):
 
 def _problem(exc, what):
     """Show a clear message; details of unexpected errors go to the server log only."""
-    if isinstance(exc, I.ContractError):
+    if isinstance(exc, (I.ContractError, B.BrandError)):
         st.warning(str(exc))
     else:
         logging.exception("Institutional: %s", what)
@@ -290,10 +291,29 @@ def _calculator_and_form(context, rate, user):
         data["admin_name"] = a.text_input("Dean / admin name", max_chars=120)
         data["admin_email"] = b.text_input("Dean / admin email", max_chars=150)
         data["message"] = st.text_area("Anything else we should know?", max_chars=1000, height=80)
+        with st.expander("🎨 Your logo on student certificates (optional)"):
+            st.caption("Your students' certificates can carry your logo next to ORINNCO's. You can also add or change it later "
+                       "on your college dashboard.")
+            logo = st.file_uploader("Institution logo (PNG, JPG or WebP, under 2 MB)", type=["png", "jpg", "jpeg", "webp"], key="inst_logo")
+            a, b = st.columns(2)
+            design = {"department": a.text_input("Department on the certificate", max_chars=100),
+                      "style": b.selectbox("Certificate style", list(B.STYLES), format_func=B.STYLES.get),
+                      "signatory_name": a.text_input("Name under the signature line", max_chars=80),
+                      "signatory_title": b.text_input("Signatory's designation", max_chars=80),
+                      "permission": st.checkbox(B.PERMISSION, key="inst_logo_ok")}
         sent = st.form_submit_button("Send application", type="primary", width="stretch")
     if sent:
         try:
+            if logo:  # a problem with the logo is shown before anything is saved
+                B.clean_logo(logo.getvalue())
+                if not design["permission"]:
+                    raise B.BrandError("Please tick the box that you may give this logo, or remove the logo.")
             saved = I.submit_application(dict(data, seats=seats, years=years, model=model, kind=st.session_state["inst_form"]))
+            if logo:
+                try:
+                    B.save_application_brand(saved["id"], logo.getvalue(), design, saved["contact_email"])
+                except Exception:  # the application itself is saved; the logo can be added on the dashboard
+                    logging.exception("Application logo was not saved")
             st.session_state["inst_done"] = {"no": saved["contract_no"], "email": saved["contact_email"]}
             st.session_state.pop("inst_form", None)
             st.rerun(scope="fragment")
@@ -502,6 +522,12 @@ def _admin_one(c, by):
             f"{'Only departments' if c.get('scope') == 'departments' else 'Whole institution, departments'}: {c.get('departments') or '-'}\n"
             + "".join(f"Campus: {x['name']} · {x['seats']} students · {x['admin_name']} · {x['admin_email']}\n" for x in c.get("campuses") or [])
             + f"Start: {c.get('start_date') or 'on payment'} · Message: {c.get('message') or '-'}")
+    design = B.application_brand(cid)
+    if B.logo_bytes(design):
+        x, y = st.columns([1, 5])
+        x.image(B.logo_bytes(design), width=80)
+        y.caption(f"Logo for student certificates, permission given by {design['permission_by']}. "
+                  "Please check that it is really this institution's logo before you approve.")
     if not pilot:
         st.markdown(f"Each payment **{I.money(q['due'], cur)}** × {q['payments']} · Total **{I.money(q['total'], cur)}**")
 

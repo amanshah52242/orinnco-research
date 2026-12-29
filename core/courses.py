@@ -141,5 +141,7 @@ def issue(user, full_name, course, score):
     cert_id = "ORN-" + secrets.token_hex(4).upper()
     row = {"id": cert_id, "user_id": user["id"], "full_name": full_name.strip()[:80], "course_id": course["id"],
            "course_title": course["title"], "score": int(score)}
+    from core.college_brand import college_stamp
+    row.update(college_stamp(user["id"]))
     service_client().table("certificates").insert(row).execute()
     return cert_id

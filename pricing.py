@@ -85,6 +85,8 @@ def show_certificate(cert):
     """A valid certificate on the verify page. A Verified Practical Certificate also shows its scorecard."""
     kind = cert_kind(cert)
     when = str(cert["issued_at"])[:10]
+    if (cert.get("college") or {}).get("name"):
+        when += f" · earned through **{html.escape(cert['college']['name'])}**"
     if cert.get("course_id") == "practical_verified":
         card = practical_scorecard(cert["id"])
         st.success(f"✅ **Valid {kind} {html.escape(cert['id'].upper())}** · **{html.escape(cert['full_name'])}** · issued {when}")

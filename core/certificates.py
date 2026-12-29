@@ -82,6 +82,8 @@ def issue_certificate(user, full_name, course_id, result):
     cert_id = "ORN-" + secrets.token_hex(4).upper()
     row = {"id": cert_id, "user_id": user["id"], "full_name": full_name.strip()[:80], "course_id": course_id,
            "course_title": COURSES[course_id]["title"], "score": round(result * 100)}
+    from core.college_brand import college_stamp
+    row.update(college_stamp(user["id"]))
     service_client().table("certificates").insert(row).execute()
     return cert_id
 
@@ -95,7 +97,7 @@ def lookup_certificate(cert_id):
     cert_id = (cert_id or "").strip().upper()
     if not cert_id.startswith("ORN-") or len(cert_id) > 16:
         return None
-    rows = (service_client().table("certificates").select("id,full_name,course_id,course_title,score,issued_at")
+    rows = (service_client().table("certificates").select("id,full_name,course_id,course_title,score,issued_at,college")
             .eq("id", cert_id).limit(1).execute().data)
     return rows[0] if rows else None
 
@@ -142,8 +144,26 @@ def _latin(text):
     return plain.strip() or "ORINNCO Student"
 
 
+def _wording(cert, generated, hours):
+    """The sentences of a certificate, the same with and without a college."""
+    skill = str(cert.get("course_id", "")).startswith("skill_")
+    practical = cert.get("course_id") == "practical_verified"
+    extra = f"  -  about {hours} hours of guided practice" if hours else (f"  -  {generated}" if generated else "")
+    return {
+        "kind": cert_kind(cert), "practical": practical,
+        "line": "has passed the no-hint practical exam, with no safety mistakes, on these machines:" if practical
+        else "has passed the timed hands-on practical exam (no hints) for" if skill
+        else "has passed the final quiz of the virtual lab course",
+        "title": cert["course_title"].split(":", 1)[-1].strip() if practical else cert["course_title"],
+        "detail": f"Average accuracy: {cert['score']}%  -  safety mistakes: 0  -  scorecard for each machine on the verify page" if practical
+        else f"Exam score: {cert['score']}%  -  safety gear, order of steps, machine settings and time" if skill
+        else f"Final quiz score: {cert['score']}%{extra}"}
+
+
 def certificate_pdf(cert):
-    """Build a one-page landscape A4 certificate. Returns PDF bytes."""
+    """Build a one-page landscape A4 certificate. Returns PDF bytes.
+
+    A student of a college that gave its logo gets both logos; everybody else gets the ORINNCO certificate."""
     issued = cert.get("issued_at") or dt.datetime.now(dt.timezone.utc).isoformat()
     issued_on = dt.datetime.fromisoformat(str(issued).replace("Z", "+00:00")).strftime("%d %B %Y")
     hours = next((c["hours"] for c in COURSES.values() if c["title"] == cert["course_title"]), None)
@@ -152,6 +172,11 @@ def certificate_pdf(cert):
         generated = extra_line(str(cert.get("course_id", "")))
     except Exception:
         generated = ""
+    words = _wording(cert, generated, hours)
+    from core.college_brand import brand_for, college_certificate_pdf
+    brand = brand_for(cert)
+    if brand:
+        return college_certificate_pdf(dict(cert, issued_at=issued), brand, words)
 
     pdf = FPDF(orientation="L", unit="mm", format="A4")
     pdf.set_auto_page_break(False)
@@ -188,24 +213,17 @@ def certificate_pdf(cert):
     pdf.set_xy(0, 94)
     pdf.cell(297, 14, _latin(cert["full_name"]), align="C")
 
-    skill = str(cert.get("course_id", "")).startswith("skill_")
-    practical = cert.get("course_id") == "practical_verified"
+    practical = words["practical"]
     pdf.set_text_color(255, 255, 255)
     pdf.set_font("Helvetica", "", 13)
     pdf.set_xy(0, 114)
-    pdf.cell(297, 8, "has passed the no-hint practical exam, with no safety mistakes, on these machines:" if practical
-             else "has passed the timed hands-on practical exam (no hints) for" if skill
-             else "has passed the final quiz of the virtual lab course", align="C")
+    pdf.cell(297, 8, words["line"], align="C")
     pdf.set_font("Helvetica", "B", 16 if not practical else 13)
     pdf.set_xy(20, 124)
-    title = cert["course_title"].split(":", 1)[-1].strip() if practical else cert["course_title"]
-    pdf.multi_cell(257, 9 if not practical else 7, _latin(title), align="C")
+    pdf.multi_cell(257, 9 if not practical else 7, _latin(words["title"]), align="C")
     pdf.set_font("Helvetica", "", 12)
     pdf.set_xy(0, 146)
-    extra = f"  -  about {hours} hours of guided practice" if hours else (f"  -  {generated}" if generated else "")
-    pdf.cell(297, 7, f"Average accuracy: {cert['score']}%  -  safety mistakes: 0  -  scorecard for each machine on the verify page" if practical
-             else f"Exam score: {cert['score']}%  -  safety gear, order of steps, machine settings and time" if skill
-             else f"Final quiz score: {cert['score']}%{extra}", align="C")
+    pdf.cell(297, 7, words["detail"], align="C")
 
     pdf.set_font("Helvetica", "", 10)
     pdf.set_text_color(169, 185, 221)

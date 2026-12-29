@@ -19,7 +19,7 @@ from urllib.parse import quote
 import pandas as pd
 import streamlit as st
 
-from core import billing, college as C, college_engage as E
+from core import billing, college as C, college_brand as B, college_engage as E
 from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, TIERS, CollegeError
 
 LAB_PAGE = "lab_tools.py"
@@ -106,6 +106,8 @@ CSS = """
 .ce-bar { height: 9px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; margin: 4px 0 2px; }
 .ce-bar > div { height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); border-radius: 999px; }
 .ce-muted { color: #94a3b8; font-size: 12.5px; }
+.cp-logo { flex: 0 0 auto; width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 16px; padding: 8px; }
+.ce-hero > .cp-logo + div { flex: 1 1 320px; min-width: 0; }
 
 def _notifications_panel(user_id):
     if not user_id:
@@ -813,6 +815,9 @@ def _dashboard(college, actor, owner):
                 st.session_state.pop(key, None)
         _student_view(mem)
         return
+    if not (role() == "owner" if owner else actor and actor.get("role") in ADMIN_ROLES and actor.get("college_id") == college["id"]):
+        st.error("This dashboard is only for the admins of this college.")
+        return
     by = (actor or {}).get("email") or _me().get("email", "")
     members = C.list_members(college["id"])
     students = [m for m in members if m["role"] == "student"]
@@ -877,7 +882,7 @@ def _dashboard(college, actor, owner):
 
     pct = min(100, round(100 * seats / max(1, college["seat_limit"])))
     st.markdown(
-        f'<div class="ce-hero"><div><div class="ce-kicker">College dashboard · {_esc(who)}</div>'
+        f'<div class="ce-hero">{B.logo_html(B.get_brand(college["id"]), college["name"])}<div><div class="ce-kicker">College dashboard · {_esc(who)}</div>'
         f'<div class="ce-hello">{_esc(college["name"])}</div>'
         f'<div class="ce-sub">{seats} / {college["seat_limit"]} student seats · valid until {C.ist(college["valid_until"], "%d %b %Y")}</div>'
         f'<div class="ce-xp"><div style="width:{pct}%"></div></div>'
@@ -885,6 +890,8 @@ def _dashboard(college, actor, owner):
         f'(+{E.CHALLENGE_BONUS} bonus points for every student who practises it today)</div></div>'
         f'<div class="ce-ring" style="--p:{pct}"><div><b>{pct}%</b><small>SEATS USED</small></div></div></div>',
         unsafe_allow_html=True)
+    if owner or C.college_active(college):
+        B.render_editor(college, by)
     if not C.college_active(college):
         st.error("This college's plan is paused or has ended, so its students do not have Premium now. "
                  + ("Change it in Owner controls." if owner else "Open Agreement & payments above to pay or renew."))
@@ -1481,10 +1488,13 @@ def _student_view(mem):
     todo = [(a, s) for a, s in open_tasks if not s]
     # Student sees only the college's photo; this is a plain image, never a profile link/button.
     college_photo = college.get("profile_photo_url") or ""
-    if college_photo.startswith(("https://", "http://")):
+    brand = B.get_brand(college["id"])
+    logo = B.logo_html(brand, college["name"])
+    if not logo and college_photo.startswith(("https://", "http://")):
         st.image(college_photo, width=112)
     st.markdown(
-        f'<div class="ce-hero"><div><div class="ce-kicker">MY COLLEGE · {_esc(college["name"])}'
+        f'<div class="ce-hero">{logo}<div><div class="ce-kicker">MY COLLEGE · {_esc(college["name"])}'
+        + (f' · {_esc(brand["department"])}' if brand and brand.get("department") else "")
         + (f' · Roll {_esc(member["roll_no"])}' if member.get("roll_no") else "")
         + (f' · {_esc(member["class_name"])}' if member.get("class_name") else "")
         + f'</div><div class="ce-hello">Hi {_esc(hello)} 👋</div>'

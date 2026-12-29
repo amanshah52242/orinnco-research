@@ -51,6 +51,7 @@ legal_page = st.Page("legal.py", title="Legal & Policies", icon="⚖️", url_pa
 pricing_page = st.Page("pricing.py", title="Pricing", icon="💎", url_path="pricing")
 admin_page = st.Page("admin.py", title="Admin", icon="🛠️", url_path="admin")
 lab_page = st.Page("lab_tools.py", title="Virtual Laboratory", icon="🔬", url_path="lab-tools")
+machine_page = st.Page("machine_page.py", title="Lab machine", icon="🔬", url_path="machine")
 institutional_page = st.Page("institutional.py", title="Institutional Partnership", icon="🏛️", url_path="institutional")
 college_page = st.Page("college_portal.py", title="Colleges", icon="🏫", url_path="college")  # old link: opens /institutional
 # LOGIN_GATE: before login only the home page (login / sign up), the policies, the plans and the institutional page exist.
@@ -68,7 +69,7 @@ if logged_in:
         legal_page, pricing_page, institutional_page, college_page,
     ]
     if feature_lab_tools:
-        nav_pages.append(lab_page)
+        nav_pages += [lab_page, machine_page]
     if looks_like_admin():
         nav_pages.append(admin_page)
     pg = st.navigation(all_pages + nav_pages, position="hidden")

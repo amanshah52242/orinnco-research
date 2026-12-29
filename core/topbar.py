@@ -206,6 +206,8 @@ def _current_target():
         return ("section", st.session_state.get("home_section", "Dashboard"))
     if page == "profile_page.py":
         return ("profile", st.session_state.get("profile_section", "Overview"))
+    if page == "machine_page.py":
+        return ("machine", st.session_state.get("_lab_machine"))
     return ("page", page)
 
 
@@ -230,6 +232,10 @@ def _go_to_target(target, remember=True):
         st.session_state["profile_section"] = value
         st.session_state["_orinnco_current_page"] = "profile_page.py"
         st.switch_page("profile_page.py", query_params={"orinnco": f"profile|{value}"})
+    if kind == "machine":  # one lab machine on its own page
+        st.session_state["_lab_machine"] = value
+        st.session_state["_orinnco_current_page"] = "machine_page.py"
+        st.switch_page("machine_page.py", query_params={"machine": value})
     if value == HOME:
         st.session_state["home_section"] = "Dashboard"
         st.session_state["_orinnco_current_page"] = HOME
@@ -269,11 +275,7 @@ def run_pending_action():
     elif action == "login":
         login_dialog()
     elif action == "lab_tools" and st.session_state.get("sb_user"):
-        try:
-            from core.lab_tools import labtools_dialog
-            labtools_dialog()
-        except Exception:
-            st.session_state["home_section"] = "Dashboard"
+        open_target(("page", "lab_tools.py"))
 
 
 # ------------------------------------------------------------------
@@ -296,8 +298,8 @@ def search_items(user, is_admin, college_role=None):
         items.append(("🔬 Virtual Laboratory · virtual lab machines, instruments and tests", ("page", "lab_tools.py")))
         try:
             from core.lab_tools import search_entries
-            for label in search_entries():
-                items.append((f"🧪 {label} · Virtual Laboratory", ("lab_machine", label)))
+            for mid, label in search_entries():
+                items.append((f"🧪 {label} · Virtual Laboratory", ("machine", mid)))
         except Exception:
             pass
     for icon, name, desc, target in PREMIUM_FEATURES:
@@ -343,10 +345,9 @@ def _handle_search_choice(items, user):
         st.session_state["login_reason"] = "Sign in or create a free account to open " + choice.split(" · ")[0] + "."
         st.session_state["pending_action"] = "login"
         return
-    if target[0] == "lab_machine":
-        st.session_state["lab_tools_query"] = target[1]
-        st.session_state["pending_action"] = "lab_tools"
-        return
+    if target[0] == "machine":
+        from core.labtools_ui import open_machine
+        open_machine(target[1])
     open_target(target)
 
 

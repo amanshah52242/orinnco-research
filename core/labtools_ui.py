@@ -1,6 +1,6 @@
-"""Virtual Laboratory: one popup (and a full page) with every lab machine.
+"""Virtual Laboratory: a page with every lab machine (lab_tools.py) and one page per machine (machine_page.py).
 
-Search a machine, open it, see its 3D model with a step-by-step tutor, run a virtual test,
+Search a machine, open its page, see its 3D model with a step-by-step tutor, run a virtual test,
 see the result and save it. Each machine also has a tutorial (when, what, how much, for whom,
 why), details and specifications, and a buy / enquiry form (Laboratory Equipment Directory).
 """
@@ -19,7 +19,9 @@ from core.labdata import BY_ID, CATEGORIES, MACHINES, search
 from core.labtools_practical import conclusion, practical, record_text
 from core.labtools_tests import tests_for
 
-SEL = "lab_sel"
+PAGE, MACHINE_PAGE = "lab_tools.py", "machine_page.py"
+PARAM = "machine"  # the open machine is in the address, so a refresh or a shared link opens the same one
+BACK = "lab_back"
 
 CSS = """
 <style>
@@ -33,10 +35,16 @@ CSS = """
     background: linear-gradient(90deg, #0e7490, #6d28d9) !important; color: #fff !important; font-weight: 700 !important;
     border: 1px solid rgba(125,211,252,0.6) !important; box-shadow: 0 4px 18px rgba(56,189,248,0.35);
 }
-[class*="st-key-labgrid"] button { min-height: 44px !important; font-size: 0.85rem !important; line-height: 1.15 !important;
-    justify-content: flex-start !important; text-align: left !important; border: 1px solid rgba(56,189,248,0.3) !important;
-    background: rgba(15,23,42,0.6) !important; color: #e2e8ff !important; }
-[class*="st-key-labgrid"] button:hover { box-shadow: 0 0 12px rgba(56,189,248,0.5) !important; }
+.lab-hero { padding: 24px 28px; border-radius: 18px; margin-bottom: 16px; color: #eef6ff; border: 1px solid #315078;
+    background: linear-gradient(120deg, #0b1022, #12345a 60%, #312e81); }
+.lab-hero .k { letter-spacing: .14em; font-size: .75rem; color: #7dd3fc; font-weight: 700; }
+.lab-hero h1 { font-size: clamp(1.5rem, 4vw, 2rem); margin: 0 0 8px; padding: 0; color: #fff; }
+.lab-hero p { color: #d5e8ff; margin: 0; }
+.lab-card { padding: 14px 16px; border: 1px solid rgba(56,189,248,.25); border-radius: 14px; background: rgba(15,23,42,.45); margin: 8px 0; }
+.lab-card .i { font-size: 1.5rem; } .lab-card h3 { margin: 0 0 2px; padding: 0; font-size: 1.15rem; color: #fff; }
+.lab-card p { margin: 0; color: #a9b9dd; font-size: .9rem; }
+[class*="st-key-labgrid"] { gap: 8px !important; }
+[class*="st-key-labgrid"] button { min-height: 44px !important; line-height: 1.2 !important; }
 [class*="st-key-labgrid"] button p { white-space: normal !important; }
 .lab-chip { display:inline-block; margin:2px 6px 2px 0; padding:2px 10px; border-radius:999px; background:#13203d;
     border:1px solid #2b3550; color:#bae6fd; font-size:0.8rem; }
@@ -47,27 +55,21 @@ CSS = """
 """
 
 
-def render_button(auto_open=True):
-    """The 'Virtual Laboratory' button just below the header."""
+def render_button():
+    """The 'Virtual Laboratory' button just below the header. It opens the page with every machine."""
     st.markdown(CSS, unsafe_allow_html=True)
     with st.container(key="orinnco_labtools"):
         if st.button(f"🔬 Virtual Laboratory · {len(MACHINES)} machines", key="open_labtools"):
-            labtools_dialog()
-        elif auto_open and _restore_from_url():
-            labtools_dialog()  # the page was refreshed while a machine was open: open it again
+            from core.topbar import open_target
+            open_target(("page", PAGE))
 
 
-# STAY ON THE SAME MACHINE AFTER A REFRESH: the open machine is kept in the address (?machine=id).
-def _restore_from_url():
-    """Once per session (the first run after a refresh): open the machine named in the address. True if it did."""
-    if st.session_state.get("_lab_url_used"):
-        return False
-    st.session_state["_lab_url_used"] = True
-    mid = st.query_params.get("machine")
-    if mid in BY_ID and st.session_state.get(SEL) is None:
-        st.session_state[SEL] = mid
-        return True
-    return False
+def open_machine(mid, back=PAGE):
+    """Go to one machine's own page. back: the page its back button returns to."""
+    from core.topbar import open_target
+    st.session_state[BACK] = back
+    st.session_state["_lab_seen"] = True
+    open_target(("machine", mid))
 
 
 def _activity(kind, mid=None, detail=None, once=False):
@@ -88,64 +90,70 @@ def _credits_left():
         return None
 
 
-def _open(mid):
-    st.session_state[SEL] = mid
-    st.query_params["machine"] = mid
-    _activity("machine_open", mid, BY_ID[mid]["name"] if mid in BY_ID else None, once=True)
-
-
-def _close():
-    st.session_state[SEL] = None
-    if "machine" in st.query_params:
-        del st.query_params["machine"]
-
-
 def _chips(m):
     out = [f'<span class="lab-chip main">Most used in {m["domains"][0]}</span>'] + [f'<span class="lab-chip">{d}</span>' for d in m["domains"][1:]]
     return "".join(out)
 
 
-# ---------------- list / search ----------------
-PER_CATEGORY = 8
+# ---------------- the page with every machine ----------------
+INTRO = {
+    "General Laboratory Equipment": "Everyday machines of every lab: heating, cooling, weighing, mixing and sterilising.",
+    "Microscopy and Imaging Instruments": "See cells, tissues and surfaces, from the light microscope to the electron microscope.",
+    "Centrifugation Instruments": "Separate blood, cells and molecules by spinning.",
+    "Spectroscopy and Analytical Instruments": "Measure and identify substances with light and mass.",
+    "Chromatography Instruments": "Separate a mixture into its parts.",
+    "Molecular Biology and Biotechnology Instruments": "Copy, separate and read DNA, RNA and protein.",
+    "Microbiology Instruments": "Grow, count and identify microbes safely.",
+    "Clinical Biochemistry and Diagnostic Instruments": "Test blood and other patient samples.",
+    "Food Science and Food Testing Instruments": "Check the quality and safety of food.",
+    "Bioprocess and Industrial Biotechnology Equipment": "Grow cells and recover products on a large scale.",
+    "Basic Laboratory Apparatus (Glassware & Plasticware)": "The glassware and plasticware behind every experiment.",
+    "Medical Diagnostic Devices": "Record and image the human body.",
+}
 
 
-def _catalog(prefix):
+def _buttons(items, group):
+    with st.container(key=f"labgrid_{group}"):
+        for m in items:
+            if st.button(m["name"], key=f"lab_open_{m['id']}", width="stretch"):
+                open_machine(m["id"])
+
+
+def render_catalog():
+    """Every machine on one page: a card for each category with its machines as buttons."""
+    import html
     pre = st.session_state.pop("lab_tools_query", None)
     if pre:
-        st.session_state[f"{prefix}_q"] = pre
+        st.session_state["lab_q"] = pre
     c1, c2 = st.columns([3, 2])
-    q = c1.text_input("Search", key=f"{prefix}_q", placeholder="🔎 Search a machine by name: PCR, autoclave, HPLC, pipette ...",
+    q = c1.text_input("Search", key="lab_q", placeholder="🔎 Search a machine by name: PCR, autoclave, HPLC, pipette ...",
                       label_visibility="collapsed")
     cats = ["All categories"] + [f"{i} {c}" for c, i in CATEGORIES]
-    cat = c2.selectbox("Category", cats, key=f"{prefix}_cat", label_visibility="collapsed")
+    cat = c2.selectbox("Category", cats, key="lab_cat", label_visibility="collapsed")
     cat_name = None if cat == cats[0] else cat.split(" ", 1)[1]
     found = search(q, cat_name)
-    st.caption(f"{len(found)} of {len(MACHINES)} machines · click a machine to open it, use it in 3D, run a test and save the result.")
+    st.caption(f"{len(found)} of {len(MACHINES)} machines. Click a machine to open its own page.")
     if not found:
         st.info("No machine found. Try another word, for example 'centrifuge' or 'microscope'.")
         return
-    if q:
-        groups = [("Search results", "🔎", found)]
-    else:
-        groups = [(c, i, [m for m in found if m["category"] == c or c in m["also"]]) for c, i in CATEGORIES]
-    shown = st.session_state.setdefault(f"{prefix}_allcats", set())
-    for cname, icon, items in groups:
+    if q or cat_name:
+        for k, col in enumerate(st.columns(3)):
+            with col:
+                _buttons(found[k::3], f"found{k}")
+        return
+    cols, height = st.columns(3), [0, 0, 0]
+    for n, (cname, icon) in enumerate(CATEGORIES):
+        items = [m for m in found if m["category"] == cname]
         if not items:
             continue
-        st.markdown(f"**{icon} {cname}** · {len(items)}")
-        # SPEED: 8 machines per category at first (a few hundred buttons made the popup slow); the rest on request
-        full = bool(q) or cat_name or cname in shown or len(items) <= PER_CATEGORY + 2
-        with st.container(key=f"labgrid_{prefix}_{cname[:12].replace(' ', '_')}"):
-            cols = st.columns(4)
-            for k, m in enumerate(items if full else items[:PER_CATEGORY]):
-                cols[k % 4].button(f"{m['cat_icon']} {m['name']}", key=f"{prefix}_open_{cname[:6]}_{m['id']}",
-                                   on_click=_open, args=(m["id"],), use_container_width=True)
-        if not full:
-            st.button(f"Show all {len(items)} in {cname} ▾", key=f"{prefix}_more_{cname[:12]}",
-                      on_click=lambda c=cname: shown.add(c), type="tertiary")
+        k = height.index(min(height))  # the shortest column gets the next card, so the page has no big gaps
+        height[k] += len(items) + 3
+        with cols[k]:
+            st.markdown(f'<div class="lab-card"><div class="i">{icon}</div><h3>{html.escape(cname)}</h3>'
+                        f'<p>{html.escape(INTRO.get(cname, ""))} {len(items)} machines.</p></div>', unsafe_allow_html=True)
+            _buttons(items, f"cat{n}")
 
 
-# ---------------- one machine ----------------
 def _widget(p, prefix, mid):
     key = f"{prefix}_{mid}_{p['key']}"
     lab = p["label"] + (f" ({p['unit']})" if p.get("unit") and p["type"] == "slider" else "")
@@ -663,16 +671,12 @@ def _machine(mid, prefix):
             _college, pending = C.open_tasks_for_machine(mid)
             pending = [(a, s) for a, s in pending if not s]
             if pending:
-                st.markdown(f"### {m['cat_icon']} {m['name']}")
                 _assigned_practical(m, prefix, pending)
                 return
     except Exception:
         # If the college service is temporarily unavailable, keep the lab usable.
         # Submission remains protected by the server-side college checks.
         pass
-    top = st.columns([1, 5])
-    top[0].button("← All machines", key=f"{prefix}_back", on_click=_close, use_container_width=True)
-    top[1].markdown(f"### {m['cat_icon']} {m['name']}")
     st.markdown(_chips(m) + f'<span class="lab-chip">{m["category"]}</span>', unsafe_allow_html=True)
     # every machine has a hands-on simulation: a fully custom one (core/lab3d.py) or the generic one (core/labtools_hands.py)
     names = ["🧪 Use the machine", "🎮 Hands-on simulation", "🧑‍🏫 Tutorial", "📋 About & specs", "🛒 Buy / Enquiry", "💾 My saved results"]
@@ -726,27 +730,19 @@ def _machine(mid, prefix):
             _saved_tab(m, prefix)
 
 
-def render_body(prefix="labdlg"):
-    _restore_from_url()
-    mid = st.session_state.get(SEL)
-    if mid and mid in BY_ID:
-        _machine(mid, prefix)
-    else:
-        st.caption("A complete virtual laboratory: every machine, instrument and apparatus, in 3D with a tutor, real-style tests and results. "
-                   "Also a Laboratory Equipment Directory with specifications, prices and enquiries.")
-        _catalog(prefix)
-
-
-def _dialog_body():
-    if st.button("⛶ Open as full page", key="labdlg_full"):
-        st.switch_page("lab_tools.py")
-    render_body("labdlg")
-
-
-try:  # closing the popup also forgets the open machine, so a refresh does not open it again
-    labtools_dialog = st.dialog("🔬 Virtual Laboratory", width=1180, on_dismiss=_close)(_dialog_body)
-except TypeError:  # older Streamlit without on_dismiss
-    try:
-        labtools_dialog = st.dialog("🔬 Virtual Laboratory", width=1180)(_dialog_body)
-    except Exception:  # older Streamlit without pixel widths
-        labtools_dialog = st.dialog("🔬 Virtual Laboratory", width="large")(_dialog_body)
+def render_machine_page():
+    """One machine and nothing else. The back button returns to the page the student came from."""
+    import html
+    mid = st.query_params.get(PARAM)
+    back = st.session_state.get(BACK) or PAGE
+    if st.button("← All machines" if back == PAGE else "← Back to the demonstration", key="lab_back_btn"):
+        from core.topbar import open_target
+        open_target(("page", back))
+    if mid not in BY_ID:
+        st.warning("This machine was not found. Please choose one from the list of machines.")
+        return
+    m = BY_ID[mid]
+    st.markdown(f'<div class="lab-hero"><div class="k">{html.escape(m["category"].upper())}</div>'
+                f'<h1>{m["cat_icon"]} {html.escape(m["name"])}</h1><p>{html.escape(m["principle"])}</p></div>', unsafe_allow_html=True)
+    _activity("machine_open", mid, m["name"], once=True)
+    _machine(mid, "labpage")

@@ -83,6 +83,10 @@ def render_tool_grid():
         st.markdown(f'<div class="orinnco-group"><b>{group}</b><small>{caption}</small></div>', unsafe_allow_html=True)
         with st.container(key=f"toolrow_{group.lower()}", horizontal=True, wrap=True, gap="small"):
             for key, icon, name, desc, target, premium in tools:
+                if key == "labtools":  # goes straight to the page with every machine
+                    if st.button(f"{icon}  {name}", key=f"tool_{key}", help=desc, width="stretch"):
+                        open_target(target)
+                    continue
                 _tool_popup(key, icon, name, desc, target, premium, unlocked.get(premium, True))
 
 

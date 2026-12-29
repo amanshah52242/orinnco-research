@@ -31,8 +31,7 @@ def send_box(m, prefix):
                    "It is a teaching sample, not a sequence read from your virtual run.")
         if st.button("Send Sample to Bioinformatics →", key=f"{prefix}_bio_{m['id']}", type="primary"):
             st.session_state[KEY] = True
-            for k in ("lab_sel", "exprep_sel"):
-                st.session_state.pop(k, None)
+            st.session_state.pop("exprep_sel", None)
             if "machine" in st.query_params:
                 del st.query_params["machine"]
             st.switch_page(STEPS[0][0])

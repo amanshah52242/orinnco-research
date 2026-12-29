@@ -79,7 +79,7 @@ def render_feature_shortcuts(logged_in=True):
                 render_body_lens_button()
             with cols[1]:
                 from core.lab_tools import render_lab_tools_button
-                render_lab_tools_button(auto_open=False)
+                render_lab_tools_button()
             with cols[2]:
                 from core.exam_prep import render_button as render_exam_prep_button
                 render_exam_prep_button()

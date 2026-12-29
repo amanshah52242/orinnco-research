@@ -11,6 +11,7 @@
 """
 import datetime as dt
 import json
+import logging
 import re
 import uuid
 from collections import Counter
@@ -22,7 +23,6 @@ import streamlit as st
 from core import billing, college as C, college_brand as B, college_engage as E
 from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, TIERS, CollegeError
 
-LAB_PAGE = "lab_tools.py"
 OWNER_CACHE = "college_owner_ok"
 
 CSS = """
@@ -476,6 +476,7 @@ def _owner_view(section="🏫 All colleges"):
                          format_func=names.__getitem__, key="cp_owner_controls_pick")
         college = rows[i]["college"]
         st.caption(f"Manage access, seats, validity, administrators and deletion for **{college['name']}**.")
+        B.render_editor(college, _me().get("email", ""))
         _owner_controls(college)
         return
 
@@ -506,6 +507,9 @@ def _owner_view(section="🏫 All colleges"):
         college = row["college"]
         with st.container(border=True):
             name_col, detail_col, action_col = st.columns([2.5, 2.4, 1.2], vertical_alignment="center")
+            logo = B.logo_html(B.get_brand(college["id"]), college["name"])
+            if logo:
+                name_col.markdown(logo, unsafe_allow_html=True)
             name_col.markdown(f"**🏫 {_esc(college['name'])}**")
             name_col.caption(f"{TIERS.get(college['tier'], ('College',))[0]} · "
                              f"{'Active' if C.college_active(college) else 'Paused / ended'}")
@@ -1454,8 +1458,8 @@ def _activity_tab(members, activity):
 
 # ------------------------------------------------------------------ students
 def _open_machine(mid):
-    st.session_state["lab_sel"] = mid
-    st.switch_page(LAB_PAGE)
+    from core.labtools_ui import open_machine
+    open_machine(mid)
 
 
 def _student_view(mem):
@@ -1551,7 +1555,7 @@ def _student_view(mem):
     t_tasks, t_board, t_badges, t_progress = st.tabs(
         [f"📝 Assignments ({len(todo)})", "🏆 Leaderboard", "🎖️ Achievements", "📈 Progress"], key="ce_student_tabs")
     with t_tasks:
-        _student_tasks(open_tasks)
+        _student_tasks(open_tasks, college, uid)
     with t_board:
         period = st.radio("Period", ["This week", "Last 30 days"], horizontal=True, key="ce_board_period")
         rows = eng["board_week"] if period == "This week" else eng["board_month"]
@@ -1587,7 +1591,7 @@ def _student_view(mem):
                "Classmates see only your first name, last initial and points.")
 
 
-def _student_tasks(tasks):
+def _student_tasks(tasks, college, uid):
     if not tasks:
         st.info("You're all caught up. New homework and classwork from your teachers will appear here.")
         return

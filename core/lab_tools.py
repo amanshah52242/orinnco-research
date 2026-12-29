@@ -1,18 +1,14 @@
-"""Entry point for the Laboratory Tools popup.
+"""Entry point for the Virtual Laboratory: the button below the header and the names for the header search."""
+from core.labtools_ui import render_button
 
-`render_lab_tools_button()` draws the "Laboratory Tools" button that opens the popup with every
-lab machine. app.py calls it right under the header; it is safe to call on every page.
-"""
-from core.labtools_ui import labtools_dialog, render_body, render_button
-
-__all__ = ["render_lab_tools_button", "labtools_dialog", "render_body"]
+__all__ = ["render_lab_tools_button", "search_entries"]
 
 
-def render_lab_tools_button(auto_open=True):
-    render_button(auto_open=auto_open)
+def render_lab_tools_button():
+    render_button()
 
 
 def search_entries():
-    """Machine names for the header search. Picking one: st.session_state["lab_tools_query"] = name, then labtools_dialog()."""
+    """(machine id, name) for the header search."""
     from core.labdata import MACHINES
-    return [m["name"] for m in MACHINES]
+    return [(m["id"], m["name"]) for m in MACHINES]

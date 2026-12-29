@@ -6,7 +6,7 @@ instruments in one place. All activities are educational simulations.
 import streamlit as st
 
 from core.labdata import search
-from core.labtools_ui import render_body
+from core.labtools_ui import open_machine
 
 st.set_page_config(page_title="ORINNCO | University Demonstration", page_icon="🧪", layout="wide")
 
@@ -71,17 +71,8 @@ for idx, section in enumerate(sections):
                 if not machine:
                     st.caption(f"Catalogue entry not found: {machine_name}")
                     continue
-                def _open_demo(mid):
-                    st.session_state["lab_sel"] = mid
-                    st.session_state["ousl_demo_active"] = True
-
-                st.button(
-                    f"Open {machine_name}",
-                    key=f"ousl_open_{machine['id']}",
-                    use_container_width=True,
-                    on_click=_open_demo,
-                    args=(machine["id"],),
-                )
+                if st.button(f"Open {machine_name}", key=f"ousl_open_{machine['id']}", width="stretch"):
+                    open_machine(machine["id"], back="app_pages/University_Demonstration.py")
 
 st.markdown("---")
 st.markdown("### Suggested teaching points")
@@ -92,23 +83,16 @@ for tab, section in zip(tabs, sections):
         for item in section["focus"]:
             st.markdown(f"- {item}")
 
-if st.session_state.get("ousl_demo_active") and st.session_state.get("lab_sel"):
-    st.markdown("---")
-    st.markdown("### Interactive instrument demonstration")
-    # render_body already provides the correctly keyed "All machines" navigation button.
-    # Do not add a second back button here: it would duplicate the key <escape>ousl_demo_back</escape>.
-    render_body("ousl_demo")
-else:
-    st.markdown("""
-    <div class="demo-note">
-    <b>How to present this session</b><br>
-    1. Open the relevant instrument from the cards above.<br>
-    2. Rotate and inspect the 3D model where available.<br>
-    3. Follow the guided practical steps and explain the scientific principle.<br>
-    4. Run the available simulated test and discuss the output.<br>
-    5. Invite faculty questions and record requested improvements.
-    </div>
-    """, unsafe_allow_html=True)
+st.markdown("""
+<div class="demo-note">
+<b>How to present this session</b><br>
+1. Open the relevant instrument from the cards above.<br>
+2. Rotate and inspect the 3D model where available.<br>
+3. Follow the guided practical steps and explain the scientific principle.<br>
+4. Run the available simulated test and discuss the output.<br>
+5. Invite faculty questions and record requested improvements.
+</div>
+""", unsafe_allow_html=True)
 
 st.markdown("---")
 st.caption("Educational simulation only. Virtual outputs are illustrative and are not clinical results or substitutes for supervised laboratory training, validated instruments, institutional SOPs or professional judgement. Availability of individual controls varies by instrument.")

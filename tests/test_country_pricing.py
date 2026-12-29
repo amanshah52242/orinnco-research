@@ -1,3 +1,4 @@
+from core import billing, country_pricing
 from core.country_pricing import format_price, minor_units, plan_price
 
 
@@ -55,3 +56,38 @@ def test_fx_failure_keeps_foreign_country_and_falls_back_to_inr(monkeypatch):
     monkeypatch.setattr(country_pricing, "_fx_rates", lambda: (_ for _ in ()).throw(RuntimeError("FX unavailable")))
     context = country_pricing.pricing_context()
     assert context == {"country": "GB", "currency": "INR", "rate": 1.0}
+
+
+class _Reply:
+    def __init__(self, data):
+        self.data = data
+
+    def raise_for_status(self):
+        if self.data is None:
+            raise RuntimeError("429")
+
+    def json(self):
+        return self.data
+
+
+def _visitor(monkeypatch, ip, zone, ipapi=None, country_is=None):
+    country_pricing._lookup_country.clear()
+    monkeypatch.setattr(country_pricing, "_client_ip", lambda: ip)
+    monkeypatch.setattr(country_pricing, "_browser_timezone", lambda: zone)
+    monkeypatch.setattr(country_pricing, "_fx_rates", lambda: {"USD": 0.0117, "LKR": 3.5})
+    monkeypatch.setattr(country_pricing.requests, "get",
+                        lambda url, timeout: _Reply(ipapi if "ipapi" in url else country_is))
+    context = country_pricing.pricing_context()
+    country_pricing._lookup_country.clear()
+    return context["country"], context["currency"], billing.local_plan_price("student_year", context)
+
+
+def test_a_failed_lookup_never_gives_a_foreigner_the_indian_price(monkeypatch):
+    india = billing.PLANS["student_year"]["price"]
+    world = billing.PLANS["student_year"]["international_price"]
+    assert _visitor(monkeypatch, "8.8.8.8", "America/New_York")[2] == world            # both services down
+    assert _visitor(monkeypatch, "", "Asia/Colombo")[2] == world                       # no address at all
+    assert _visitor(monkeypatch, "8.8.8.8", "Asia/Calcutta") == ("IN", "INR", india)   # an Indian student is not overcharged
+    assert _visitor(monkeypatch, "8.8.8.8", "Asia/Calcutta", {"country_code": "LK", "currency": "LKR"})[:2] == ("LK", "LKR")
+    country, currency, price = _visitor(monkeypatch, "8.8.8.8", "", None, {"country": "US"})  # the second service answers
+    assert (country, currency) == ("US", "USD") and price / 0.0117 >= world

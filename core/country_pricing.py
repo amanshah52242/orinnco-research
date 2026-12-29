@@ -116,25 +116,53 @@ def _client_ip():
     except Exception:
         return ""
 
+INDIAN_TIMEZONES = {"Asia/Kolkata", "Asia/Calcutta"}
+UNKNOWN = "XX"  # country not found: the international list price in INR, never the Indian student price
+
+
 @st.cache_data(ttl=21600, show_spinner=False)
-def _country_for_ip(ip):
-    if not ip:
-        return "IN", "INR"
+def _lookup_country(ip):
+    """(country, currency) of a public IP address. Two services; raises if both fail, so a failure is never cached."""
     try:
         response = requests.get(f"https://ipapi.co/{ip}/json/", timeout=3.5)
         response.raise_for_status()
         data = response.json()
-        code = str(data.get("country_code", "")).upper()
-        currency = str(data.get("currency", "")).upper()
-        if currency not in SUPPORTED_CURRENCIES:
-            currency = COUNTRY_CURRENCY.get(code, "INR")
-        if currency not in SUPPORTED_CURRENCIES:
-            # Preserve the detected foreign country even when its currency cannot be
-            # charged directly; checkout will use the international INR list price.
-            return code or "IN", "INR"
-        return code or "IN", currency
+        code, currency = str(data.get("country_code") or "").upper(), str(data.get("currency") or "").upper()
+        if len(code) == 2:
+            return code, currency
     except Exception:
-        return "IN", "INR"
+        pass
+    response = requests.get(f"https://api.country.is/{ip}", timeout=3.5)
+    response.raise_for_status()
+    code = str(response.json().get("country") or "").upper()
+    if len(code) != 2:
+        raise RuntimeError("Country not found")
+    return code, ""
+
+
+def _browser_timezone():
+    try:
+        return str(st.context.timezone or "")
+    except Exception:
+        return ""
+
+
+def _country_for_ip(ip):
+    """(country, currency). When the address says nothing, the browser's time zone decides between the Indian and
+    the international price: a foreign visitor must never get the Indian price just because a lookup failed."""
+    code, currency = "", ""
+    if ip:
+        try:
+            code, currency = _lookup_country(ip)
+        except Exception:
+            pass
+    if not code:
+        zone = _browser_timezone()
+        code = "IN" if zone in INDIAN_TIMEZONES or not (zone or ip) else UNKNOWN
+    if currency not in SUPPORTED_CURRENCIES:
+        currency = COUNTRY_CURRENCY.get(code, "INR")
+    # A foreign country whose currency cannot be charged keeps its country: checkout uses the international INR price.
+    return code, currency if currency in SUPPORTED_CURRENCIES else "INR"
 
 # If Razorpay refuses a foreign currency (international payments not activated on the
 # account), checkout falls back to INR and every price is shown in INR for a few hours.
@@ -210,7 +238,7 @@ def _rounded_local_price(base_inr, country, currency, rate, kind=None):
         step = 1 if raw < 100 else (10 if raw < 1000 else 100)
         return max(step, int(math.ceil(raw / step) * step))
     if currency in THREE_DECIMAL:
-        return round(raw, 3)
+        return math.ceil(raw * 100) / 100  # rounded up, like every other currency
     step = 1 if raw < 100 else (5 if raw < 500 else 10)
     return max(1, int(math.ceil(raw / step) * step))
 

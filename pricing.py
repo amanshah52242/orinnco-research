@@ -104,7 +104,7 @@ def show_certificate(cert):
 
 st.title("💎 ORINNCO Plans")
 pricing_region = country_pricing.pricing_context()
-st.caption(f"Learn lab skills with 3D virtual machines and a tutor. Prices shown for {pricing_region['country']} in {pricing_region['currency']}. Your checkout uses the same currency.")
+st.caption(f"Learn lab skills with 3D virtual machines and a tutor. Prices shown for {'international visitors' if pricing_region['country'] == country_pricing.UNKNOWN else pricing_region['country']} in {pricing_region['currency']}. Your checkout uses the same currency.")
 handle_razorpay_return()
 _verify_id = st.query_params.get("verify")
 if _verify_id:  # opened from the QR code on a certificate

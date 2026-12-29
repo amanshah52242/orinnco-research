@@ -11,6 +11,7 @@ Students and admins of an active college get Premium through it (subscriptions.p
 """
 import csv
 import datetime as dt
+import functools
 import json
 import logging
 import re
@@ -228,6 +229,39 @@ def is_student_member(mem):
     return bool(mem and mem["member"]["role"] == "student")
 
 
+# ------------------------------------------------------------------ who may change a college
+ADMIN_FIELDS = ("name", "city", "profile_website", "profile_email", "profile_phone", "profile_description", "profile_photo_url")
+
+
+def require_manager(college_id, owner_only=False):
+    """'admin' (an admin of this very college) or 'owner'; everybody else gets a CollegeError.
+
+    Read fresh from the database at every change, so no screen, old tab or cached role can let a student in.
+    A person who is a student in a college is never treated as anything else here."""
+    from core.admin_tools import verify_admin
+    mem = my_membership(force=True)
+    if not is_student_member(mem):
+        if not owner_only and is_admin_member(mem) and str(mem["college"]["id"]) == str(college_id):
+            return "admin"
+        if verify_admin():
+            return "owner"
+    raise CollegeError("Only the admins of this college can change this.")
+
+
+def _managers_only(fn=None, *, owner_only=False):
+    """For every function that changes a college: its first argument is the college."""
+    if fn is None:
+        return functools.partial(_managers_only, owner_only=owner_only)
+
+    @functools.wraps(fn)
+    def checked(college, *args, **kwargs):
+        who = require_manager(college["id"], owner_only)
+        if fn.__name__ == "update_college" and who != "owner":
+            kwargs = {k: v for k, v in kwargs.items() if k in ADMIN_FIELDS}  # seats, dates and status are the owner's
+        return fn(college, *args, **kwargs)
+    return checked
+
+
 # ------------------------------------------------------------------ colleges (owner)
 def list_colleges():
     return _rows(_db().table("colleges").select("*").order("created_at", desc=True))
@@ -294,6 +328,7 @@ def create_college(name, tier, seat_limit, valid_until, dean_email, dean_name=""
     return college
 
 
+@_managers_only
 def update_college(college, **fields):
     """Owner edits: name, seat_limit, valid_until, status, city, note. A new end date or status
     is applied to the Premium of everyone in the college."""
@@ -324,6 +359,7 @@ def update_college(college, **fields):
     return new
 
 
+@_managers_only(owner_only=True)
 def delete_college(college, by=""):
     """Owner: delete a college with its members, tasks and submissions. Premium that came from the
     college ends; plans people bought themselves stay. A record of the deletion is kept."""
@@ -340,6 +376,7 @@ def delete_college(college, by=""):
     clear_caches()
 
 
+@_managers_only
 def regenerate_join_code(college):
     for _ in range(5):
         code = new_join_code()
@@ -353,6 +390,7 @@ def regenerate_join_code(college):
     raise CollegeError("Could not make a new code, please try again.")
 
 
+@_managers_only
 def set_admin(college, role, email, full_name="", by=""):
     """Owner: put a person in the Dean slot or the second-admin slot (HOD / Lab instructor).
     The person who had that slot before leaves the college."""
@@ -481,6 +519,7 @@ def parse_student_lines(text):
     return rows, errors
 
 
+@_managers_only
 def add_students(college, text, class_name="", by=""):
     """Many students at once, one per line: 'email, roll number'.
     Returns {'added': [...], 'invited': [...], 'errors': [message, ...]}."""
@@ -563,6 +602,7 @@ def parse_people(text):
     return rows, errors
 
 
+@_managers_only
 def add_people(college, rows, by=""):
     """Add a whole class with few database calls. rows: dicts from parse_people (roll number needed).
     Returns {'added': [...], 'invited': [...], 'errors': [message, ...]}; good rows are saved even if others have a problem."""
@@ -634,6 +674,7 @@ def college_by_code(code):
     return rows[0] if rows and college_active(rows[0]) else None
 
 
+@_managers_only
 def update_member(college, member_id, class_name=None, full_name=None, roll_no=None):
     fields = {}
     if roll_no is not None:
@@ -647,6 +688,7 @@ def update_member(college, member_id, class_name=None, full_name=None, roll_no=N
         clear_caches()
 
 
+@_managers_only
 def remove_member(college, member_id):
     rows = _rows(_db().table("college_members").select("*").eq("id", member_id).eq("college_id", college["id"]).limit(1))
     if not rows:
@@ -736,6 +778,7 @@ def mark_all_notifications_read(user_id):
         .eq("user_id", user_id).is_("read_at", "null").execute()
 
 
+@_managers_only
 def create_assignment(college, kind, title, instructions="", machine_id=None, machine_name=None, class_name="",
                       due_at=None, by=""):
     if kind not in KIND_LABELS:
@@ -766,6 +809,7 @@ def list_assignments(college_id, status=None):
     return _rows(q.order("created_at", desc=True).limit(500))
 
 
+@_managers_only
 def set_assignment_status(college, assignment_id, status):
     if status not in ("open", "closed"):
         raise CollegeError("Unknown status.")
@@ -781,6 +825,7 @@ def set_assignment_status(college, assignment_id, status):
         log.warning("assignment status notification failed: %s", exc)
 
 
+@_managers_only
 def delete_assignment(college, assignment_id):
     _db().table("college_assignments").delete().eq("id", assignment_id).eq("college_id", college["id"]).execute()
 
@@ -922,6 +967,7 @@ def list_submissions(college_id, assignment_id=None):
     return _rows(q.order("submitted_at", desc=True).limit(2000))
 
 
+@_managers_only
 def review_submission(college, submission_id, grade="", feedback=""):
     rows = _rows(_db().table("assignment_submissions").select("user_id,assignment_id").eq("id", submission_id).eq("college_id", college["id"]).limit(1))
     _db().table("assignment_submissions").update({

@@ -217,9 +217,9 @@ def render_auth_forms(prefix="auth"):
                 try:
                     with st.spinner("Signing you in..."):
                         signed_in = sign_in(email, password)
-                        if keep:
-                            from core import remember
-                            remember.remember(signed_in["id"])
+                        from core import remember
+                        if not (keep and remember.remember(signed_in["id"])):
+                            remember.forget()  # else a refresh would open the account remembered here before
                     _complete_pending_college_join()
                     if not st.session_state.get("auth_flash"):
                         st.session_state["auth_flash"] = ("success", "👋 Welcome back!")

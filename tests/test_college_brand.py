@@ -97,3 +97,43 @@ def test_college_certificate(monkeypatch, style, name):
     assert pdf.startswith(b"%PDF")
     monkeypatch.setattr(B, "get_brand", lambda cid: None)
     assert certificate_pdf(dict(CERT, college={"id": "c1", "name": name})).startswith(b"%PDF")
+
+
+# ---------------- nobody but the college's admins and the owner can change a college
+CHANGES = [("update_college", {"name": "Hacked"}), ("regenerate_join_code", {}), ("set_admin", {"role": "dean", "email": "x@y.zz"}),
+           ("add_students", {"text": "x@y.zz, X, 1"}), ("add_people", {"rows": []}), ("update_member", {"member_id": "m"}),
+           ("remove_member", {"member_id": "m"}), ("create_assignment", {"kind": "homework", "title": "T1"}),
+           ("set_assignment_status", {"assignment_id": "a", "status": "closed"}), ("delete_assignment", {"assignment_id": "a"}),
+           ("review_submission", {"submission_id": "s"}), ("delete_college", {})]
+
+
+@pytest.mark.parametrize("name,args", CHANGES)
+@pytest.mark.parametrize("who", [None, member("student"), member("dean", dict(ACTIVE, id="other"))])
+def test_students_and_strangers_change_nothing(monkeypatch, name, args, who):
+    monkeypatch.setattr("core.admin_tools.verify_admin", lambda: C.is_student_member(who))  # even a student whose email is an owner's
+    monkeypatch.setattr(C, "my_membership", lambda force=False: who)
+    monkeypatch.setattr(C, "_db", lambda: pytest.fail("the database was touched"))
+    with pytest.raises(C.CollegeError):
+        getattr(C, name)(ACTIVE, **args)
+
+
+def test_college_admin_cannot_change_seats_or_dates(monkeypatch):
+    sent = {}
+    monkeypatch.setattr("core.admin_tools.verify_admin", lambda: False)
+    monkeypatch.setattr(C, "my_membership", lambda force=False: member("dean"))
+    chain = SimpleNamespace(update=lambda row: sent.update(row) or chain, eq=lambda *a: chain, execute=lambda: None)
+    monkeypatch.setattr(C, "_db", lambda: SimpleNamespace(table=lambda name: chain))
+    monkeypatch.setattr(C, "get_college", lambda cid: ACTIVE)
+    C.update_college(ACTIVE, city="Colombo", seat_limit=99999, status="active", valid_until="2099-01-01", note="x")
+    assert sent == {"city": "Colombo"}
+    with pytest.raises(C.CollegeError):
+        C.delete_college(ACTIVE)
+
+
+def test_role_of_a_student_is_always_student(monkeypatch):
+    from core import college_ui as U
+    monkeypatch.setattr(U, "_me", lambda: {"id": "u1", "email": "a@b.c"})
+    monkeypatch.setattr(U, "enabled", lambda: True)
+    monkeypatch.setattr(U, "_is_owner", lambda: True)
+    monkeypatch.setattr(C, "my_membership", lambda force=False: member("student"))
+    assert U.role() == "student"

@@ -106,7 +106,7 @@ CSS = """
 .ce-bar { height: 9px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; margin: 4px 0 2px; }
 .ce-bar > div { height: 100%; background: linear-gradient(90deg, #22d3ee, #a78bfa); border-radius: 999px; }
 .ce-muted { color: #94a3b8; font-size: 12.5px; }
-.cp-logo { flex: 0 0 auto; width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 16px; padding: 8px; }
+.cp-logo { pointer-events: none; flex: 0 0 auto; width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 16px; padding: 8px; }
 .ce-hero > .cp-logo + div { flex: 1 1 320px; min-width: 0; }
 
 def _notifications_panel(user_id):
@@ -306,9 +306,11 @@ def role():
     """Who is looking: 'owner', 'admin' (Dean, HOD, lab instructor), 'student' or None."""
     if not _me() or not enabled():
         return None
+    mem = C.my_membership()
+    if C.is_student_member(mem):  # a college's student is only ever a student here
+        return "student"
     if _is_owner():
         return "owner"
-    mem = C.my_membership()
     return "admin" if C.is_admin_member(mem) else "student" if C.is_student_member(mem) else None
 
 
@@ -835,6 +837,7 @@ def _dashboard(college, actor, owner):
     who = f"{ROLE_LABELS[actor['role']]} · {_name(actor)}" if actor else "ORINNCO owner view"
     seats = len(students)
     menu_key = f"cp_section_{college['id']}"
+    st.caption(f"Signed in as {_me().get('email', '')} · {ROLE_LABELS[actor['role']] if actor else 'ORINNCO owner'}")
     if menu_key not in st.session_state:
         st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
     # Only authorised college admins and the ORINNCO owner can open/edit this profile.
@@ -1013,8 +1016,10 @@ def _admins_tab(college, admins, owner=False, actor=None):
 def _college_profile(college, owner=False, actor=None):
     """College admins maintain the public-facing identity shown in their workspace."""
     # Defence in depth: never render profile details or edit controls for students.
-    if not (owner or (actor and actor.get("role") in ADMIN_ROLES)):
-        st.error("You are not authorised to access college profile management.")
+    try:
+        C.require_manager(college["id"], owner_only=owner)
+    except CollegeError as exc:
+        st.error(str(exc))
         return
     st.markdown("### 🏛️ College profile")
     st.caption("Keep your institution's information current. Changes are saved to the college profile.")
@@ -1067,6 +1072,7 @@ def _college_profile(college, owner=False, actor=None):
             st.warning("Image must be 5 MB or smaller.")
         else:
             try:
+                C.require_manager(college["id"])
                 photo_url = college.get("profile_photo_url")
                 if uploaded:
                     suffix = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}.get(uploaded.type)
@@ -1491,11 +1497,12 @@ def _student_view(mem):
     _college, open_tasks = C.my_tasks("open")
     todo = [(a, s) for a, s in open_tasks if not s]
     # Student sees only the college's photo; this is a plain image, never a profile link/button.
+    st.caption(f"Signed in as {_me().get('email', '')} · Student")
     college_photo = college.get("profile_photo_url") or ""
     brand = B.get_brand(college["id"])
     logo = B.logo_html(brand, college["name"])
     if not logo and college_photo.startswith(("https://", "http://")):
-        st.image(college_photo, width=112)
+        logo = f'<img class="cp-logo" alt="" src="{_esc(college_photo)}">'
     st.markdown(
         f'<div class="ce-hero">{logo}<div><div class="ce-kicker">MY COLLEGE · {_esc(college["name"])}'
         + (f' · {_esc(brand["department"])}' if brand and brand.get("department") else "")
@@ -1508,6 +1515,10 @@ def _student_view(mem):
         + (f' · {nxt - total} more to reach {E.LEVELS[n][2]} {E.LEVELS[n][1]}' if nxt else " · top level reached!")
         + f'</div></div><div class="ce-ring" style="--p:{goal_pct}"><div><b>{min(week_tests, E.WEEKLY_GOAL)}/{E.WEEKLY_GOAL}</b>'
         f'<small>{"GOAL DONE ✓" if week_tests >= E.WEEKLY_GOAL else "WEEKLY GOAL"}</small></div></div></div>', unsafe_allow_html=True)
+    about = [_esc(college[k]) for k in ("city", "profile_website", "profile_email") if college.get(k)]
+    if about or college.get("profile_description"):  # plain text only: nothing here can be clicked or changed
+        st.markdown(f'<div class="ce-card"><div class="ce-kicker">About my college</div><div class="m">{" · ".join(about)}</div>'
+                    f'<div class="m">{_esc(college.get("profile_description") or "")}</div></div>', unsafe_allow_html=True)
     tiles = [("🔥", f"{streak} day{'s' if streak != 1 else ''}", "Streak", "fire"),
              ("⭐", week_pts, "Points this week", "gold"),
              ("🏆", f"#{rank}" if rank and week_pts else "–", f"Rank of {len(eng['board_week'])}", "cyan"),

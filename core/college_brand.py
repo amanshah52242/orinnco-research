@@ -101,11 +101,10 @@ def get_brand(college_id):
 def may_edit(college_id):
     """True for an admin of this very college, or the owner. Read fresh from the database."""
     from core import college as C
-    from core.admin_tools import verify_admin
-    if verify_admin():
-        return True
-    mem = C.my_membership(force=True)
-    return bool(C.is_admin_member(mem) and str(mem["college"]["id"]) == str(college_id) and C.college_active(mem["college"]))
+    try:
+        return C.require_manager(college_id) == "owner" or C.college_active(C.my_membership()["college"])
+    except C.CollegeError:
+        return False
 
 
 def _text(value, size):

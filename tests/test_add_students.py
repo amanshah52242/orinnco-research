@@ -25,6 +25,7 @@ def test_short_lines_and_problems():
 
 @pytest.fixture
 def clg(monkeypatch):
+    monkeypatch.setattr(C, "require_manager", lambda *a, **k: "admin")  # who may do it is tested in test_college_brand.py
     db = FakeDB()
     db.tables["college_members"] = [{"id": "m0", "college_id": "c1", "email": "old@x.in", "role": "student", "roll_no": "1"},
                                     {"id": "m1", "college_id": "c2", "email": "other@x.in", "role": "student", "roll_no": "9"}]

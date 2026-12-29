@@ -591,14 +591,19 @@ def _subscription_billing_matrix():
 
     st.divider()
     st.markdown("#### Individual subscription matrix")
+    india = {"country": "IN", "currency": "INR", "rate": 1.0}
+    abroad = {"country": country_pricing.UNKNOWN, "currency": "INR", "rate": 1.0}
+
+    def yearly(plan_id, where):
+        return country_pricing.format_price(billing.local_plan_price(plan_id, where), "INR")
     plans = [
         {"Plan": "Free", "India price": "₹0", "International base": "₹0",
          "Labs": f"{billing.free_lab_credits()} monthly credits", "3D practicals": "Limited",
          "Research suite": "Basic access", "AI Research Assistant": "No"},
-        {"Plan": "Student", "India price": "₹199/year", "International base": "₹1,001/year",
+        {"Plan": "Student", "India price": yearly("student_year", india) + "/year", "International base": yearly("student_year", abroad) + "/year",
          "Labs": "All 182 lab machines", "3D practicals": "Guided 3D practicals",
          "Research suite": "Not included", "AI Research Assistant": "No"},
-        {"Plan": "Researcher / PhD", "India price": "₹249/year", "International base": "₹1,111/year",
+        {"Plan": "Researcher / PhD", "India price": yearly("researcher_year", india) + "/year", "International base": yearly("researcher_year", abroad) + "/year",
          "Labs": "All 182 lab machines", "3D practicals": "All guided practicals",
          "Research suite": "Full research & bioinformatics suite", "AI Research Assistant": "Included"},
     ]
@@ -607,8 +612,8 @@ def _subscription_billing_matrix():
 
     st.markdown("#### Institutional billing matrix")
     st.dataframe(pd.DataFrame([
-        {"Item": "College seat", "India rate": "₹199 / student / year",
-         "International base": "₹1,001 / student / year", "Billing": "Per licensed student seat"},
+        {"Item": "College seat", "India rate": yearly(billing.COLLEGE_SEAT_PLAN, india) + " / student / year",
+         "International base": yearly(billing.COLLEGE_SEAT_PLAN, abroad) + " / student / year", "Billing": "Per licensed student seat"},
         {"Item": "1-year agreement", "Discount": "0%", "Payment schedule": "One annual payment",
          "Renewal": "Renew annually"},
         {"Item": "2-year agreement", "Discount": "8% on full advance", "Payment schedule": "Yearly or full advance",

@@ -1,7 +1,7 @@
 """Country-aware display and server-side pricing for ORINNCO.
 
 Prices use the INR list price converted using a cached reference FX rate.
-India prices remain exactly as configured in PLANS.
+India pays the list price in PLANS; other countries pay it plus billing.FOREIGN_FEES.
 """
 import ipaddress
 import math
@@ -64,9 +64,7 @@ THREE_DECIMAL = {"BHD", "JOD", "KWD", "OMR", "TND"}
 
 # Country-specific student price overrides are deliberately set as local market prices,
 # not raw FX conversions. Researcher is proportionally priced; College uses student rate/seat.
-# No foreign-market discounts: international plans use the INR-equivalent list price
-# (₹1,001 Student / ₹1,111 Researcher), converted to the visitor's supported currency.
-# India-specific discounted prices are applied in core.billing.local_plan_price.
+# No foreign-market discounts: other countries pay the list price plus billing.FOREIGN_FEES.
 LOCAL_STUDENT_PRICES = {}
 LOCAL_RESEARCHER_PRICES = {}
 
@@ -223,7 +221,7 @@ def pricing_context():
 
 def _rounded_local_price(base_inr, country, currency, rate, kind=None):
     if country == "IN" or currency == "INR":
-        return int(base_inr)
+        return math.ceil(round(base_inr, 6))
     # Fixed local market prices for the countries where ORINNCO has selected a launch price.
     # kind = "student" (also the college seat price) or "researcher"; without it, the INR amount decides.
     if kind is None:

@@ -84,10 +84,18 @@ def _visitor(monkeypatch, ip, zone, ipapi=None, country_is=None):
 
 def test_a_failed_lookup_never_gives_a_foreigner_the_indian_price(monkeypatch):
     india = billing.PLANS["student_year"]["price"]
-    world = billing.PLANS["student_year"]["international_price"]
+    world = 1082  # the list price plus the card fee and exchange cost
     assert _visitor(monkeypatch, "8.8.8.8", "America/New_York")[2] == world            # both services down
     assert _visitor(monkeypatch, "", "Asia/Colombo")[2] == world                       # no address at all
     assert _visitor(monkeypatch, "8.8.8.8", "Asia/Calcutta") == ("IN", "INR", india)   # an Indian student is not overcharged
     assert _visitor(monkeypatch, "8.8.8.8", "Asia/Calcutta", {"country_code": "LK", "currency": "LKR"})[:2] == ("LK", "LKR")
     country, currency, price = _visitor(monkeypatch, "8.8.8.8", "", None, {"country": "US"})  # the second service answers
     assert (country, currency) == ("US", "USD") and price / 0.0117 >= world
+
+
+def test_after_card_fees_the_list_price_is_still_received():
+    """3% + 18% GST on a foreign card; a little is left over for the currency exchange."""
+    for plan in ("student_year", "researcher_year"):
+        for country, currency, rate in (("LK", "LKR", 3.5), ("US", "USD", 0.0117), ("KW", "KWD", 0.0036), ("JP", "JPY", 1.8), ("XX", "INR", 1.0)):
+            price = billing.local_plan_price(plan, {"country": country, "currency": currency, "rate": rate})
+            assert price / rate * (1 - 0.0354) >= billing.PLANS[plan]["price"] * 1.03

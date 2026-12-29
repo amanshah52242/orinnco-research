@@ -2,8 +2,8 @@ from core import billing
 
 
 def test_plan_prices_are_local_india_prices_and_higher_international_bases():
-    assert billing.PLANS["student_year"]["price"] == 199
-    assert billing.PLANS["researcher_year"]["price"] == 249
+    assert billing.PLANS["student_year"]["price"] == 1001
+    assert billing.PLANS["researcher_year"]["price"] == 1111
     assert billing.PLANS["student_year"]["international_price"] == 1001
     assert billing.PLANS["researcher_year"]["international_price"] == 1111
 
@@ -12,12 +12,12 @@ def test_plan_price_selects_india_or_international_base():
     india = {"country": "IN", "currency": "INR", "rate": 1.0}
     foreign = {"country": "US", "currency": "USD", "rate": 0.012}
     foreign_inr_fallback = {"country": "JP", "currency": "INR", "rate": 1.0}
-    assert billing.local_plan_price("student_year", india) == 199
-    assert billing.local_plan_price("researcher_year", india) == 249
-    assert billing.local_plan_price("student_year", foreign) == billing.country_pricing.plan_price(1001, foreign, "student")
-    assert billing.local_plan_price("researcher_year", foreign) == billing.country_pricing.plan_price(1111, foreign, "researcher")
-    assert billing.local_plan_price("student_year", foreign_inr_fallback) == 1001
-    assert billing.local_plan_price("researcher_year", foreign_inr_fallback) == 1111
+    assert billing.local_plan_price("student_year", india) == 1001
+    assert billing.local_plan_price("researcher_year", india) == 1111
+    assert billing.local_plan_price("student_year", foreign) == billing.country_pricing.plan_price(1001 * billing.FOREIGN_FEES, foreign, "student")
+    assert billing.local_plan_price("researcher_year", foreign) == billing.country_pricing.plan_price(1111 * billing.FOREIGN_FEES, foreign, "researcher")
+    assert billing.local_plan_price("student_year", foreign_inr_fallback) == 1082
+    assert billing.local_plan_price("researcher_year", foreign_inr_fallback) == 1200
 
 
 def test_active_student_plan_does_not_unlock_research(monkeypatch):

@@ -37,12 +37,15 @@ RAZORPAY_API = "https://api.razorpay.com/v1"
 # ------------------------------------------------------------------
 # Individual plans (one person, one year). "plan" is what goes into subscriptions.plan.
 PLANS = {
-    "student_year": {"name": "Student · 1 year", "price": 199, "international_price": 1001, "days": 365, "plan": "pro", "kind": "student",
+    "student_year": {"name": "Student · 1 year", "price": 1001, "international_price": 1001, "days": 365, "plan": "pro", "kind": "student",
                      "note": "All 182 lab machines, guided 3D practicals, Education Hub, Student Learning Hub, Body Lens, Exam Prep and certificates; advanced research tools and AI Research Assistant are exclusive to Researcher / PhD"},
-    "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 249, "international_price": 1111, "days": 365, "plan": "researcher",
+    "researcher_year": {"name": "Researcher / PhD · 1 year", "price": 1111, "international_price": 1111, "days": 365, "plan": "researcher",
                         "kind": "researcher",
                         "note": "Everything in ORINNCO: all Student features, every research and bioinformatics tool, and AI Research Assistant"},
 }
+# OWNER: added to every price outside India. Razorpay takes about 3.54% of a foreign card payment (3% + GST) and the
+# currency exchange takes a little more.
+FOREIGN_FEES = 1.08
 # Older plan ids, never sold now; kept only so an old payment link can still be checked.
 LEGACY_PLANS = {
     "pro_month": {"name": "Pro · 1 month", "price": 149, "days": 30, "plan": "pro"},
@@ -176,10 +179,10 @@ def local_plan_price(plan_id, context=None):
     """The price of a plan in the visitor's currency (the same number checkout charges)."""
     plan = PLANS[plan_id]
     context = context or country_pricing.pricing_context()
-    # India gets the locally affordable price; all other countries use the international
-    # list price converted to local currency by the shared country-pricing layer.
+    # India pays the list price. Every other country pays the same list price plus FOREIGN_FEES, in its own
+    # currency, so that ORINNCO still receives the list price after the card fee and the currency exchange.
     # Country, not currency, determines the price tier. A foreign visitor may temporarily use INR when Razorpay or FX cannot serve their local currency.
-    base_price = plan["price"] if context.get("country") == "IN" else plan.get("international_price", plan["price"])
+    base_price = plan["price"] if context.get("country") == "IN" else plan.get("international_price", plan["price"]) * FOREIGN_FEES
     return country_pricing.plan_price(base_price, context, plan.get("kind"))
 
 
@@ -569,6 +572,7 @@ def create_checkout(plan_id):
         "customer": {"email": user.get("email", "")},
         "notify": {"sms": False, "email": False},
         "reminder_enable": False,
+        "expire_by": int(_now().timestamp()) + 2 * 86400,  # an old link must not sell at an old price later
         "notes": {"user_id": user["id"], "plan_id": plan_id},
         "callback_url": app_url() + "/pricing",
         "callback_method": "get",

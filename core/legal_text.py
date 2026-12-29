@@ -180,19 +180,19 @@ CONTENT = {
 }
 
 
-def refund_text(mail=CONTACT_EMAIL, launch_free=True):
+def refund_text(mail=CONTACT_EMAIL, launch_free=False):
     """Pricing, refund and cancellation policy (Plans page tab and orinnco.com/legal).
     launch_free: add the line that everything is free (₹0) during the launch period."""
     launch = ("**Launch period: everything is free.** Right now every ORINNCO feature costs ₹0 and no payment is taken. "
               "The refund rules below apply only to paid plans and college licences in the future, once they start.\n\n"
               if launch_free else "")
-    return f"""**Last updated:** 27 December 2026
+    return f"""**Last updated:** 29 December 2026
 
 {launch}**What you buy.** The ORINNCO Student plan and Researcher / PhD plan are digital subscriptions. A plan switches
 on in your account right after the payment succeeds. Nothing is shipped. Access lasts for 1 year (365 days)
 and does **not** renew automatically. Free accounts get a set number of lab credits each month.
 
-**Prices.** Prices are displayed in the local currency available for your detected country. India prices are in INR. International prices use country-specific price points or a converted reference price with a buffer for currency movement and payment costs. The final currency and amount are shown by Razorpay before payment. We may change prices in future; a change never affects a plan you have already paid for.
+**Prices.** Prices are displayed in the local currency available for your detected country. India prices are in INR. For other countries, the price is converted to the local currency and includes about 8% for payment and currency exchange costs. The final currency and amount are shown by Razorpay before payment. We may change prices in future; a change never affects a plan you have already paid for.
 
 **Payments.** Payments are processed securely by Razorpay. We never see or store your card, UPI or bank details.
 

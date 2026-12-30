@@ -200,7 +200,7 @@ def html():
   </div>
   <div class="panel"><h3>For the management</h3>
   <div class="two"><ul><li>A Dean and an HOD or lab instructor manage each dashboard</li><li>A separate dashboard for every campus</li><li>Licence for the whole institution or only some departments</li></ul>
-  <ul><li>Agreement and payment receipts as PDF</li><li>Reminders by email before a payment or the end date</li><li>Partner certificate with a public check on orinnco.com</li></ul></div></div>
+  <ul><li>Agreement and payment receipts as PDF</li><li>Reminders by email and in the app before a payment or the end date</li><li>Partner certificate with a public check on orinnco.com</li></ul></div></div>
   <div class="two" style="margin-top:22px"><div><h3>One page for everything</h3><p>After payment the dashboard opens on the same Institutional page. Agreement, payments and renewal are one tap away.</p></div><div><h3>Adding students is easy</h3><p>Send one link on WhatsApp and students type only their roll number. Or paste your list from Excel, check it, and add everyone at once.</p></div></div>
   <div style="margin-top:14px"><h3>Which departments is it for?</h3><p>Biochemistry, biotechnology, microbiology, molecular biology, medical laboratory science, pharmacy and other life-science courses.</p>
   <p class="note">ORINNCO is simulation-based practice. It supports your real laboratory and does not replace the practical hours your university or council requires.</p></div>

@@ -2,6 +2,7 @@
 import datetime as dt
 import html
 import logging
+import time
 
 import streamlit as st
 
@@ -92,6 +93,38 @@ def _after_payment():
         st.warning(f"This payment is not complete yet. If money was taken, write to {billing.support_email()}.")
 
 
+def _payment_alert(college, member):
+    """On the college dashboard: the yearly payment is open, or the access is paused because it is late."""
+    try:
+        alert = I.payment_alert(college)
+        tried = f"inst_checked_{college['id']}"
+        if alert and alert[2] and st.session_state.get(tried, 0) < time.time() - 60:   # paid, but the browser was closed?
+            st.session_state[tried] = time.time()
+            if I.check_open_payments(alert[0]["id"]):
+                from core import college as C
+                C.clear_caches()
+                st.rerun()
+    except Exception:
+        logging.exception("Payment alert could not be read")
+        return
+    if not alert:
+        return
+    c, pay, paused = alert
+    day, amount = _date(c["paid_until"]), I.money(pay["amount"], c["currency"])
+    with st.container(border=True):
+        (st.error if paused else st.warning)(
+            (f"⏸️ **Access is paused.** Payment {pay['number']} of {pay['of']} ({amount}) was due on {day}. Access starts again as soon "
+             "as it is paid. Your students, homework and results are safe.") if paused else
+            f"🔔 **Yearly payment {pay['number']} of {pay['of']}: {amount}, due by {day}.** After this date, access pauses until it is paid.")
+        email = ((st.session_state.get("sb_user") or {}).get("email") or "").lower()
+        if member.get("role") == "dean" or email in (c["contact_email"], c["admin_email"]):
+            if st.button("💳 Open the payment", type="primary", key="inst_alert_pay"):
+                st.query_params.from_dict({"agreement": c["contract_no"], "key": c["access_token"]})
+                st.rerun()
+        else:
+            st.caption("Please ask your Dean, or the person who accepted the agreement, to pay.")
+
+
 def render_page():
     from core import college_ui as CU
     st.markdown(CSS, unsafe_allow_html=True)
@@ -159,6 +192,10 @@ def render_page():
                 context = country_pricing.pricing_context()
                 _calculator_and_form(context, billing.college_seat_price(context), st.session_state.get("sb_user") or {})
                 return
+            if who == "admin":
+                from core import college as C
+                mem = C.my_membership()
+                _payment_alert(mem["college"], mem["member"])
             if who in ("admin", "student"):
                 CU.render_dashboard(who)
                 return

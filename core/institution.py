@@ -2,7 +2,7 @@
 
 Flow: the institution applies -> the owner approves (price can be changed) -> the authorised person accepts the
 agreement -> payment -> the college dashboard is switched on. Nothing here runs until the page is opened;
-the renewal check runs at most twice a day in the background.
+the payment and renewal check runs at most once an hour in the background.
 
 Agreements live in the table institution_contracts, payments in college_plan_orders (with contract_id).
 """
@@ -32,6 +32,7 @@ MIN_MONTHS, MAX_MONTHS = 1, 120
 ADVANCE_DISCOUNT = {1: 0, 2: 8, 3: 10}
 PAY_EARLY_DAYS = 90          # the next yearly payment opens this many days before the due date
 REMINDER_DAYS = (30, 60, 90)
+LATE_DAYS = (0, 7, 30)        # reminders on the due date and after it, while the access is paused
 PILOT_SEATS = 30            # free pilot: at most this many students, for 2 to 4 weeks
 PILOT_DAYS = (14, 21, 28)
 MAX_CAMPUSES = 10
@@ -496,6 +497,7 @@ def record_offline(contract_id, bank_ref, extra=0):
         _order_row(c, pay, minor, c["currency"], c["country"]), reference_id="ornb_" + uuid.uuid4().hex[:20],
         status="paid", method="offline", offline_ref=bank_ref, paid_at=_now().isoformat())).execute().data[0]
     billing.activate_college_order(order["id"])
+    payment_received(order)
     billing._send_college_receipt_email(order, bank_ref)
     return get(contract_id)
 
@@ -560,61 +562,134 @@ def _mail(c, subject, title, intro, rows):
         return False
 
 
+def _tell_admins(c, title, message):
+    """The bell of every Dean, HOD and lab instructor of this agreement (all campuses). Never raises."""
+    try:
+        from core import college
+        for room in _db().table("colleges").select("id").eq("contract_id", c["id"]).limit(MAX_CAMPUSES + 1).execute().data or []:
+            college.notify_college(room["id"], title, message, kind="payment", role="admin")
+    except Exception as exc:
+        log.warning("college admins were not told: %s", exc)
+
+
+def _replaced(c):
+    """The college already continues with a newer agreement, so this one needs no reminder."""
+    if not c.get("college_id"):
+        return False
+    room = _db().table("colleges").select("contract_id").eq("id", c["college_id"]).limit(1).execute().data or []
+    return bool(room and room[0].get("contract_id") and room[0]["contract_id"] != c["id"])
+
+
+def _reminder_stage(c, end, now):
+    """'30' = within 30 days before the date, 'late7' = 7 days after it, None = nothing to say now."""
+    if end <= now:
+        return "late" + str(max(d for d in LATE_DAYS if now - end >= dt.timedelta(days=d)))
+    # A short agreement is not reminded in its first half: under two months only once, 7 days before the end.
+    stages = [7] if c.get("kind") == "pilot" else [d for d in REMINDER_DAYS if 2 * d <= months_days(term_months(c))] or [7]
+    return next((str(d) for d in stages if end - now <= dt.timedelta(days=d)), None)
+
+
+def _reminder(c, stage, day):
+    """(subject, title, text, rows) of one reminder."""
+    pay, late = next_payment(c), stage.startswith("late")
+    if pay:
+        rows = [("Agreement", c["contract_no"]), ("Payment", f"{pay['number']} of {pay['of']}"), ("Due date", day),
+                ("Amount", money(pay["amount"], c["currency"]))]
+        if late:
+            return (f"ORINNCO: access is paused, payment was due on {day}", "Your access is paused",
+                    f"Year {pay['number'] - 1} of your agreement is complete, and the payment for year {pay['number']} was due on {day}. "
+                    "Access is paused until it is paid. It starts again as soon as the payment is confirmed. "
+                    "Your students, homework and results are safe.", rows)
+        return (f"ORINNCO: yearly payment due on {day}", "Your next yearly payment is open",
+                f"Year {pay['number']} of your agreement starts after {day}. Nothing is deducted automatically: please pay from your "
+                "private link before this date. If it is late, access pauses and starts again when the payment is confirmed.", rows)
+    if c.get("kind") == "pilot":
+        text = (f"Your free pilot {'ended' if late else 'ends'} on {day}. To continue in the same workspace, please apply for an "
+                f"agreement on the ORINNCO Institutional page with the same admin email ({c['admin_email']}).")
+        return (f"ORINNCO: your free pilot {'ended' if late else 'ends'} on {day}",
+                "Your pilot has ended" if late else "Your pilot is ending soon", text, [("Pilot end", day)])
+    text = (f"Your agreement {'ended' if late else 'ends'} on {day}. To continue{'' if late else ' without a break'}, please apply for a "
+            "new term on the ORINNCO Institutional page.")
+    return (f"ORINNCO: your agreement {'ended' if late else 'ends'} on {day}",
+            "Your agreement has ended" if late else "Time to plan your renewal", text,
+            [("Agreement", c["contract_no"]), ("End date", day)])
+
+
 def send_due_reminders():
-    """Email institutions 90, 60 and 30 days before the next payment or the end date. Each one is sent once."""
-    if not billing.mail_ready():
-        return 0
+    """Tell institutions, by email and on the bell in the app, 90, 60 and 30 days before the next payment or the end date,
+    on the day itself, and 7 and 30 days after it. Each one is sent once."""
     now, sent = _now(), 0
-    rows = (_db().table(TABLE).select("*").eq("status", "active").gte("paid_until", now.isoformat())
-            .lte("paid_until", (now + dt.timedelta(days=max(REMINDER_DAYS))).isoformat()).limit(200).execute().data or [])
+    rows = (_db().table(TABLE).select("*").eq("status", "active")
+            .gte("paid_until", (now - dt.timedelta(days=max(LATE_DAYS) + 15)).isoformat())
+            .lte("paid_until", (now + dt.timedelta(days=max(REMINDER_DAYS))).isoformat()).limit(500).execute().data or [])
     for c in rows:
         end = billing._parse_time(c["paid_until"])
-        pilot = c.get("kind") == "pilot"
-        if pilot and end - now > dt.timedelta(days=7):
-            continue
-        # A short agreement is not reminded in its first half: under two months only once, 7 days before the end.
-        stages = [7] if pilot else [d for d in REMINDER_DAYS if 2 * d <= months_days(term_months(c))] or [7]
-        stage = next((d for d in stages if end - now <= dt.timedelta(days=d)), None)
-        if stage is None:
-            continue
+        stage = _reminder_stage(c, end, now)
         old, key = c.get("reminder_key"), f"{end:%Y-%m-%d}/{stage}"
-        if old == key:
+        if stage is None or old == key or _replaced(c):
             continue
         claim = _db().table(TABLE).update({"reminder_key": key}).eq("id", c["id"])
         claim = claim.is_("reminder_key", "null") if old is None else claim.eq("reminder_key", old)
         if not claim.execute().data:  # another copy of the app took it
             continue
-        pay, day = next_payment(c), f"{end.astimezone(billing.IST):%d %b %Y}"
-        if pay:
-            ok = _mail(c, f"ORINNCO: yearly payment due on {day}", "Your next yearly payment is open",
-                       f"Year {pay['number']} of your agreement starts after {day}. Nothing is deducted automatically: "
-                       "please pay from your private link when your institution approves it.",
-                       [("Agreement", c["contract_no"]), ("Due date", day), ("Amount", money(pay["amount"], c["currency"]))])
-        elif pilot:
-            ok = _mail(c, f"ORINNCO: your free pilot ends on {day}", "Your pilot is ending soon",
-                       f"Your free pilot ends on {day}. To continue in the same workspace, please apply for an agreement on the "
-                       f"ORINNCO Institutional page with the same admin email ({c['admin_email']}).", [("Pilot ends on", day)])
-        else:
-            ok = _mail(c, f"ORINNCO: your agreement ends on {day}", "Time to plan your renewal",
-                       f"Your agreement ends on {day}. To continue without a break, please apply for a new term on the "
-                       "ORINNCO Institutional page.", [("Agreement", c["contract_no"]), ("End date", day)])
-        if ok:
-            sent += 1
-        else:
+        subject, title, text, facts = _reminder(c, stage, f"{end.astimezone(billing.IST):%d %b %Y}")
+        if billing.mail_ready() and not _mail(c, subject, title, text, facts):   # tried again at the next check
             _db().table(TABLE).update({"reminder_key": old}).eq("id", c["id"]).execute()
+            continue
+        _tell_admins(c, title, text)
+        sent += 1
     return sent
 
 
-@st.cache_resource(ttl=12 * 3600, show_spinner=False)
+def payment_received(order):
+    """After a yearly payment is confirmed: tell the admins that access is on. Never raises."""
+    try:
+        c = get(order["contract_id"]) if order.get("contract_id") and not order.get("extra_seats") else None
+        end = billing._parse_time(c.get("paid_until")) if c else None
+        if end:
+            _tell_admins(c, "Payment received, access is on",
+                         f"Thank you. Your college has access until {end.astimezone(billing.IST):%d %b %Y}.")
+    except Exception as exc:
+        log.warning("payment notice skipped: %s", exc)
+
+
+def check_open_payments(contract_id=None):
+    """Ask Razorpay about links that are still open: somebody may have paid and closed the browser before coming back.
+    Returns True when a payment was found, which also switches the access on."""
+    q = _db().table("college_plan_orders").select("*").in_("status", ["pending", "paid"])
+    q = q.eq("contract_id", contract_id) if contract_id else q.gte("created_at", (_now() - dt.timedelta(days=120)).isoformat())
+    found = False
+    for order in q.limit(100).execute().data or []:
+        if not order.get("contract_id") or not order.get("payment_link_id"):
+            continue
+        try:
+            found = billing.confirm_college_payment_link(order["payment_link_id"]) == "activated" or found
+        except Exception as exc:
+            log.info("open payment not checked: %s", type(exc).__name__)
+    return found
+
+
+def payment_alert(college):
+    """(agreement, next payment, paused) when a yearly payment of this college is open or late, else None."""
+    end = billing._parse_time((college or {}).get("valid_until"))
+    if not end or not college.get("contract_id") or end - _now() > dt.timedelta(days=PAY_EARLY_DAYS):
+        return None
+    c = get(college["contract_id"])
+    pay = next_payment(c) if c else None
+    return (c, pay, end <= _now()) if pay and pay["open"] and pay["due_at"] else None
+
+
+@st.cache_resource(ttl=3600, show_spinner=False)
 def start_reminder_check():
-    """Called on every page run, but really works only once in 12 hours for the whole server, in the background."""
+    """Called on every page run, but really works only once in an hour for the whole server, in the background."""
     if not billing._secret("SUPABASE_SERVICE_ROLE_KEY"):
         return False
 
     def work():
-        try:
-            send_due_reminders()
-        except Exception as exc:
-            log.info("renewal reminders skipped: %s", exc)
+        for job in (check_open_payments, send_due_reminders):   # payments first, so nobody who has paid is reminded
+            try:
+                job()
+            except Exception as exc:
+                log.info("%s skipped: %s", job.__name__, exc)
     threading.Thread(target=work, daemon=True, name="orinnco-reminders").start()
     return True

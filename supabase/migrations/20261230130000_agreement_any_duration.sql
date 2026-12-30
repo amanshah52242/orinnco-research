@@ -9,7 +9,8 @@ ALTER TABLE public.institution_contracts ADD CONSTRAINT institution_contracts_du
 ALTER TABLE public.college_plan_orders DROP CONSTRAINT IF EXISTS college_plan_orders_term_days_check;
 ALTER TABLE public.college_plan_orders ADD CONSTRAINT college_plan_orders_term_days_check CHECK (term_days BETWEEN 1 AND 3650);
 
--- The same function as in 20261227000000_institution_contracts.sql, with one change: a payment for part of a year
+-- The same function as in 20261227000000_institution_contracts.sql, with two changes: a very late payment
+-- still switches the access on, and a payment for part of a year
 -- (for example the last 6 months) counts as a paid period. Before, it counted as 0 and would be asked for again.
 CREATE OR REPLACE FUNCTION public.orinnco_activate_college_order(p_order_id UUID)
 RETURNS UUID
@@ -96,7 +97,8 @@ BEGIN
         SELECT * INTO v_college FROM public.colleges WHERE id = v_college_id FOR UPDATE;
         v_valid_until := CASE
             WHEN v_college.valid_until IS NULL THEN NULL      -- no end date: keep it that way
-            WHEN v_installment THEN v_contract.paid_until + v_term   -- agreement years stay fixed
+            -- Agreement years stay fixed, but a payment always gives access: if its whole period has passed, count from today.
+            WHEN v_installment AND v_contract.paid_until + v_term > NOW() THEN v_contract.paid_until + v_term
             ELSE GREATEST(NOW(), v_college.valid_until) + v_term
         END;
         UPDATE public.colleges

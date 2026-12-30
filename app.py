@@ -122,7 +122,7 @@ if logged_in and feature_ai_assistant and billing.is_researcher():
 # Footer with legal links. Drawn before the page so it also shows on the login page;
 # core/footer.py moves it to the bottom of the screen.
 render_footer(legal_page)
-try:  # agreement renewal emails: once in 12 hours for the whole server, in the background
+try:  # agreement payments and reminders: once an hour for the whole server, in the background
     from core.institution import start_reminder_check
     start_reminder_check()
 except Exception:

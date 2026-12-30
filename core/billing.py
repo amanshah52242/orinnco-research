@@ -607,6 +607,9 @@ def _activate_paid_order(order):
     """Switch on a verified college order. Returns "activated", or "paid" if it needs the owner."""
     try:
         activate_college_order(order["id"])
+        if order.get("contract_id"):
+            from core.institution import payment_received
+            payment_received(order)
         return "activated", ""
     except Exception as exc:
         log.exception("College order %s is paid but could not be activated", order.get("reference_id"))

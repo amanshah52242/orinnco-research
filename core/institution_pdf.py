@@ -40,10 +40,11 @@ def terms(c, q, money):
         ("Tax", f"Tax of {c['tax_percent']:g}% is included in the amount above." if c["tax_percent"] else
          "No tax is added. The amount above is the full amount to pay."),
         ("Price lock", "The price per student does not go up during this period."),
-        ("Renewal", "Nothing is ever deducted automatically. ORINNCO sends email reminders before "
-         "a payment is due and before the period ends."),
-        ("Late payment", "If a yearly payment is not made, access pauses on the due date and starts again when it is paid. There is "
-         "no penalty. The end date stays the same."),
+        ("Renewal", "Nothing is ever deducted automatically. ORINNCO sends reminders by email and "
+         "in the app before a payment is due and before the period ends."),
+        ("Late payment", "If a yearly payment is not made, access pauses on the due date and starts again as soon as the payment is "
+         "confirmed. There is no penalty. The end date stays the same. Only if the whole period of that payment has already passed, "
+         "it is counted from the day of payment."),
         ("Refund", "Full refund if the Institution writes to ORINNCO within 7 days of the first payment. If ORINNCO stops the "
          "service, it refunds the unused months."),
         ("Student data", "ORINNCO uses student data only to run the service, under its Privacy Policy, and does not sell it. The "

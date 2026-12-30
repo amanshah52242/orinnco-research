@@ -304,6 +304,8 @@ def render_auth_forms(prefix="auth"):
         st.markdown("**🏫 College / Institution portal**")
         st.write("Colleges and institutions can explore ORINNCO's institutional workspace, manage student access and use academic features through a Premium institutional plan.")
         st.caption("The college dashboard becomes active after the institution's Premium plan is purchased.")
+        if st.button("🏛️ See prices and apply", key=f"{prefix}_institutional", width="stretch"):
+            st.switch_page("institutional.py")
 
     with reset_tab:
         with st.form(f"{prefix}_reset_form"):

@@ -542,6 +542,8 @@ def render_topbar():
                 open_target(("page", "pricing.py"))
             _profile_menu(user, is_admin)
         else:
+            if st.button("🏛️ For colleges", key="topbar_institutional", help="Prices, partnership application and free pilot"):
+                open_target(("page", "institutional.py"))
             if st.button("Log in", key="topbar_login"):
                 login_dialog()
             if st.button("Sign up free", key="topbar_signup", type="primary"):

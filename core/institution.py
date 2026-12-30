@@ -51,6 +51,9 @@ def _now():
     return dt.datetime.now(dt.timezone.utc)
 
 
+MAX_PER_HOUR = 20  # applications from everybody together
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def ready():
     """False until the migration has been run and the service key is set."""
@@ -184,6 +187,9 @@ def submit_application(data):
               .limit(3).execute().data or [])
     if len(recent) >= 3:
         raise ContractError("We already have your applications from today. ORINNCO will contact you soon.")
+    hour = (_now() - dt.timedelta(hours=1)).isoformat()  # a flood of made-up applications must not fill the owner's inbox
+    if len(_db().table(TABLE).select("id").gte("created_at", hour).limit(MAX_PER_HOUR).execute().data or []) >= MAX_PER_HOUR:
+        raise ContractError(f"We are receiving many applications right now. Please write to {billing.support_email()}.")
     context = country_pricing.pricing_context()
     rate = billing.college_seat_price(context)
     start = data.get("start_date")

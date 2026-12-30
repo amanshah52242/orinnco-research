@@ -10,8 +10,10 @@ import streamlit as st
 from core.auth import get_authenticated_supabase_client
 from core.billing import _secret, service_client
 
-# The owner's login emails. The old one stays until the owner has moved the login to the new one (Admin > Change my login email).
-DEFAULT_ADMIN_EMAILS = "hello@orinnco.com,orinnco@zohomail.in"
+DEFAULT_ADMIN_EMAILS = "hello@orinnco.com"
+# The owner's login moved away from this address, so no account has it now and a stranger could register it.
+# It is never an admin, even if it is still written in the ADMIN_EMAILS secret.
+RETIRED_ADMIN_EMAILS = {"orinnco@zohomail.in"}
 
 # Tables counted on the Overview tab: (table, label, emoji)
 ACTIVITY_TABLES = [
@@ -31,7 +33,7 @@ ENQUIRY_STATUSES = ["new", "contacted", "demo done", "pilot", "won", "lost"]
 
 def admin_emails():
     raw = _secret("ADMIN_EMAILS", DEFAULT_ADMIN_EMAILS) or DEFAULT_ADMIN_EMAILS
-    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+    return {e.strip().lower() for e in raw.split(",") if e.strip()} - RETIRED_ADMIN_EMAILS
 
 
 def looks_like_admin():

@@ -112,7 +112,10 @@ def test_old_mailbox_is_used_until_the_new_one_is_connected(zoho, monkeypatch):
     assert zoho.calls[-1][2]["fromAddress"] == "hello@orinnco.com"
 
 
-def test_owner_can_log_in_with_new_or_old_email(monkeypatch):
+def test_only_the_present_owner_email_is_admin(monkeypatch):
     from core import admin_tools
     monkeypatch.delenv("ADMIN_EMAILS", raising=False)
-    assert {"hello@orinnco.com", "orinnco@zohomail.in"} <= set(admin_tools.admin_emails())
+    assert admin_tools.admin_emails() == {"hello@orinnco.com"}
+    # nobody holds the old address any more, so a stranger who registers it must get nothing
+    monkeypatch.setattr(admin_tools, "_secret", lambda name, default=None: "hello@orinnco.com, Orinnco@zohomail.in")
+    assert admin_tools.admin_emails() == {"hello@orinnco.com"}

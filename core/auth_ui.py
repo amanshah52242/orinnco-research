@@ -4,7 +4,7 @@ The same forms are used on the home page and in the Login popup in the header.
 """
 import streamlit as st
 
-from core.auth import (clean_email, exchange_auth_code, friendly_error, restore_session,
+from core.auth import (clean_email, exchange_auth_code, friendly_error, resend_confirmation, restore_session,
                        send_password_reset, sign_in, sign_up, update_password, valid_email, verify_email_link)
 
 LINK_TYPES = {"signup", "email", "recovery", "magiclink", "invite", "email_change"}
@@ -129,6 +129,15 @@ def password_problem(password, confirm=None):
 
 
 
+def _resend_box(prefix, email):
+    if st.button("📧 Resend confirmation email", key=f"{prefix}_resend"):
+        try:
+            resend_confirmation(email)
+            st.success(f"We sent a new confirmation link to **{clean_email(email)}**. Check your inbox and spam folder.")
+        except Exception as exc:
+            st.error(friendly_error(exc, "send the email"))
+
+
 def render_login_cat(password_mode=False):
     """Animated cat rises up, holds the login-card edge, and reacts to password entry."""
     mode = " password-mode" if password_mode else ""
@@ -226,7 +235,10 @@ def render_auth_forms(prefix="auth"):
                     st.rerun()
                 except Exception as exc:
                     message = friendly_error(exc)
+                    st.session_state[f"{prefix}_unconfirmed"] = "confirm your email" in message.lower()
                     st.error(message)
+            if st.session_state.get(f"{prefix}_unconfirmed"):
+                _resend_box(prefix, email)
 
     with signup_tab:
         with st.form(f"{prefix}_signup_form"):
@@ -268,11 +280,14 @@ def render_auth_forms(prefix="auth"):
                         st.session_state.pop("pending_college_join", None)
                         st.warning("An account with this email already exists. Please sign in, or use Forgot password.")
                     else:
-                        st.error("Your account was created, but Supabase did not return a login session. "
-                                 "Please ask the administrator to turn OFF Confirm email in Supabase Auth settings, "
-                                 "then try creating your account again.")
+                        # "Confirm email" is on in Supabase: it proves that the address really belongs to this person.
+                        st.success(f"📧 Almost done! We sent a confirmation link to **{clean_email(email)}**. "
+                                   "Open it, then sign in. Check the spam folder if you don't see it.")
+                        st.session_state[f"{prefix}_signup_sent"] = clean_email(email)
                 except Exception as exc:
                     st.error(friendly_error(exc, "create the account"))
+        if st.session_state.get(f"{prefix}_signup_sent"):
+            _resend_box(prefix + "_su", st.session_state[f"{prefix}_signup_sent"])
         st.markdown('<p class="orinnco-auth-note">Free forever plan. No card needed.</p>', unsafe_allow_html=True)
 
     with join_tab:

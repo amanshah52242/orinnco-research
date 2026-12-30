@@ -32,3 +32,22 @@ def test_a_college_can_reach_the_application_form(signed_in):
     assert not at.exception
     at.button(key="inst_apply_agreement").click().run()
     assert not at.exception and "Institution name *" in [t.label for t in at.text_input]
+
+
+def test_a_flood_of_applications_is_stopped(monkeypatch):
+    from core import institution as I
+
+    class Table:
+        def __init__(self): self.mail = False
+        def table(self, name): return Table()
+        def select(self, *a): return self
+        def eq(self, *a): self.mail = True; return self
+        def gte(self, *a): return self
+        def limit(self, n): self.n = n; return self
+        def execute(self): return type("R", (), {"data": [] if self.mail else [{"id": 1}] * self.n})
+        def insert(self, row): pytest.fail("the application was saved")
+
+    monkeypatch.setattr(I, "_db", Table)
+    with pytest.raises(I.ContractError, match="many applications"):
+        I.submit_application({"institution_name": "Example College", "contact_name": "Asha", "designation": "HOD",
+                              "contact_email": "a@example.edu", "seats": 10, "years": 1, "model": "annual"})

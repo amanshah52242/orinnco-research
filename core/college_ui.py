@@ -20,7 +20,7 @@ from urllib.parse import quote
 import pandas as pd
 import streamlit as st
 
-from core import billing, college as C, college_brand as B, college_engage as E
+from core import billing, college as C, college_brand as B, college_engage as E, keep_place
 from core.college import ACTIVITY_LABELS, ADMIN_ROLES, KIND_LABELS, ROLE_LABELS, TIERS, CollegeError
 
 OWNER_CACHE = "college_owner_ok"
@@ -483,6 +483,9 @@ def _owner_view(section="🏫 All colleges"):
         return
 
     # The selected college gets its own screen. Never render its data below the college directory.
+    ids = [str(r["college"]["id"]) for r in rows]
+    keep_place.bind("open", "cp_owner_open_college", ids, None)
+    keep_place.save("open", "cp_owner_open_college", None)
     opened_id = st.session_state.get("cp_owner_open_college")
     opened = next((r for r in rows if str(r["college"]["id"]) == str(opened_id)), None)
     if opened:
@@ -843,8 +846,11 @@ def _dashboard(college, actor, owner):
     seats = len(students)
     menu_key = f"cp_section_{college['id']}"
     st.caption(f"Signed in as {_me().get('email', '')} · {ROLE_LABELS[actor['role']] if actor else 'ORINNCO owner'}")
-    if menu_key not in st.session_state:
-        st.session_state[menu_key] = "📊 Overview" if students else "👩‍🎓 Students"
+    names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork",
+             "📥 Submissions", "📈 Activity", "👥 Admins"]
+    first = "📊 Overview" if students else "👩‍🎓 Students"
+    keep_place.bind("section", menu_key, names, first)
+    keep_place.save("section", menu_key, first)
     # Only authorised college admins and the ORINNCO owner can open/edit this profile.
     can_manage_profile = bool(owner or (actor and actor.get("role") in ADMIN_ROLES and actor.get("role") != "student"))
     profile_screen_key = f"cp_show_profile_{college['id']}"
@@ -918,8 +924,6 @@ def _dashboard(college, actor, owner):
         st.caption("Student join code and enrollment methods unlock after the college plan is activated.")
 
     # College sections are visible as aligned buttons, not hidden inside a menu.
-    names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork",
-             "📥 Submissions", "📈 Activity", "👥 Admins"]
     # College workspace content starts directly with its section navigation.
 
     # Two balanced rows keep all eight sections visible and easy to select.

@@ -8,6 +8,7 @@ import streamlit as st
 from core import billing, country_pricing
 from core import college_brand as B
 from core import institution as I
+from core import keep_place
 
 CSS = """
 <style>
@@ -125,8 +126,7 @@ def render_page():
             owner_views = ["🏫 All colleges", "💳 Subscription & Billing Matrix", "📋 Records",
                            "📈 Activity across ORINNCO", "⚙️ Owner controls", "📄 Agreements", "🌐 Public page"]
             menu_key = "inst_owner_main_menu"
-            if menu_key not in st.session_state:
-                st.session_state[menu_key] = "🏫 All colleges"
+            keep_place.bind("view", menu_key, owner_views, owner_views[0])
             with st.sidebar:
                 st.markdown("## 🌐 ORINNCO")
                 st.caption("INSTITUTIONAL CONTROL")
@@ -137,6 +137,7 @@ def render_page():
                 st.divider()
                 st.caption("Research Beyond Boundaries")
             view = st.session_state[menu_key]
+            keep_place.save("view", menu_key, owner_views[0])
             if view == "📄 Agreements":
                 render_admin((st.session_state.get("sb_user") or {}).get("email", "ORINNCO"))
                 return
@@ -147,7 +148,11 @@ def render_page():
                 return
         else:
             views = ["📊 Dashboard", "📄 Agreement & payments"] if who == "admin" else []
-            view = (st.segmented_control("View", views, default=views[0], key="inst_view", label_visibility="collapsed") or views[0]) if views else ""
+            view = ""
+            if views:
+                keep_place.bind("view", "inst_view", views, views[0])
+                view = st.segmented_control("View", views, key="inst_view", label_visibility="collapsed") or views[0]
+                keep_place.save("view", "inst_view", views[0])
             if view == "📄 Agreement & payments":
                 if not _my_agreements((st.session_state.get("sb_user") or {}).get("email")):
                     st.info(f"No agreement is saved for your email. To renew, press the button below or write to {billing.support_email()}.")

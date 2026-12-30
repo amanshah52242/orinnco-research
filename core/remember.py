@@ -76,6 +76,11 @@ def remember(user_id):
     return True
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _email_of(user_id):
+    return _db().auth.admin.get_user_by_id(user_id).user.email
+
+
 def restore():
     """On a new visit: sign the remembered user in. Tried once per browser session."""
     if st.session_state.get("sb_user") or st.session_state.get(TRIED_KEY):
@@ -91,21 +96,25 @@ def restore():
         if not rows:
             _set_cookie("", 0)
             return False
-        user = db.auth.admin.get_user_by_id(rows[0]["user_id"]).user
+        email = _email_of(rows[0]["user_id"])
+        from core import prefetch
         from core.auth import verify_email_link
+        ahead = prefetch.start(rows[0]["user_id"], email)   # read while the login is being made
         for attempt in (1, 2):   # two tabs opening together can use up each other's one-time code
             try:
-                link = db.auth.admin.generate_link({"type": "magiclink", "email": user.email})   # sends no email
+                link = db.auth.admin.generate_link({"type": "magiclink", "email": email})   # sends no email
                 verify_email_link(link.properties.hashed_token, "magiclink")
                 break
             except Exception:
                 if attempt == 2:
+                    _email_of.clear()   # the email may have been changed
                     raise
         if st.session_state["sb_user"]["id"] != rows[0]["user_id"]:
             from core.auth import clear_local_session
             clear_local_session()
             return False
         st.session_state["_keep_code"] = code
+        prefetch.finish(ahead)
         return True
     except Exception as exc:   # the login form is shown instead; the cookie stays for the next visit
         log.warning("ORINNCO keep-login restore failed: %s", type(exc).__name__)

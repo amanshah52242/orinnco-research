@@ -33,12 +33,12 @@ AUTH_CSS = """
 @keyframes cat-pop-up { to { transform:translateY(0); } }
 .orinnco-cat-pupil { animation:cat-look 3.8s ease-in-out 1.1s infinite; transform-box:fill-box; transform-origin:center; transition:opacity .15s; }
 .orinnco-cat-eyes-closed { opacity:0; transition:opacity .15s; }
-.orinnco-login-cat.password-mode .orinnco-cat-pupil { opacity:0; }
-.orinnco-login-cat.password-mode .orinnco-cat-eyes-closed { opacity:1; }
+.orinnco-login-cat.password-mode .orinnco-cat-pupil, [role="tabpanel"]:has(input[autocomplete="current-password"]:focus) .orinnco-cat-pupil { opacity:0; }
+.orinnco-login-cat.password-mode .orinnco-cat-eyes-closed, [role="tabpanel"]:has(input[autocomplete="current-password"]:focus) .orinnco-cat-eyes-closed { opacity:1; }
 .orinnco-cat-smile { opacity:0; transition:opacity .18s; }
-.orinnco-login-cat.password-mode .orinnco-cat-smile { opacity:1; }
+.orinnco-login-cat.password-mode .orinnco-cat-smile, [role="tabpanel"]:has(input[autocomplete="current-password"]:focus) .orinnco-cat-smile { opacity:1; }
 .orinnco-cat-mouth-neutral { transition:opacity .18s; }
-.orinnco-login-cat.password-mode .orinnco-cat-mouth-neutral { opacity:0; }
+.orinnco-login-cat.password-mode .orinnco-cat-mouth-neutral, [role="tabpanel"]:has(input[autocomplete="current-password"]:focus) .orinnco-cat-mouth-neutral { opacity:0; }
 @keyframes cat-look { 0%,25%,100% { transform:translate(0,0); } 38%,58% { transform:translate(3px,-1px); } 72%,88% { transform:translate(-2px,1px); } }
 .orinnco-cat-caption { text-align:center; color:#9fb4d8; font-size:10px; letter-spacing:1.1px; margin:0 0 8px; }
 </style>
@@ -210,13 +210,15 @@ def render_auth_forms(prefix="auth"):
 
     with login_tab:
         render_login_cat(password_mode=bool(st.session_state.get(f"{prefix}_login_password", "")))
-        email = st.text_input("Email address", key=f"{prefix}_login_email", placeholder="you@example.com",
-                              autocomplete="email")
-        password = st.text_input("Password", type="password", key=f"{prefix}_login_password",
-                                 autocomplete="current-password")
-        keep = st.checkbox("Keep me logged in on this device (5 days)", value=True, key=f"{prefix}_login_keep",
-                           help="Untick this on a shared, college or cyber cafe computer.")
-        submitted = st.button("Sign in", key=f"{prefix}_login_submit", type="primary", width="stretch")
+        # A form sends both fields together. Without it a password followed by the Tab key never reached the server.
+        with st.form(f"{prefix}_login_form", border=False):
+            email = st.text_input("Email address", key=f"{prefix}_login_email", placeholder="you@example.com",
+                                  autocomplete="email")
+            password = st.text_input("Password", type="password", key=f"{prefix}_login_password",
+                                     autocomplete="current-password")
+            keep = st.checkbox("Keep me logged in on this device (5 days)", value=True, key=f"{prefix}_login_keep",
+                               help="Untick this on a shared, college or cyber cafe computer.")
+            submitted = st.form_submit_button("Sign in", key=f"{prefix}_login_submit", type="primary", width="stretch")
         if submitted:
             if not email.strip() or not password:
                 st.warning("Please enter your email address and password.")

@@ -271,9 +271,9 @@ LOADER_JS = r"""
   #orn-loader { position: fixed; inset: 0; z-index: 1000005; display: flex; align-items: center; justify-content: center;
                 pointer-events: none; visibility: hidden; opacity: 0; }
   body:has(.stApp[data-test-script-state="running"]) #orn-loader,
-  body:has([data-testid="stStatusWidget"]) #orn-loader { visibility: visible; animation: orn-fade .18s ease-out .22s forwards; }
+  body:has([data-testid="stStatusWidget"]) #orn-loader { visibility: visible; animation: orn-fade .18s ease-out .8s forwards; }
   body:has(.stApp[data-test-script-state="running"]) #orn-loader .orn-fly,
-  body:has([data-testid="stStatusWidget"]) #orn-loader .orn-fly { animation: orn-fly .45s cubic-bezier(.2,.8,.2,1) .22s both; }
+  body:has([data-testid="stStatusWidget"]) #orn-loader .orn-fly { animation: orn-fly .45s cubic-bezier(.2,.8,.2,1) .8s both; }
   #orn-loader .orn-fly { display: flex; flex-direction: column; align-items: center; gap: 8px; }
   #orn-loader .orn-disc { width: 112px; height: 112px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
                           background: radial-gradient(circle, rgba(15,23,52,.92) 0%, rgba(8,13,32,.78) 70%);
@@ -298,10 +298,55 @@ LOADER_JS = r"""
 """
 
 
+# After a browser refresh: the same tabs are opened and the page is scrolled to where it was. Only this browser tab knows it.
+PLACE_JS = r"""
+<script>
+(function () {
+  const d = window.parent.document;
+  if (d.getElementById("orn-place-js")) return;
+  const s = d.createElement("script");
+  s.id = "orn-place-js";
+  s.textContent = `
+  (function () {
+    const KEY = "orinnco-place", main = () => document.querySelector('[data-testid="stMain"]');
+    const lists = () => [...document.querySelectorAll('[data-testid="stMain"] [role="tablist"]')];
+    const here = () => location.pathname + location.search;
+    window.addEventListener("pagehide", () => { try {
+      sessionStorage.setItem(KEY, JSON.stringify({ at: here(), top: main() ? main().scrollTop : 0,
+        tabs: lists().map(l => { const t = l.querySelector('[aria-selected="true"]'); return t ? t.innerText.trim() : ""; }) }));
+    } catch (e) {} });
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(KEY)); sessionStorage.removeItem(KEY); } catch (e) {}
+    const nav = performance.getEntriesByType("navigation")[0];
+    if (!saved || !nav || nav.type !== "reload" || saved.at !== here()) return;
+    let left = 50; const done = new Set();
+    const stop = () => { left = 0; };
+    ["wheel", "touchstart", "keydown", "pointerdown"].forEach(e => window.addEventListener(e, stop, { once: true, passive: true }));
+    (function step() {
+      if (left-- <= 0 || saved.at !== here()) return;
+      lists().forEach((l, i) => {
+        if (!saved.tabs[i] || done.has(i)) return;
+        const t = [...l.querySelectorAll('[role="tab"]')].find(x => x.innerText.trim() === saved.tabs[i]);
+        if (t) { done.add(i); if (t.getAttribute("aria-selected") !== "true") t.click(); }
+      });
+      const m = main(), tabsReady = saved.tabs.every((t, i) => !t || done.has(i));
+      if (m && tabsReady && m.scrollHeight - m.clientHeight >= saved.top - 2) {
+        m.scrollTop = saved.top;
+        if (left > 6) left = 6;      // a few more times while pictures are still arriving
+      }
+      setTimeout(step, 200);
+    })();
+  })();`;
+  d.head.appendChild(s);
+})();
+</script>
+"""
+
+
 def render_dock():
     """macOS Dock-style magnification for the top bar, Menu drawer and footer buttons."""
     with st.container(key="orinnco_dock"):
-        components.html(DOCK_HTML + LOADER_JS, height=0)
+        components.html(DOCK_HTML + LOADER_JS + PLACE_JS, height=0)
 
 
 BG_HTML = r"""

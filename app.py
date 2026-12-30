@@ -10,7 +10,7 @@ from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
 from core.footer import render_footer, render_feature_shortcuts
 from core.admin_tools import looks_like_admin
-from core import billing, remember
+from core import billing, prefetch, remember
 from core.notices import render_notices
 
 st.set_page_config(
@@ -26,9 +26,13 @@ handle_auth_links()
 if st.session_state.get("sb_access_token") and not st.session_state.get("sb_user"):
     restore_session()
 remember.restore()
+prefetch.load()
 _complete_pending_college_join()
-clear_legacy_login_cookie()
-remember.render_cookie()
+# FIXED_PLACES: things that are drawn only sometimes get a container of their own. Without it everything below moves up
+# or down one place on the next click, and the browser builds the page again (a half-typed password was lost that way).
+with st.container():
+    clear_legacy_login_cookie()
+    remember.render_cookie()
 
 home = st.Page("home.py", title="Dashboard", icon=":material/home:", default=True)
 
@@ -76,7 +80,15 @@ if logged_in:
 else:
     # The institutional page must open without an account: colleges apply there, and agreement, payment and
     # join links in ORINNCO's emails lead there.
-    pg = st.navigation([home, legal_page, pricing_page, institutional_page, college_page], position="hidden")
+    # Every other address shows the login form in its place, and the page itself opens right after signing in.
+    def _login_first():
+        from core.auth_ui import render_auth_page
+        from core.catalog import tool_count
+        render_auth_page(tool_count())
+
+    locked = other_pages + [student_hub, idea_page, education, feedback_page, profile_page, lab_page, machine_page, admin_page]
+    pg = st.navigation([home, legal_page, pricing_page, institutional_page, college_page]
+                       + [st.Page(_login_first, title="Sign in", url_path=p.url_path) for p in locked], position="hidden")
 
 render_topbar()
 
@@ -87,10 +99,13 @@ else:
     # Public login screen shows only Human Anatomy Explorer below the header.
     render_feature_shortcuts(logged_in=False)
 
-show_auth_flash()
-render_password_recovery()
-if logged_in:
-    render_notices()
+with st.container():
+    show_auth_flash()
+with st.container():
+    render_password_recovery()
+with st.container():
+    if logged_in:
+        render_notices()
 
 render_sound()
 render_dock()

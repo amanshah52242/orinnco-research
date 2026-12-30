@@ -12,7 +12,7 @@ import uuid
 import pandas as pd
 import streamlit as st
 
-from core import labtools_3d, labtools_store as store
+from core import keep_place, labtools_3d, labtools_store as store
 from core import labtools_sim as sim
 from core import labtools_sim2, labtools_sim3  # noqa: F401  (register test kinds)
 from core.labdata import BY_ID, CATEGORIES, MACHINES, search
@@ -143,6 +143,9 @@ def render_catalog():
             with col:
                 _buttons(found[k::3], f"found{k}")
         return
+    names = [c for c, _ in CATEGORIES]
+    keep_place.bind("group", GROUP, names, None)
+    keep_place.save("group", GROUP, None)
     cols, opened = st.columns(3), st.session_state.get(GROUP)
     for n, (cname, icon) in enumerate(CATEGORIES):
         items = [m for m in found if m["category"] == cname]

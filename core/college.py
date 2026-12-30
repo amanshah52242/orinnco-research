@@ -36,6 +36,7 @@ ACTIVITY_LABELS = {
     "viva": "Practised a viva", "exam": "Took a practical exam", "lab_record": "Downloaded a lab record",
 }
 MEMBER_CACHE = "college_member_cache"
+NOTES_CACHE, NOTES_SECONDS = "college_notes_cache", 60  # the bell is drawn on every click
 CACHE_SECONDS = 300
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, easy to read aloud
@@ -756,9 +757,14 @@ def notify_college(college_id, title, message, kind="general", role=None, class_
 
 
 def list_notifications(user_id, limit=30):
+    cached = st.session_state.get(NOTES_CACHE)
+    if cached and cached["user"] == user_id and time.time() < cached["until"]:
+        return cached["rows"][:limit]
     try:
-        return _rows(_db().table("college_notifications").select("*").eq("user_id", user_id)
-                     .order("created_at", desc=True).limit(limit))
+        rows = _rows(_db().table("college_notifications").select("*").eq("user_id", user_id)
+                     .order("created_at", desc=True).limit(100))
+        st.session_state[NOTES_CACHE] = {"user": user_id, "rows": rows, "until": time.time() + NOTES_SECONDS}
+        return rows[:limit]
     except Exception as exc:
         log.warning("notifications could not be loaded: %s", exc)
         return []
@@ -769,11 +775,13 @@ def unread_notifications_count(user_id):
 
 
 def mark_notification_read(notification_id, user_id):
+    st.session_state.pop(NOTES_CACHE, None)
     _db().table("college_notifications").update({"read_at": _now().isoformat()}) \
         .eq("id", notification_id).eq("user_id", user_id).execute()
 
 
 def mark_all_notifications_read(user_id):
+    st.session_state.pop(NOTES_CACHE, None)
     _db().table("college_notifications").update({"read_at": _now().isoformat()}) \
         .eq("user_id", user_id).is_("read_at", "null").execute()
 
@@ -1005,7 +1013,14 @@ def log_activity(kind, machine_id=None, detail=None, once_per_session=False):
         mem = my_membership()
     except Exception:
         mem = None
-    _log(user["id"], mem["college"]["id"] if mem else None, kind, machine_id, detail)
+    college_id = mem["college"]["id"] if mem else None
+    from core import billing, prefetch
+    if kind in billing.CREDIT_KINDS:   # these are counted against the monthly credits, so they are saved at once
+        _log(user["id"], college_id, kind, machine_id, detail)
+    else:                              # "opened a page": nobody has to wait for this
+        prefetch.insert_later("user_activity", {
+            "user_id": user["id"], "college_id": college_id, "kind": kind[:40],
+            "machine_id": (machine_id or None) and str(machine_id)[:80], "detail": (detail or None) and str(detail)[:300]})
 
 
 def college_activity(college_id, days=30, limit=3000, user_id=None):

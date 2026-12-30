@@ -427,10 +427,18 @@ def _credits_used():
 
 
 def _is_admin_user():
-    """Use the same server-verified owner allowlist as the Admin page."""
+    """Use the same server-verified owner allowlist as the Admin page. The answer is kept for 2 minutes for this login;
+    the Admin panel and every change to a college still ask each time."""
     try:
-        from core.admin_tools import verify_admin
-        return verify_admin()
+        from core.admin_tools import looks_like_admin, verify_admin
+        if not looks_like_admin():
+            return False
+        token, cached = st.session_state.get("sb_access_token"), st.session_state.get("_admin_check")
+        if cached and cached["token"] == token and time.time() < cached["until"]:
+            return cached["ok"]
+        ok = verify_admin()
+        st.session_state["_admin_check"] = {"token": st.session_state.get("sb_access_token"), "ok": ok, "until": time.time() + 120}
+        return ok
     except Exception:
         return False
 
@@ -1049,14 +1057,14 @@ def my_notices():
     if not st.session_state.get("sb_user"):
         return []
     cached = st.session_state.get("notice_cache")
-    if cached and time.time() < cached["until"]:
+    if cached and cached.get("user") == st.session_state["sb_user"]["id"] and time.time() < cached["until"]:
         return cached["rows"]
     try:
         rows = (get_authenticated_supabase_client().table("user_notices").select("id,kind,message,created_at")
                 .is_("dismissed_at", "null").order("created_at", desc=True).limit(5).execute().data) or []
     except Exception:
         rows = []
-    st.session_state["notice_cache"] = {"rows": rows, "until": time.time() + PLAN_CACHE_SECONDS}
+    st.session_state["notice_cache"] = {"user": st.session_state["sb_user"]["id"], "rows": rows, "until": time.time() + PLAN_CACHE_SECONDS}
     return rows
 
 

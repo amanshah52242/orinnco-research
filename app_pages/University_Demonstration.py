@@ -8,6 +8,11 @@ import streamlit as st
 from core.labdata import search
 from core.labtools_ui import open_machine
 
+from core.admin_tools import looks_like_admin
+
+if not looks_like_admin():  # also for somebody who has the address of this page
+    st.switch_page("lab_tools.py" if st.session_state.get("sb_user") else "home.py")
+
 st.set_page_config(page_title="ORINNCO | University Demonstration", page_icon="🧪", layout="wide")
 
 st.markdown("""

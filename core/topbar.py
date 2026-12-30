@@ -312,7 +312,6 @@ def search_items(user, is_admin, college_role=None):
     items += [
         (f"💎 Plans & pricing · Student ₹{PLANS['student_year']['price']}/year · Researcher ₹{PLANS['researcher_year']['price']}/year",
          ("page", "pricing.py")),
-        ("🧪 University Demonstration · microscopy, imaging & spectrophotometry", ("page", "app_pages/University_Demonstration.py")),
         ("✅ Verify a certificate · Plans", ("page", "pricing.py")),
         ("⚖️ Privacy, terms & refund policy · Legal", ("page", "legal.py")),
     ]
@@ -326,6 +325,8 @@ def search_items(user, is_admin, college_role=None):
         ]
         if is_admin:
             items.append(("🛠️ Admin panel · users, Premium, ideas, payments", ("page", "admin.py")))
+            items.append(("🧪 University Demonstration · microscopy, imaging & spectrophotometry",
+                          ("page", "app_pages/University_Demonstration.py")))
     return items
 
 
@@ -423,8 +424,11 @@ def menu_panel(is_admin):
         st.caption("❓ HELP & SUPPORT")
         if st.button("🛟 Support Center", key="menu_support", width="stretch"):
             open_target(("page", "app_pages/Support_Center.py"))
-        if st.button("🧪 University Demonstration", key="menu_university_demo", width="stretch"):
-            open_target(("page", "app_pages/University_Demonstration.py"))
+        if is_admin:  # the demonstration page is the owner's; everybody else gets the page with all machines
+            if st.button("🧪 University Demonstration", key="menu_university_demo", width="stretch"):
+                open_target(("page", "app_pages/University_Demonstration.py"))
+        elif lab_tools_available() and st.button("🧪 Virtual Lab Tools", key="menu_lab_tools", width="stretch"):
+            open_target(("page", "lab_tools.py"))
         if st.button("🎬 How to use ORINNCO", key="menu_howto", width="stretch"):
             open_target(("action", "tutorials"))
         if st.button("⚖️ Legal & policies", key="menu_legal", width="stretch"):

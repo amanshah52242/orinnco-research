@@ -29,8 +29,8 @@ def rs(x):
 def price_rows():
     out = ""
     for seats in (100, 250, 500, 1000):
-        year = I.quote(seats, 1, "annual", RATE)["total"]
-        two, three = (I.quote(seats, y, "advance", RATE)["total"] for y in (2, 3))
+        year = I.quote(seats, 12, "annual", RATE)["total"]
+        two, three = (I.quote(seats, 12 * y, "advance", RATE)["total"] for y in (2, 3))
         out += f"<tr><td>{seats:,}</td><td>{rs(year)}</td><td>{rs(two)}</td><td>{rs(three)}</td></tr>"
     return out
 
@@ -208,12 +208,12 @@ def html():
 
 <section class="page">
   <h2>Price</h2>
-  <p class="lead">{rs(RATE)} per student per year. You choose the number of students, and 1, 2 or 3 years.</p>
+  <p class="lead">{rs(RATE)} per student per year. You choose the number of students, and how long you need: from 1 month to 10 years.</p>
   <table class="price"><tr><th>Students</th><th>1 year</th><th>2 years in advance ({I.ADVANCE_DISCOUNT[2]}% off)</th><th>3 years in advance ({I.ADVANCE_DISCOUNT[3]}% off)</th></tr>{price_rows()}</table>
-  <p class="note">Total amounts. ORINNCO confirms the final price in your agreement. Outside India, the page shows your local price.</p>
+  <p class="note">Total amounts for common durations. Any other duration is priced month by month at the same yearly price. ORINNCO confirms the final price in your agreement. Outside India, the page shows your local price.</p>
   <div class="two" style="margin:26px 0">
-    <div><h3>Pay every year</h3><p>For a 2 or 3 year agreement you can also pay {rs(RATE)} per student each year, without the advance discount. The price stays the same for the whole period, and you may stop after any paid year.</p></div>
-    <div><h3>Pay in advance</h3><p>Pay once for all the years and save {I.ADVANCE_DISCOUNT[2]}% or {I.ADVANCE_DISCOUNT[3]}%. Pay online by UPI, card or net banking, or by bank transfer or cheque.</p></div>
+    <div><h3>Pay every year</h3><p>For an agreement longer than one year you can also pay {rs(RATE)} per student each year, without the advance discount. The price stays the same for the whole period, and you may stop after any paid year.</p></div>
+    <div><h3>Pay in advance</h3><p>Pay once for the whole period and save {I.ADVANCE_DISCOUNT[2]}% from 2 years, or {I.ADVANCE_DISCOUNT[3]}% from 3 years. Pay online by UPI, card or net banking, or by bank transfer or cheque.</p></div>
   </div>
   <div class="panel two"><div><h3>Try it free first</h3><p style="margin:0">Ask for a pilot with up to {I.PILOT_SEATS} students for 2 to 4 weeks. If you continue, your students and their work stay in the same dashboard.</p></div>
   <div><h3>Add students later</h3><p style="margin:0">New admissions? Add seats at any time. You pay only for the days left in your paid year.</p></div></div>

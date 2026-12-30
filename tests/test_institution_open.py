@@ -50,4 +50,4 @@ def test_a_flood_of_applications_is_stopped(monkeypatch):
     monkeypatch.setattr(I, "_db", Table)
     with pytest.raises(I.ContractError, match="many applications"):
         I.submit_application({"institution_name": "Example College", "contact_name": "Asha", "designation": "HOD",
-                              "contact_email": "a@example.edu", "seats": 10, "years": 1, "model": "annual"})
+                              "contact_email": "a@example.edu", "seats": 10, "months": 12, "model": "annual"})

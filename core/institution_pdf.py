@@ -3,7 +3,7 @@ import datetime as dt
 
 from fpdf import FPDF
 
-from core import billing
+from core import billing, institution as I
 from core.invoices import CYAN, INK, LINE, MUTED, NAVY, SELLER, SOFT, WHITE, _globe, _parse, _plain, _text
 
 ORINNCO_SIGNATORY = ("Aman Shah", "Founder, ORINNCO Research")
@@ -17,18 +17,20 @@ def _date(value):
 def terms(c, q, money):
     """(title, text) of every clause, in plain words. A signed agreement keeps the wording of its terms_version, so
     when the wording changes, add a new version here and keep this one for older agreements."""
-    years, seats = c["duration_years"], f"{c['seats']:,}"
-    if c["payment_model"] == "advance" or years == 1:
+    months, seats = I.term_months(c), f"{c['seats']:,}"
+    if q["payments"] == 1:
         pay = f"{money(q['due'])} is paid once for the whole period, before access starts."
     else:
-        pay = (f"{money(q['due'])} is paid before each year starts, {years} payments in all. The Institution may stop after any "
+        last = (f" (the last one is {money(q['last'])}, for {billing.term_text(I.payment_months(months, c['payment_model'])[-1])})"
+                if q["last"] != q["due"] else "")
+        pay = (f"{money(q['due'])} is paid before each year starts, {q['payments']} payments in all{last}. The Institution may stop after any "
                "paid year by not paying for the next one. Nothing more is owed then.")
     covers = "the whole institution" if c.get("scope") != "departments" else f"these departments: {c.get('departments')}"
     campuses = c.get("campuses") or []
     split = (" The seats include " + "; ".join(f"{x['seats']:,} for {x['name']}" for x in campuses)
              + ". The rest are for the main campus. Each campus has its own dashboard and admin.") if campuses else ""
     return [
-        ("Period", f"{years} year{'s' if years > 1 else ''} of 365 days each. It starts on the day the first payment is "
+        ("Period", f"{I.term(c)} ({I.months_days(months):,} days). It starts on the day the first payment is "
          "confirmed, or on the preferred start date if that is later."),
         ("Students", f"Up to {seats} student accounts for {covers}.{split} More seats can be added at any time at the same yearly "
          "price, charged only for the days left."),
@@ -38,7 +40,8 @@ def terms(c, q, money):
         ("Tax", f"Tax of {c['tax_percent']:g}% is included in the amount above." if c["tax_percent"] else
          "No tax is added. The amount above is the full amount to pay."),
         ("Price lock", "The price per student does not go up during this period."),
-        ("Renewal", "Nothing is ever deducted automatically. ORINNCO sends email reminders about 90, 60 and 30 days before."),
+        ("Renewal", "Nothing is ever deducted automatically. ORINNCO sends email reminders before "
+         "a payment is due and before the period ends."),
         ("Late payment", "If a yearly payment is not made, access pauses on the due date and starts again when it is paid. There is "
          "no penalty. The end date stays the same."),
         ("Refund", "Full refund if the Institution writes to ORINNCO within 7 days of the first payment. If ORINNCO stops the "
@@ -88,10 +91,10 @@ def agreement_pdf(c, q):
             ("Preferred start date", f"{dt.date.fromisoformat(str(c['start_date'])):%d %b %Y}" if c.get("start_date") else "On payment"),
             ("Price", f"{cur} {c['rate']:,g} per student per year x {c['seats']:,} students = {money(q['annual'])} per year")]
     if q["discount"]:
-        rows.append(("Discount", f"{c['discount_percent']:g}% on each payment ({money(q['saved'])} in total)"))
+        rows.append(("Discount", f"{c['discount_percent']:g}% on every payment ({money(q['saved'])} in total)"))
     if q["tax"]:
-        rows.append(("Tax", f"{c['tax_percent']:g}% ({money(q['tax'])} in each payment)"))
-    rows += [("Payment", f"{money(q['due'])} once" if q["payments"] == 1 else f"{money(q['due'])} x {q['payments']} yearly payments"),
+        rows.append(("Tax", f"{c['tax_percent']:g}% ({money(q['tax_total'])} in total)"))
+    rows += [("Duration", I.term(c)), ("Payment", f"{money(q['due'])} once" if q["payments"] == 1 else f"{' + '.join(money(x) for x in q['dues'])} (yearly payments)"),
              ("Total agreement value", money(q["total"]))]
     for i, (k, v) in enumerate(rows):
         y = pdf.get_y()

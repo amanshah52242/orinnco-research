@@ -174,10 +174,10 @@ def college_receipt_pdf(order, payment_id=""):
         raise ValueError("A receipt is available only for a verified successful payment.")
     seats = max(int(order.get("seat_limit") or 1), 1)
     days = int(order.get("term_days") or 365)
-    years = max(days // 365, 1)
+    from core.billing import paid_term
     offline = order.get("method") == "offline"
     extra = int(order.get("extra_seats") or 0)
-    title = "Additional student seats" if extra else f"College Premium - {years} Year{'s' if years > 1 else ''}"
+    title = "Additional student seats" if extra else f"College Premium - {paid_term(days)}"
     total = int(order.get("amount_minor") or order.get("amount_paise") or 0)
     inst = _plain(order.get("institution_name"), 90) or "College"
     contact = _plain(order.get("buyer_name"), 80)

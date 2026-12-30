@@ -168,7 +168,7 @@ with tab_plans:
 
     with st.container(border=True):
         a, b = st.columns([3, 1], vertical_alignment="center")
-        a.markdown("**🏛️ College, university or research institute?** Get 1 to 3 year agreements with your own dashboard.")
+        a.markdown("**🏛️ College, university or research institute?** Get your own dashboard, for as many months or years as you choose.")
         if b.button("Institutional Partnership", key="plans_institutional", width="stretch"):
             st.switch_page("institutional.py")
 
@@ -329,7 +329,7 @@ with tab_mine:
 # ---------------- For colleges ----------------
 with tab_college:
     st.subheader("🏛️ Institutional Partnership")
-    st.markdown("Colleges, universities, laboratories and research institutes join ORINNCO with a 1, 2 or 3 year agreement.")
+    st.markdown("Colleges, universities, laboratories and research institutes join ORINNCO with an agreement for as many months or years as they choose.")
     if st.button("See prices and apply", type="primary", key="college_tab_institutional"):
         st.switch_page("institutional.py")
 

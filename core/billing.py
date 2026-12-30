@@ -804,6 +804,18 @@ def _customer_details(db, payment):
     return name, inst
 
 
+def term_text(months):
+    """18 -> '1 year 6 months'."""
+    years, rest = divmod(int(months), 12)
+    return " ".join(f"{n} {word}{'s' if n > 1 else ''}" for n, word in ((years, "year"), (rest, "month")) if n)
+
+
+def paid_term(days):
+    """The period a college payment buys, from its days: 365 -> '1 year', 183 -> '6 months'."""
+    months = int(days or 365) * 12 // 365
+    return term_text(months) if months else f"{int(days)} days"
+
+
 def _send_college_receipt_email(order, payment_id=""):
     """Email the PDF receipt to the college's billing contact once its payment is verified."""
     recipient = (order.get("buyer_email") or "").strip()
@@ -816,8 +828,7 @@ def _send_college_receipt_email(order, payment_id=""):
         number = receipt_number(row)
         amount = _money_text(row)
         mail = support_email()
-        years = max(int(order.get("term_days") or 365) // 365, 1)
-        term = f"{years} Year{'s' if years > 1 else ''}"
+        term = paid_term(order.get("term_days"))
         if order.get("extra_seats"):
             term = "additional seats"
         subject = f"Your ORINNCO College Premium receipt ({number})"

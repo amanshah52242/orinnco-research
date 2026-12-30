@@ -168,7 +168,7 @@ def render_page():
     st.markdown('<div class="inst-hero"><h1>Empowering Institutions. Advancing Research.</h1>'
                 '<p>Virtual labs, bioinformatics and research tools for your whole institution. '
                 f'From <strong>{html.escape(I.money(rate, context["currency"]))}</strong> per student per year, '
-                'with 1 to 3 year agreements.</p></div>', unsafe_allow_html=True)
+                'for the time you choose.</p></div>', unsafe_allow_html=True)
     user = st.session_state.get("sb_user") or {}
     if user.get("email") and who is None:
         _my_agreements(user["email"])
@@ -224,24 +224,32 @@ def _calculator_and_form(context, rate, user):
     currency = context["currency"]
     with st.container(border=True):
         st.markdown("#### Price calculator")
-        a, b, c = st.columns(3)
+        a, b, u, c = st.columns([1.2, 1, 1, 1.4])
         seats = int(a.number_input("Number of students", 1, I.MAX_SEATS, 500, step=50, key="inst_seats"))
-        years = b.radio("Agreement duration", [1, 2, 3], index=2, horizontal=True, key="inst_years",
-                        format_func=lambda y: f"{y} year{'s' if y > 1 else ''}")
+        unit = u.selectbox("Years or months", ["Years", "Months"], key="inst_term_unit")
+        if unit == "Years":
+            months = 12 * int(b.number_input("Agreement duration", 1, I.MAX_MONTHS // 12, 3, key="inst_years"))
+        else:
+            months = int(b.number_input("Agreement duration", I.MIN_MONTHS, I.MAX_MONTHS, 6, key="inst_months"))
+        term = billing.term_text(months)
         model = "annual"
-        if years > 1:
+        if months > 12:
             model = c.radio("Payment", list(MODELS), format_func=MODELS.get, key="inst_model")
         else:
-            c.markdown("**Payment**  \nOne payment for the year")
-        q = I.quote(seats, years, model, rate, currency)
+            c.markdown("**Payment**  \nOne payment for the whole period")
+        q = I.quote(seats, months, model, rate, currency)
+        st.html("<style>@media (max-width: 640px) { [data-testid='stMetricValue'] { font-size: 1.25rem !important; } }</style>")
         m1, m2, m3 = st.columns(3)
         m1.metric("Per year", I.money(q["annual"], currency))
         m2.metric("First payment", I.money(q["due"], currency))
-        m3.metric(f"Total for {years} year{'s' if years > 1 else ''}", I.money(q["total"], currency))
+        m3.metric(f"Total for {term}", I.money(q["total"], currency))
         if q["discount"]:
-            st.caption(f"✅ {I.advance_discount(years, model)}% advance discount: you save {I.money(q['saved'], currency)}.")
-        elif years > 1:
-            st.caption(f"Pay all {years} years in advance and save {I.ADVANCE_DISCOUNT[years]}%.")
+            st.caption(f"✅ {I.advance_discount(months, model)}% advance discount: you save {I.money(q['saved'], currency)}.")
+        elif I.advance_discount(months, "advance"):
+            st.caption(f"Pay for all {term} in advance and save {I.advance_discount(months, 'advance')}%.")
+        if q["last"] != q["due"]:
+            st.caption(f"{q['payments']} payments: one before each year. The last one is {I.money(q['last'], currency)}, "
+                       f"for {billing.term_text(I.payment_months(months, model)[-1])}.")
         st.caption("Estimate before any applicable tax. ORINNCO confirms the final price in your agreement.")
 
     if not st.session_state.get("inst_form"):
@@ -264,8 +272,8 @@ def _calculator_and_form(context, rate, user):
         if pilot:
             seats = int(st.number_input("Students in the pilot *", 1, I.PILOT_SEATS, 25))
         else:
-            st.caption(f"{seats:,} students · {years} year{'s' if years > 1 else ''} · "
-                       + (MODELS[model] if years > 1 else "One payment") + ". Change these in the calculator above.")
+            st.caption(f"{seats:,} students · {term} · "
+                       + (MODELS[model] if months > 12 else "One payment") + ". Change these in the calculator above.")
         a, b = st.columns(2)
         data = {
             "institution_name": a.text_input("Institution name *", max_chars=150),
@@ -310,7 +318,7 @@ def _calculator_and_form(context, rate, user):
                 B.clean_logo(logo.getvalue())
                 if not design["permission"]:
                     raise B.BrandError("Please tick the box that you may give this logo, or remove the logo.")
-            saved = I.submit_application(dict(data, seats=seats, years=years, model=model, kind=st.session_state["inst_form"]))
+            saved = I.submit_application(dict(data, seats=seats, months=months, model=model, kind=st.session_state["inst_form"]))
             if logo:
                 try:
                     B.save_application_brand(saved["id"], logo.getvalue(), design, saved["contact_email"])
@@ -373,8 +381,8 @@ def _agreement(c, who=None):
         return
     a, b, d, e = st.columns(4)
     a.metric("Students", f"{I.seats_now(c):,}")
-    b.metric("Duration", f"{c['duration_years']} year{'s' if c['duration_years'] > 1 else ''}")
-    d.metric("Each payment" if q["payments"] > 1 else "Payment", I.money(q["due"], cur))
+    b.metric("Duration", I.term(c))
+    d.metric("First payment" if q["last"] != q["due"] else "Each payment" if q["payments"] > 1 else "Payment", I.money(q["due"], cur))
     e.metric("Access until" if c.get("paid_until") else "Total value",
              _date(c["paid_until"]) if c.get("paid_until") else I.money(q["total"], cur))
 
@@ -531,7 +539,7 @@ def _admin_one(c, by):
         y.caption(f"Logo for student certificates, permission given by {design['permission_by']}. "
                   "Please check that it is really this institution's logo before you approve.")
     if not pilot:
-        st.markdown(f"Each payment **{I.money(q['due'], cur)}** × {q['payments']} · Total **{I.money(q['total'], cur)}**")
+        st.markdown(f"{I.term(c)} · Payments **{' + '.join(I.money(x, cur) for x in q['dues'])}** · Total **{I.money(q['total'], cur)}**")
 
     def act(work, message):
         try:
@@ -551,7 +559,8 @@ def _admin_one(c, by):
                                                                                            ". The email was not sent, so please tell them yourself."))
     if status in ("submitted", "approved") and not pilot:
         with st.form(f"inst_approve_{cid}"):
-            a, b, d, e = st.columns(4)
+            a, m, b, d, e = st.columns(5)
+            months = m.number_input("Months", I.MIN_MONTHS, I.MAX_MONTHS, I.term_months(c), help="12 = 1 year, 18 = 1 year 6 months")
             seats = a.number_input("Students", 1, 100000, int(c["seats"]))
             rate = b.number_input(f"Price per student / year ({cur})", min_value=0.01, value=float(c["rate"]))
             discount = d.number_input("Discount %", 0.0, 90.0, float(c["discount_percent"]))
@@ -559,7 +568,7 @@ def _admin_one(c, by):
                                  help="Keep 0 unless ORINNCO is registered for GST.")
             if st.form_submit_button("Approve and email the agreement" if status == "submitted" else "Save and email again",
                                      type="primary"):
-                act(lambda: I.approve(c, by, int(seats), rate, discount, tax),
+                act(lambda: I.approve(c, by, int(seats), rate, discount, tax, int(months)),
                     lambda r: "Approved. The agreement was emailed." if r[1] else
                     "Approved, but the email was not sent. Copy the private link below and send it yourself.")
     if status in ("approved", "signed", "active"):

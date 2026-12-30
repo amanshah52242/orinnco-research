@@ -119,7 +119,7 @@ class FakeDB:
                 if c["id"] == order.get("contract_id"):
                     start = billing._parse_time(c.get("paid_until")) or dt.datetime.now(dt.timezone.utc)
                     c.update(status="active", college_id="college-1", reminder_key=None,
-                             years_paid=c["years_paid"] + order["term_days"] // 365,
+                             years_paid=c["years_paid"] + -(-order["term_days"] // 365),
                              paid_until=(start + dt.timedelta(days=order["term_days"])).isoformat())
             return _Rpc("college-1")
         raise AssertionError(name)
@@ -174,7 +174,7 @@ def _signed(**extra):
     """An institution that applied, was approved and accepted its agreement."""
     data = {"institution_name": "Test College", "institution_type": "Private", "contact_name": "Buyer", "designation": "Principal",
             "contact_email": "buyer@clg.in", "admin_name": "Dr Dean", "admin_email": "dean@clg.in",
-            "phone": "+91 98765 43210", "seats": 50, "years": 1, "model": "annual"}
+            "phone": "+91 98765 43210", "seats": 50, "months": 12, "model": "annual"}
     c = institution.submit_application(dict(data, **extra))
     c, _ = institution.approve(c, "owner@orinnco")
     return institution.accept(c, "Dr Asha Rao", "Principal", c)

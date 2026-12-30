@@ -25,7 +25,10 @@ log = logging.getLogger("orinnco.institution")
 TABLE = "institution_contracts"
 YEAR_DAYS = 365
 MAX_SEATS = 20000
-# OWNER: discount when all the years are paid at once (you can change it for each agreement when you approve it).
+# OWNER: the institution chooses any agreement duration between these two, in months. The price is per year, month by month.
+MIN_MONTHS, MAX_MONTHS = 1, 120
+# OWNER: discount when everything is paid at once: full years -> percent. Longer agreements get the last one.
+# (You can change it for each agreement when you approve it.)
 ADVANCE_DISCOUNT = {1: 0, 2: 8, 3: 10}
 PAY_EARLY_DAYS = 90          # the next yearly payment opens this many days before the due date
 REMINDER_DAYS = (30, 60, 90)
@@ -66,27 +69,51 @@ def ready():
 
 
 # ------------------------------------------------------------------ price
-def advance_discount(years, model):
-    return ADVANCE_DISCOUNT.get(int(years), 0) if model == "advance" else 0
+def advance_discount(months, model):
+    return max((d for years, d in ADVANCE_DISCOUNT.items() if months >= years * 12), default=0) if model == "advance" else 0
 
 
-def quote(seats, years, model, rate, currency="INR", discount=None, tax=0):
-    """Every number of a quotation. One payment covers one year (annual) or the whole term (advance)."""
-    years = int(years)
+def term_months(c):
+    return int(c.get("duration_months") or c["duration_years"] * 12)
+
+
+def term(c):
+    return billing.term_text(term_months(c))
+
+
+def months_days(months):
+    """12 months are 365 days; other months are rounded up, in favour of the institution."""
+    return math.ceil(months * YEAR_DAYS / 12)
+
+
+def payment_months(months, model):
+    """How many months each payment covers: 30 months paid yearly -> [12, 12, 6]."""
+    months = int(months)
+    if model == "advance" or months <= 12:
+        return [months]
+    return [12] * (months // 12) + ([months % 12] if months % 12 else [])
+
+
+def quote(seats, months, model, rate, currency="INR", discount=None, tax=0):
+    """Every number of a quotation. One payment covers up to one year (annual) or the whole term (advance).
+    `due` is the first payment and `last` the last one, which is smaller when the last year is not a full year."""
     unit = Decimal(1).scaleb(-country_pricing.currency_exponent(currency))
 
     def money(x):
         return x.quantize(unit, ROUND_HALF_UP)
-    discount = Decimal(str(advance_discount(years, model) if discount is None else discount))
+    discount = Decimal(str(advance_discount(months, model) if discount is None else discount))
     annual = money(Decimal(str(rate)) * int(seats))
-    payments = 1 if model == "advance" else years
-    base = annual * (years if model == "advance" else 1)
-    off = money(base * discount / 100)
-    tax_amount = money((base - off) * Decimal(str(tax or 0)) / 100)
-    due = base - off + tax_amount
-    return {"annual": annual, "payments": payments, "base": base, "discount": off, "tax": tax_amount, "due": due,
-            "total": due * payments, "before_tax": (base - off) * payments, "full_price": annual * years,
-            "saved": off * payments}
+    parts = []
+    for covered in payment_months(months, model):
+        base = money(annual * covered / 12)
+        off = money(base * discount / 100)
+        tax_amount = money((base - off) * Decimal(str(tax or 0)) / 100)
+        parts.append((base, off, tax_amount, base - off + tax_amount))
+    base, off, tax_amount, due = parts[0]
+    bases, offs, taxes, dues = (sum(x) for x in zip(*parts))
+    return {"annual": annual, "payments": len(parts), "base": base, "discount": off, "tax": tax_amount, "due": due,
+            "last": parts[-1][3], "dues": [p[3] for p in parts], "total": dues, "before_tax": bases - offs,
+            "full_price": bases, "saved": offs, "tax_total": taxes}
 
 
 def seats_now(c):
@@ -95,7 +122,7 @@ def seats_now(c):
 
 def contract_quote(c, signed=False):
     """signed=True: exactly what was accepted. Otherwise with the seats added later (for the next yearly payments)."""
-    return quote(c["seats"] if signed else seats_now(c), c["duration_years"], c["payment_model"], c["rate"], c["currency"],
+    return quote(c["seats"] if signed else seats_now(c), term_months(c), c["payment_model"], c["rate"], c["currency"],
                  c["discount_percent"], c["tax_percent"])
 
 
@@ -151,6 +178,11 @@ def parse_campuses(text, total_seats, main_email):
     return out
 
 
+def _duration(months):
+    """duration_years is the number of yearly periods (the last one can be shorter)."""
+    return {"duration_months": int(months), "duration_years": math.ceil(int(months) / 12)}
+
+
 def submit_application(data):
     """Save an application. The price is worked out here, never taken from the browser. Returns the agreement."""
     row = {k: _clean(data, k, n) for k, n in (("institution_name", 150), ("contact_name", 100), ("designation", 100),
@@ -164,14 +196,15 @@ def submit_application(data):
     for key, label in (("contact_email", "official email"), ("admin_email", "portal admin email")):
         if not re.fullmatch(billing.EMAIL_RE, row[key]):
             raise ContractError(f"Please enter a valid {label}.")
-    seats, years, model = int(data.get("seats") or 0), int(data.get("years") or 0), data.get("model")
+    seats, months, model = int(data.get("seats") or 0), int(data.get("months") or 0), data.get("model")
     pilot = data.get("kind") == "pilot"
     if pilot:
-        years, model = 1, "annual"
+        months, model = 12, "annual"
     if not 1 <= seats <= MAX_SEATS:
         raise ContractError(f"Please choose between 1 and {MAX_SEATS:,} students. For more, write to {billing.support_email()}.")
-    if years not in ADVANCE_DISCOUNT or model not in ("annual", "advance"):
-        raise ContractError("Please choose the agreement duration and payment method.")
+    if not MIN_MONTHS <= months <= MAX_MONTHS or model not in ("annual", "advance"):
+        raise ContractError(f"Please choose a duration from {billing.term_text(MIN_MONTHS)} to {billing.term_text(MAX_MONTHS)} "
+                            "and a payment method.")
     if pilot:
         if seats > PILOT_SEATS:
             raise ContractError(f"A free pilot is for up to {PILOT_SEATS} students.")
@@ -194,10 +227,10 @@ def submit_application(data):
     rate = billing.college_seat_price(context)
     start = data.get("start_date")
     row.update(institution_type=data.get("institution_type") if data.get("institution_type") in TYPES else "Other",
-               seats=seats, duration_years=years, payment_model=model,
+               seats=seats, **_duration(months), payment_model=model,
                start_date=start.isoformat() if isinstance(start, dt.date) else None,
                country=context["country"], currency=context["currency"], list_rate=rate, rate=rate,
-               discount_percent=advance_discount(years, model), tax_percent=0, status="submitted",
+               discount_percent=advance_discount(months, model), tax_percent=0, status="submitted",
                access_token=secrets.token_urlsafe(32), terms_version=TERMS_VERSION, years_paid=0,
                added_seats=0, kind="pilot" if pilot else "agreement", scope=scope, campuses=campuses,
                partner_id="ORN-P-" + secrets.token_hex(4).upper())
@@ -227,10 +260,10 @@ def summary(c):
     if c.get("kind") == "pilot":
         return f"{c.get('contract_no') or ''} · {c['institution_name']} · free pilot · {c['seats']} students".strip(" ·")
     model = "full advance payment" if c["payment_model"] == "advance" else "yearly payments"
-    if c["duration_years"] == 1:
+    if term_months(c) <= 12:
         model = "one payment"
     return (f"{c.get('contract_no') or ''} · {c['institution_name']} · {seats_now(c):,} students · "
-            f"{c['duration_years']} year{'s' if c['duration_years'] > 1 else ''} · {model}").strip(" ·")
+            f"{term(c)} · {model}").strip(" ·")
 
 
 # ------------------------------------------------------------------ read
@@ -279,7 +312,7 @@ def _change(c, allowed, values):
     return rows[0]
 
 
-def approve(c, by, seats=None, rate=None, discount=None, tax=None):
+def approve(c, by, seats=None, rate=None, discount=None, tax=None, months=None):
     """Owner approves (or, before it is accepted, corrects) the quotation. Returns (agreement, emailed)."""
     if c.get("kind") == "pilot":
         raise ContractError("A pilot is started with the pilot button.")
@@ -292,12 +325,16 @@ def approve(c, by, seats=None, rate=None, discount=None, tax=None):
             if not low <= value <= high:
                 raise ContractError(f"{key.replace('_', ' ').capitalize()} is out of range.")
             values[key] = value
+    if months is not None:
+        if not MIN_MONTHS <= months <= MAX_MONTHS:
+            raise ContractError("Duration is out of range.")
+        values.update(_duration(months))
     new = _change(c, ["submitted", "approved"], values)
     q = contract_quote(new)
     return new, _mail(new, f"Your ORINNCO agreement {new['contract_no']} is ready", "Your partnership is approved",
                       "Please open your private link, read the agreement and accept it. Payment opens after that.",
                       [("Agreement", new["contract_no"]), ("Students", f"{new['seats']:,}"),
-                       ("Duration", f"{new['duration_years']} year(s)"), ("First payment", money(q["due"], new["currency"]))])
+                       ("Duration", term(new)), ("First payment", money(q["due"], new["currency"]))])
 
 
 def start_pilot(c, by, days):
@@ -336,7 +373,7 @@ def accept(c, name, designation, seen):
     if not re.search(r"[A-Za-z]{2}", name) or not re.search(r"[A-Za-z]{2}", designation):
         raise ContractError("Please type your full name and designation in English letters.")
     fresh = get(c["id"])
-    if not fresh or any(str(fresh[k]) != str(seen[k]) for k in ("approved_at", "seats", "rate", "discount_percent", "tax_percent")):
+    if not fresh or any(str(fresh.get(k)) != str(seen.get(k)) for k in ("approved_at", "seats", "rate", "discount_percent", "tax_percent", "duration_months")):
         raise ContractError("The agreement was updated. Please reload the page and read it again.")
     new = _change(c, ["approved"], {"status": "signed", "signatory_name": name, "signatory_designation": designation,
                                     "signed_at": _now().isoformat()})
@@ -351,12 +388,12 @@ def next_payment(c):
     if c["status"] not in ("signed", "active") or c.get("kind") == "pilot":
         return None
     paid = int(c.get("years_paid") or 0)
-    if paid >= c["duration_years"]:
+    if paid >= c["duration_years"]:   # an advance payment counts for all of them
         return None
-    advance = c["payment_model"] == "advance"
+    covers = payment_months(term_months(c), c["payment_model"])
+    n = min(paid, len(covers) - 1)
     due_at = billing._parse_time(c.get("paid_until")) if paid else None
-    return {"number": 1 if advance else paid + 1, "of": 1 if advance else c["duration_years"],
-            "years": c["duration_years"] if advance else 1, "amount": contract_quote(c)["due"], "due_at": due_at,
+    return {"number": n + 1, "of": len(covers), "days": months_days(covers[n]), "amount": contract_quote(c)["dues"][n], "due_at": due_at,
             "open": due_at is None or _now() >= due_at - dt.timedelta(days=PAY_EARLY_DAYS)}
 
 
@@ -366,7 +403,7 @@ def _order_row(c, pay, amount_minor, currency, country):
             "dean_email": c["admin_email"], "dean_name": c["admin_name"], "second_admin_role": "hod",
             "amount_paise": amount_minor, "amount_minor": amount_minor, "currency": currency, "country": country,
             "contract_id": c["id"], "extra_seats": pay.get("extra", 0),
-            "term_days": pay["days"] if pay.get("extra") else pay["years"] * YEAR_DAYS}
+            "term_days": pay["days"]}
 
 
 def _payable(contract_id, extra=0):
@@ -433,7 +470,7 @@ def start_payment(contract_id, extra=0):
         share = Decimal(str(c["rate"])) / Decimal(str(c["list_rate"]))
         inr_context = {"country": c.get("country", "IN"), "currency": "INR", "rate": 1.0}
         rupees = dict(c, currency="INR", rate=billing.college_seat_price(inr_context) * share)
-        return seat_quote(rupees, extra)["amount"] if extra else contract_quote(rupees)["due"]
+        return seat_quote(rupees, extra)["amount"] if extra else contract_quote(rupees)["dues"][pay["number"] - 1]
     st.session_state.pop("checkout_currency_note", None)
     link, context, _amount, minor = billing._new_payment_link(
         payload, price, {"country": c["country"], "currency": c["currency"], "rate": 1.0})
@@ -535,7 +572,11 @@ def send_due_reminders():
         pilot = c.get("kind") == "pilot"
         if pilot and end - now > dt.timedelta(days=7):
             continue
-        stage = 7 if pilot else next(d for d in REMINDER_DAYS if end - now <= dt.timedelta(days=d))
+        # A short agreement is not reminded in its first half: under two months only once, 7 days before the end.
+        stages = [7] if pilot else [d for d in REMINDER_DAYS if 2 * d <= months_days(term_months(c))] or [7]
+        stage = next((d for d in stages if end - now <= dt.timedelta(days=d)), None)
+        if stage is None:
+            continue
         old, key = c.get("reminder_key"), f"{end:%Y-%m-%d}/{stage}"
         if old == key:
             continue

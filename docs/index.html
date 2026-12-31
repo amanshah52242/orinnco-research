@@ -10,6 +10,9 @@
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#0b1022">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-180.png">
+<script defer src="/pwa.js"></script>
 
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ORINNCO">
@@ -148,6 +151,7 @@ header{position:sticky;top:0;z-index:10;background:rgba(11,16,34,.82);backdrop-f
 .nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0}
 .nav ul a{color:var(--muted);text-decoration:none;font-size:15px}
 .nav ul a:hover{color:var(--text)}
+[hidden]{display:none!important}
 .btn{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#04121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px;border:0;transition:transform .15s,box-shadow .15s}
 .btn:hover{transform:translateY(-1px);box-shadow:0 8px 28px rgba(56,189,248,.35)}
 .btn.sm{padding:9px 16px;font-size:14px}
@@ -342,6 +346,15 @@ address{font-style:normal}
     </div>
   </section>
 
+  <section id="daily-practice">
+    <div class="wrap">
+      <h2>Daily challenge and flashcards</h2>
+      <p class="sub">Five new questions every day on lab machines and the human body, and flashcards for 182 machines, bones and organs. Keep your streak, earn badges and share your score. Free, no sign-up, and it works without internet once you have opened it.</p>
+      <p><a class="btn" href="/practice/">Start today's challenge</a> <button type="button" class="btn ghost" data-install hidden>Install app</button></p>
+      <p class="sub" data-install-tip hidden>On iPhone or iPad: press Share, then "Add to Home Screen".</p>
+    </div>
+  </section>
+
   <section id="virtual-lab">
     <div class="wrap">
       <h2>Laboratory Tools: 182 lab machines in 3D</h2>
@@ -478,7 +491,7 @@ address{font-style:normal}
       <details><summary>Which machines have a hands-on 3D practical?</summary><p>All 182 of them. You choose the sample, press the machine's actions in the right order, set it as the protocol says and read the result, while a tutor checks every step. The microscope, centrifuge, spectrophotometer, micropipette, autoclave, PCR thermocycler, gel electrophoresis unit, ECG and X-ray machine have extra-detailed simulations.</p></details>
       <details><summary>Is it useful for BMLT practicals?</summary><p>Yes. It covers common BMLT and paramedical practicals such as microscopy, centrifugation, micropipetting and sterilisation, plus clinical analyzers such as hematology, biochemistry and HbA1c analyzers, so you can learn the steps before the real lab.</p></details>
       <details><summary>Can I save my results?</summary><p>Yes. Each test ends with an observation table, result and conclusion that you can save to your account, and you can download the full practical record.</p></details>
-      <details><summary>Do I need to install anything?</summary><p>No. ORINNCO runs in the browser on a laptop or phone.</p></details>
+      <details><summary>Do I need to install anything?</summary><p>No. ORINNCO runs in the browser on a laptop or phone. If you like, you can add it to your home screen from the <a href="/practice/">daily practice page</a>.</p></details>
       <details><summary>Does it replace real lab practicals?</summary><p>No. It helps you understand and rehearse the steps so you are confident in the real lab. Always follow your college's lab rules.</p></details>
     </div>
   </section>
@@ -505,6 +518,7 @@ address{font-style:normal}
     <nav aria-label="Legal">
       <a href="/machines/">All lab machines</a>
       <a href="/courses/">Certificate courses</a>
+      <a href="/practice/">Daily challenge</a>
       <a href="/other-courses/">Other courses</a>
       <a href="/brochure/">Brochure for colleges</a>
       <a href="/verify/">Verify a certificate</a>

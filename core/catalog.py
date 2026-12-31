@@ -47,6 +47,8 @@ TOOL_GROUPS = [
          ("page", "education_hub.py"), True),
         ("bodylens", "🦴", "Body Lens", "Every bone and organ in 3D, live heart and hormones, and a camera that shows the skeleton.",
          ("action", "bodylens"), False),
+        ("practice", "🔥", "Daily Challenge & Flashcards", "5 new questions a day, flashcards, a streak and badges. Works without internet too.",
+         ("action", "practice"), False),
         ("student", "🎓", "Student Learning Hub", "Glossary, practice sequences, quizzes and calculators.",
          ("page", "student_hub.py"), False),
         ("idea", "💡", "Submit Your Idea", "Send your research or startup idea to ORINNCO.",
@@ -81,4 +83,4 @@ def all_tools():
 
 
 def tool_count():
-    return len(all_tools())
+    return sum(t[0] != "practice" for t in all_tools())   # a quiz is not a research tool

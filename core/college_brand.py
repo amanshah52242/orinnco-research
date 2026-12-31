@@ -362,5 +362,5 @@ def render_editor(college, by):
                 log.exception("college design not saved")
                 st.error("This could not be saved right now. Please try again.")
         if brand:
-            st.download_button("👀 Download a sample certificate (PDF)", sample_pdf(college, brand), "ORINNCO_sample_certificate.pdf",
+            st.download_button("👀 Download a sample certificate (PDF)", lambda: sample_pdf(college, brand), "ORINNCO_sample_certificate.pdf",
                                "application/pdf", key=f"cb_sample_{cid}")

@@ -954,6 +954,7 @@ def _dashboard(college, actor, owner):
     elif selected == "📥 Submissions":
         _submissions_tab(college, members, students, tasks, subs)
     elif selected == "📈 Activity":
+        _report_box(college, students)
         _activity_tab(members, activity)
     elif selected == "👥 Admins":
         _admins_tab(college, admins, owner=owner, actor=actor)
@@ -1452,6 +1453,39 @@ def _submissions_tab(college, members, students, tasks, subs):
     missing = [m for m in expected if m["user_id"] not in {s["user_id"] for s in these}]
     if missing:
         st.markdown("**Not submitted yet:** " + ", ".join(_who(m) for m in sorted(missing, key=_roll_key)))
+
+
+def _report_box(college, students):
+    """Monthly report and attendance. The rows are read only when a download is pressed."""
+    from core import college_report as R
+    with st.container(border=True):
+        st.markdown("**📄 Monthly report and practical attendance**")
+        if not students:
+            st.caption("Add students first. Then you can download a report for every month.")
+            return
+        a, b = st.columns(2)
+        opts = R.months()
+        first = a.selectbox("Month", opts, format_func=lambda d: d.strftime("%B %Y"), key=f"cp_rep_month_{college['id']}")
+        classes = sorted({m["class_name"] for m in students if m.get("class_name")})
+        cls = b.selectbox("Class", ["All classes"] + classes, key=f"cp_rep_class_{college['id']}")
+        chosen = students if cls == "All classes" else [m for m in students if m.get("class_name") == cls]
+        cid, info, label = college["id"], {"name": college["name"]}, "" if cls == "All classes" else cls
+
+        def pdf():
+            rows, complete = R.month_activity(cid, first)
+            return R.report_pdf(info, chosen, rows, first, _machine_name, complete, label)
+
+        def sheet():
+            return R.attendance_csv(chosen, R.month_activity(cid, first)[0], first)
+
+        stamp = first.strftime("%Y-%m")
+        c, d = st.columns(2)
+        c.download_button("⬇️ Monthly report (PDF)", pdf, file_name=f"ORINNCO_report_{stamp}.pdf", mime="application/pdf",
+                          key=f"cp_rep_pdf_{cid}", on_click="ignore", type="primary", width="stretch")
+        d.download_button("⬇️ Attendance (Excel, CSV)", sheet, file_name=f"ORINNCO_attendance_{stamp}.csv", mime="text/csv",
+                          key=f"cp_rep_csv_{cid}", on_click="ignore", width="stretch")
+        st.caption("P means the student did practical work in ORINNCO that day: a test, saved result, submission, viva, exam or lab record. "
+                   "Only opening a page does not count.")
 
 
 def _activity_tab(members, activity):

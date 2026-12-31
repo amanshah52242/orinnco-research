@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daily lab challenge and flashcards, free | ORINNCO</title>
+<meta name="description" content="Five new lab and anatomy questions every day, and free flashcards for 182 lab machines, bones and organs. Keep a streak, earn badges, and use it without internet.">
+<link rel="canonical" href="https://orinnco.com/practice/">
+<meta name="theme-color" content="#0b1022">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ORINNCO">
+<meta property="og:title" content="ORINNCO daily lab challenge">
+<meta property="og:description" content="Five questions a day on lab machines and the human body. Free, no sign-up.">
+<meta property="og:url" content="https://orinnco.com/practice/">
+<meta property="og:image" content="https://orinnco.com/img/og-image.jpg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-180.png">
+<link rel="stylesheet" href="practice.css">
+</head>
+<body>
+<header><a class="logo" href="/">ORINNCO</a><span></span><button class="chip" data-install hidden data-t="install">Install app</button><button class="chip" id="lang" aria-label="Language">हिंदी</button></header>
+<p class="tip" data-install-tip hidden data-t="iostip">On iPhone or iPad: press Share, then "Add to Home Screen".</p>
+<nav role="tablist" aria-label="Practice">
+  <button role="tab" id="t-today" aria-controls="today" data-t="today">Today</button>
+  <button role="tab" id="t-cards" aria-controls="cards" data-t="cards">Flashcards</button>
+  <button role="tab" id="t-me" aria-controls="me" data-t="me">My progress</button>
+</nav>
+<main>
+  <section id="today" role="tabpanel" aria-labelledby="t-today"><p class="muted">Loading today's questions…</p></section>
+  <section id="cards" role="tabpanel" aria-labelledby="t-cards" hidden></section>
+  <section id="me" role="tabpanel" aria-labelledby="t-me" hidden></section>
+</main>
+<footer>
+  <a href="/login/" data-t="open">Open ORINNCO</a><a href="/body/">Body Lens</a><a href="/lab/sim/microscope.html" data-t="mic">3D microscope</a><a href="/lab/sim/pcr.html" data-t="pcr">3D PCR</a><a href="/legal/#privacy" data-t="priv">Privacy</a>
+</footer>
+<noscript><p style="padding:20px">This page needs JavaScript.</p></noscript>
+<script src="/pwa.js"></script>
+<script src="practice.js"></script>
+</body>
+</html>

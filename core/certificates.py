@@ -9,6 +9,7 @@ import os
 import secrets
 import unicodedata
 
+import streamlit as st
 from fpdf import FPDF
 
 from core.billing import service_client, site_url, verify_link
@@ -100,6 +101,29 @@ def lookup_certificate(cert_id):
     rows = (service_client().table("certificates").select("id,full_name,course_id,course_title,score,issued_at,college")
             .eq("id", cert_id).limit(1).execute().data)
     return rows[0] if rows else None
+
+
+def share_links(cert):
+    """(WhatsApp link, LinkedIn "add to profile" link) for a certificate. Both open the public check on orinnco.com."""
+    from urllib.parse import quote, urlencode
+    url = verify_link(cert["id"])
+    title = str(cert.get("course_title") or "ORINNCO certificate")
+    text = f"I earned an ORINNCO certificate: {title} ({cert.get('score')}%). Check it here: {url}"
+    issued = str(cert.get("issued_at") or "")
+    data = {"startTask": "CERTIFICATION_NAME", "name": title, "organizationName": "ORINNCO", "certUrl": url, "certId": cert["id"]}
+    if issued[:4].isdigit() and issued[5:7].isdigit():
+        data.update(issueYear=issued[:4], issueMonth=str(int(issued[5:7])))
+    return "https://wa.me/?text=" + quote(text), "https://www.linkedin.com/profile/add?" + urlencode(data)
+
+
+def certificate_buttons(cert, key, label="⬇️ Download PDF"):
+    """Download, WhatsApp and LinkedIn. The PDF is made only when it is pressed."""
+    wa, li = share_links(cert)
+    with st.container(horizontal=True, gap="small"):
+        st.download_button(label, lambda c=dict(cert): certificate_pdf(c), file_name=f"ORINNCO_{cert['id']}.pdf",
+                           mime="application/pdf", key=key, on_click="ignore")
+        st.link_button("💬 Share on WhatsApp", wa)
+        st.link_button("💼 Add to LinkedIn", li)
 
 
 def cert_kind(cert):

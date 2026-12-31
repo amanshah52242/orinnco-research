@@ -131,12 +131,13 @@ def html():
   <table class="fields">
   <tr><td>Laboratory Tools</td><td>{n} machines and instruments with tests, results and a 3D practical</td></tr>
   <tr><td>Body Lens</td><td>Bones, organs and living processes in 3D, and a live camera skeleton</td></tr>
+  <tr><td>Daily Challenge &amp; Flashcards</td><td>5 new questions a day, cards for machines, bones and organs, a streak and badges</td></tr>
   <tr><td>Exam Prep &amp; Courses</td><td>Viva, timed exam, lab record and {len(COURSES)} certificate courses</td></tr>
   <tr><td>Education Hub</td><td>Subjects year by year, entrance exams, career paths and a 3D lab for each field</td></tr>
   <tr><td>Student Learning Hub</td><td>Glossary, practice sequences, quiz and lab calculators</td></tr>
   <tr><td>Research tools</td><td>Researcher / College Student plan: papers, library, databases, DNA, RNA and protein analysis, BLAST and 3D structures</td></tr>
   <tr><td>AI Research Assistant</td><td>Included in Researcher / College Student plan; ask scientific questions from any page</td></tr>
-  <tr><td>College dashboard</td><td>Students, homework, grades, activity and leaderboard</td></tr>
+  <tr><td>College dashboard</td><td>Students, homework, grades, activity, leaderboard, monthly report and practical attendance</td></tr>
   <tr><td>Profile, support, ideas</td><td>Your certificates and data, help tickets, and a form to send your own idea</td></tr></table>
   <h3 style="margin:24px 0 10px">Start in three steps</h3>
   <ol class="steps"><li><b>Create a free account</b>Sign up with email. Body Lens opens even without an account.</li><li><b>Pick what you need</b>Use the round buttons under the header, the menu, or the search box at the top.</li><li><b>Practise and save</b>Results, certificates and papers stay in your account.</li></ol>
@@ -166,11 +167,12 @@ def html():
   <h2>Exam practice, courses and certificates</h2>
   <p class="lead">Press Exam Prep &amp; Courses under the header, then choose a machine or a course.</p>
   <div class="two"><div><h3>For your practical exam</h3><ul><li><b>Operate in 3D</b> and <b>run a test</b></li><li><b>Lab record:</b> a ready practical record as PDF</li><li><b>Viva practice:</b> questions with answers and reasons</li><li><b>Exam mode:</b> put the steps in order and read a result in 6 minutes</li><li><b>My weak areas:</b> what to revise next</li></ul></div>
-  <div><h3>Certificates</h3><ul><li>Skill certificate for an exam score of 80% or more</li><li>{len(COURSES)} certificate courses, including one for every machine</li><li>PDF with a QR code and an ID</li><li>Anyone can check the ID on <a href="/verify/">orinnco.com/verify</a></li></ul></div></div>
-  <div class="two" style="margin-top:26px"><div class="panel"><h3>Education Hub</h3><p style="margin:0">Pick your stream and domain to see subjects by year, entrance exams, free resources and the virtual lab for that field.</p></div>
-  <div class="panel"><h3>Student Learning Hub</h3><p style="margin:0">Glossary, practice DNA and protein sequences, quizzes, and calculators for dilution, molarity, DNA concentration and primer Tm.</p></div></div>
-  <h2 style="margin-top:34px">Plans for one person</h2>
-  <table class="fields"><tr><td>Free</td><td>Body Lens, literature search and library, DNA, RNA and basic protein tools, 3D microscope, calculators, and some lab credits every month (1 credit is 1 test or 1 practical)</td></tr>
+  <div><h3>Certificates</h3><ul><li>Skill certificate for an exam score of 80% or more</li><li>{len(COURSES)} certificate courses, including one for every machine</li><li>PDF with a QR code and an ID</li><li>Anyone can check the ID on <a href="/verify/">orinnco.com/verify</a></li><li>Share on WhatsApp or add to LinkedIn</li></ul></div></div>
+  <div class="three" style="margin-top:18px"><div class="panel"><h3>Education Hub</h3><p style="margin:0">Pick your stream to see subjects by year, entrance exams, free resources and its virtual lab.</p></div>
+  <div class="panel"><h3>Student Learning Hub</h3><p style="margin:0">Glossary, practice sequences, quizzes, and calculators for dilution, molarity and primer Tm.</p></div>
+  <div class="panel"><h3>Daily Challenge</h3><p style="margin:0">Free at <a href="/practice/">orinnco.com/practice</a>, with flashcards. Install it on the phone and it works without internet too.</p></div></div>
+  <h2 style="margin-top:24px">Plans for one person</h2>
+  <table class="fields"><tr><td>Free</td><td>Body Lens, daily challenge and flashcards, literature search and library, DNA, RNA and basic protein tools, 3D microscope, calculators, and some lab credits every month (1 credit is 1 test or 1 practical)</td></tr>
   <tr><td>Student, {rs(billing.PLANS["student_year"]["price"])} a year</td><td>All {n} machines without limits, guided 3D labs, Education Hub, Student Learning Hub, Body Lens and certificates. Advanced research tools and AI Research Assistant are exclusive to Researcher / College Student.</td></tr>
   <tr><td>Researcher / College Student, {rs(billing.PLANS["researcher_year"]["price"])} a year</td><td>Everything in Student plus Literature Search, Research Library, DNA/RNA and protein analysis, BLAST, databases, project workspace and AI Research Assistant.</td></tr></table>
 </section>
@@ -196,7 +198,7 @@ def html():
   <p class="lead">Students practise before they touch the real machine. It opens in a browser on a phone or laptop, with nothing to install.</p>
   <div class="three">
     <div><h3>For students</h3><ul><li>{n} machines with tests and hands-on practicals</li><li>Body Lens for anatomy and physiology</li><li>Certificates with an ID anyone can verify</li><li>Viva and exam practice</li></ul></div>
-    <div><h3>For teachers</h3><ul><li>Homework and classwork on any machine</li><li>Submissions, grades and feedback</li><li>Activity of every student</li><li>Class leaderboard</li></ul></div>
+    <div><h3>For teachers</h3><ul><li>Homework and classwork on any machine</li><li>Submissions, grades and feedback</li><li>Activity of every student and class leaderboard</li><li>Monthly report as PDF</li><li>Practical attendance for Excel</li></ul></div>
     <div><h3>For researchers</h3><ul><li>Literature search</li><li>DNA, RNA and protein analysis</li><li>BLAST and 3D protein structures</li><li>Research project workspace</li></ul></div>
   </div>
   <div class="panel"><h3>For the management</h3>

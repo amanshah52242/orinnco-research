@@ -10,7 +10,7 @@ import streamlit as st
 from core import billing, country_pricing
 from core.invoices import payment_invoice_pdf
 from core.legal_text import refund_text
-from core.certificates import (COURSES, PASS_MARK, certificate_pdf, issue_certificate,
+from core.certificates import (COURSES, PASS_MARK, certificate_buttons, issue_certificate,
                                lookup_certificate, my_certificates, score, cert_kind, practical_scorecard,
                                scorecard_rows)
 
@@ -323,8 +323,7 @@ with tab_mine:
             for c in certs:
                 with st.container(border=True):
                     st.markdown(f"**{c['course_title']}** · {c['score']}% · ID `{c['id']}`")
-                    st.download_button("⬇️ Download PDF", certificate_pdf(c), file_name=f"ORINNCO_{c['id']}.pdf",
-                                       mime="application/pdf", key=f"dl_{c['id']}")
+                    certificate_buttons(c, f"dl_{c['id']}")
 
 # ---------------- For colleges ----------------
 with tab_college:

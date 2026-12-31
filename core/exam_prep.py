@@ -422,7 +422,7 @@ def issue_practical_certificate(user, full_name, picks):
 
 
 def _practical_cert_box(user):
-    from core.certificates import certificate_pdf
+    from core.certificates import certificate_buttons
     st.markdown("##### 🏆 Verified Practical Certificate")
     st.caption(f"Pass the ⏱️ Exam mode (no hints) on **{PRACTICAL_MACHINES} different machines** with **{PASS}% or more** and "
                "**no safety mistakes**. The certificate and its verify page show every machine with its accuracy, time and safety score.")
@@ -436,8 +436,7 @@ def _practical_cert_box(user):
                       for mid, a in best.items()], hide_index=True, width="stretch")
     for c in have[:1]:
         st.success(f"Your certificate: **{c['id']}** · {str(c['issued_at'])[:10]}")
-        st.download_button("⬇️ Download Verified Practical Certificate (PDF)", certificate_pdf(c), file_name=f"ORINNCO_{c['id']}.pdf",
-                           mime="application/pdf", key=f"expc_dl_{c['id']}")
+        certificate_buttons(c, f"expc_dl_{c['id']}", "⬇️ Download Verified Practical Certificate (PDF)")
     if len(best) < PRACTICAL_MACHINES:
         return
     if have:
@@ -712,12 +711,11 @@ def _certificate_tab(m):
         mine = [c for c in my_skill_certificates(user["id"]) if c.get("course_id") == _skill_course(m["id"])]
     except Exception:
         mine = []
-    from core.certificates import certificate_pdf
+    from core.certificates import certificate_buttons
     if mine:
         c = mine[0]
         st.success(f"You have this certificate: **{c['id']}** · score {c['score']}% · {str(c['issued_at'])[:10]}")
-        st.download_button("⬇️ Download certificate (PDF)", certificate_pdf(c), file_name=f"ORINNCO_{c['id']}.pdf",
-                           mime="application/pdf", key=f"excert_dl_{m['id']}")
+        certificate_buttons(c, f"excert_dl_{m['id']}", "⬇️ Download certificate (PDF)")
         return
     best = best_exam(m["id"])
     if best < PASS:
@@ -796,12 +794,10 @@ def _certs_tab():
     if not certs:
         st.info(f"No certificate yet. Pass a 📜 certificate course, or a machine's ⏱️ exam with {PASS}% or more.")
         return
-    from core.certificates import certificate_pdf
+    from core.certificates import certificate_buttons
     for c in certs:
-        cc = st.columns([4, 1])
-        cc[0].markdown(f"**{c['course_title']}** · {c['score']}% · {str(c['issued_at'])[:10]} · ID `{c['id']}`")
-        cc[1].download_button("⬇️ PDF", certificate_pdf(c), file_name=f"ORINNCO_{c['id']}.pdf", mime="application/pdf",
-                              key=f"excerts_{c['id']}", use_container_width=True)
+        st.markdown(f"**{c['course_title']}** · {c['score']}% · {str(c['issued_at'])[:10]} · ID `{c['id']}`")
+        certificate_buttons(c, f"excerts_{c['id']}")
 
 
 # ---------------------------------------------------------------- certificate courses
@@ -897,7 +893,7 @@ def _machine_modules(m):
 def _course_view(cid):
     from core import billing
     from core import courses as CO
-    from core.certificates import certificate_pdf
+    from core.certificates import certificate_buttons
     c = CO.get(cid)
     top = st.columns([1, 5])
     top[0].button("← Courses", key="course_back", on_click=_open_course, args=(None,), use_container_width=True)
@@ -931,8 +927,7 @@ def _course_view(cid):
     if mine:
         x = mine[0]
         st.success(f"🎉 You completed this course: certificate **{x['id']}** · score {x['score']}% · {str(x['issued_at'])[:10]}")
-        st.download_button("⬇️ Download certificate (PDF)", certificate_pdf(x), file_name=f"ORINNCO_{x['id']}.pdf",
-                           mime="application/pdf", key=f"course_dl_{cid}")
+        certificate_buttons(x, f"course_dl_{cid}", "⬇️ Download certificate (PDF)")
         return
     if not billing.is_pro():
         billing.render_locked("Certificate courses")

@@ -35,6 +35,10 @@ TOOL_LOCATION = {
     "Literature Search": "section:Literature Search",
     "Biological Database Explorer": "section:Biological Database Explorer",
     "Research Project Workspace": "app_pages/Research_Project_Workspace.py",
+    "Daily Challenge & Flashcards": "https://orinnco.com/practice/",
+    "Install ORINNCO on your phone": "https://orinnco.com/practice/",
+    "Share a certificate": "pricing.py",
+    "College report & attendance": "institutional.py",
 }
 
 GUIDES = {
@@ -238,6 +242,75 @@ GUIDES = {
             "Title और content के साथ research notes जोड़ें। सभी notes कभी भी CSV में डाउनलोड करें।",
         ],
     },
+    "Daily Challenge & Flashcards": {
+        "what": {"English": "Five new questions a day and flashcards for lab machines, bones and organs.",
+                 "हिन्दी (Hindi)": "हर दिन 5 नए सवाल, और लैब मशीनों, हड्डियों और अंगों के फ्लैशकार्ड।"},
+        "English": [
+            "Open orinnco.com/practice, or press 🔥 Daily challenge at the bottom of any page.",
+            "Press Start and answer the 5 questions. The right answer is shown after each one.",
+            "Come back every day to keep your 🔥 streak and earn badges.",
+            "In Flashcards, choose a set and tap a card to see the answer. Press I know it, or Not yet to see it again soon.",
+            "Progress is saved in that browser only. Clearing the browser removes it.",
+        ],
+        "हिन्दी (Hindi)": [
+            "orinnco.com/practice खोलें, या किसी भी पेज के नीचे 🔥 Daily challenge दबाएँ।",
+            "Start दबाकर 5 सवालों के जवाब दें। हर सवाल के बाद सही जवाब दिखता है।",
+            "🔥 स्ट्रीक और बैज के लिए रोज़ आएँ।",
+            "Flashcards में सेट चुनें और जवाब देखने के लिए कार्ड पर टैप करें।",
+            "प्रगति सिर्फ़ उसी ब्राउज़र में रहती है।",
+        ],
+    },
+    "Install ORINNCO on your phone": {
+        "what": {"English": "Puts an ORINNCO icon on your home screen. Practice pages then open without internet too.",
+                 "हिन्दी (Hindi)": "होम स्क्रीन पर ORINNCO का आइकन लगाता है। प्रैक्टिस पेज बिना इंटरनेट भी खुलते हैं।"},
+        "English": [
+            "On the phone, open orinnco.com/practice in Chrome (Android) or Safari (iPhone).",
+            "Android: press Install app. iPhone: press Share, then Add to Home Screen.",
+            "Open ORINNCO from the new icon.",
+            "Without internet you can use the daily challenge, flashcards, the 3D microscope and the 3D PCR. "
+            "Body Lens works for the parts you have already opened with internet.",
+            "Signing in, the other lab machines, results and payments need internet.",
+        ],
+        "हिन्दी (Hindi)": [
+            "फ़ोन पर Chrome (Android) या Safari (iPhone) में orinnco.com/practice खोलें।",
+            "Android: Install app दबाएँ। iPhone: Share, फिर Add to Home Screen दबाएँ।",
+            "नए आइकन से ORINNCO खोलें।",
+            "बिना इंटरनेट: दैनिक चैलेंज, फ्लैशकार्ड, 3D माइक्रोस्कोप और 3D PCR।",
+            "लॉगिन, बाकी मशीनें, रिज़ल्ट और पेमेंट के लिए इंटरनेट चाहिए।",
+        ],
+    },
+    "Share a certificate": {
+        "what": {"English": "Sends your certificate's check link on WhatsApp, or adds it to your LinkedIn profile.",
+                 "हिन्दी (Hindi)": "सर्टिफिकेट का लिंक WhatsApp पर भेजता है, या LinkedIn प्रोफ़ाइल में जोड़ता है।"},
+        "English": [
+            "Open your certificate: on the Plans page, or in Exam Prep & Courses.",
+            "Press 💬 Share on WhatsApp and choose a person or group.",
+            "Press 💼 Add to LinkedIn to fill in the certificate details on LinkedIn, then save there.",
+            "Anyone who opens the link sees your name, course and score on ORINNCO's check page.",
+        ],
+        "हिन्दी (Hindi)": [
+            "अपना सर्टिफिकेट खोलें: Plans पेज पर, या Exam Prep & Courses में।",
+            "💬 Share on WhatsApp दबाएँ और व्यक्ति या ग्रुप चुनें।",
+            "💼 Add to LinkedIn दबाएँ, फिर LinkedIn पर सेव करें।",
+            "लिंक खोलने वाले को आपका नाम, कोर्स और स्कोर दिखता है।",
+        ],
+    },
+    "College report & attendance": {
+        "what": {"English": "For college admins: a monthly PDF report and a day-by-day practice sheet for Excel.",
+                 "हिन्दी (Hindi)": "कॉलेज एडमिन के लिए: महीने की PDF रिपोर्ट और Excel के लिए हाज़िरी शीट।"},
+        "English": [
+            "Open your college dashboard and press 📈 Activity.",
+            "Choose the month and, if you want, one class.",
+            "Press Monthly report (PDF) for the summary, or Attendance (Excel, CSV) for every day.",
+            "P means the student did practical work in ORINNCO that day. Only opening a page does not count.",
+        ],
+        "हिन्दी (Hindi)": [
+            "कॉलेज डैशबोर्ड खोलें और 📈 Activity दबाएँ।",
+            "महीना चुनें, और चाहें तो एक क्लास।",
+            "Monthly report (PDF) या Attendance (Excel, CSV) दबाएँ।",
+            "P का मतलब उस दिन छात्र ने ORINNCO में प्रैक्टिकल किया।",
+        ],
+    },
 }
 
 UI_TEXT = {
@@ -287,8 +360,10 @@ def _tutorial_body(home_page):
     for number, step in enumerate(guide[language], 1):
         st.markdown(f"{number}. {step}")
 
-    if st.button(text["open"] + " →", type="primary"):
-        location = TOOL_LOCATION[tool]
+    location = TOOL_LOCATION[tool]
+    if location.startswith("https://"):
+        st.link_button(text["open"] + " →", location, type="primary")
+    elif st.button(text["open"] + " →", type="primary"):
         if location.startswith("section:"):
             st.session_state["home_section"] = location.split(":", 1)[1]
             st.switch_page(home_page)

@@ -80,6 +80,9 @@ def main():
         page = lab3d.machine_page(name, lab3d.HEIGHT)
         manifest["sim"][name] = digest(page)
         changed += write(os.path.join(OUT, "sim", name + ".html"), add_noindex(page))
+    from core.fx3d import ui_script
+    script = ui_script()   # older ui-*.js files stay: pages that are still open use them
+    changed += write(os.path.join(OUT, f"ui-{digest(script)}.js"), script)
     changed += write(os.path.join(OUT, "manifest.json"), json.dumps(manifest, indent=1, sort_keys=True))
     print(f"static lab: {len(manifest['hands'])} hands-on pages, {len(manifest['sim'])} custom machines, {changed} files changed")
 

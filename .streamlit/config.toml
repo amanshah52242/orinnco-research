@@ -7,3 +7,8 @@ enableWebsocketCompression = true
 
 [browser]
 gatherUsageStats = false
+
+[runner]
+# SPEED: Streamlit cleans the whole memory after every click, which took about 80% of the server's time with 40 users.
+# Python still cleans up by itself when needed.
+postScriptGC = false

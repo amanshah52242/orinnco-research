@@ -4,6 +4,8 @@
 - render_sound(): soft click sounds on buttons, only when the user turns sound on (off by default).
 - FX_CSS: 3D tilt effect when hovering over cards.
 """
+import os
+
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -181,8 +183,30 @@ def render_dna_hero(height=230):
     components.html(DNA_HTML.replace("__H__", str(int(height))), height=height + 6)
 
 
+def ui_script():
+    """The scripts of render_sound() and render_dock() as one file. tools/build_static_lab.py saves it in docs/lab/."""
+    parts = [SOUND_HTML.replace("__ON__", "window.__ornSound"), DOCK_HTML, LOADER_JS, PLACE_JS]
+    return "\n".join(x.replace("<script>", "").replace("</script>", "").strip() for x in parts) + "\n"
+
+
+@st.cache_resource(show_spinner=False)
+def _ui_name():
+    """Name of the published file, or None when it was not built from this code (then the scripts are sent as before)."""
+    from core.static_lab import ROOT, digest
+    name = f"ui-{digest(ui_script())}.js"
+    return name if os.path.exists(os.path.join(ROOT, "docs", "lab", name)) else None
+
+
+def _ui_url():
+    from core.static_lab import base_url
+    base, name = base_url(), _ui_name()
+    return f"{base}/{name}" if base and name else None
+
+
 def render_sound():
     """Hidden helper that plays a soft click sound on buttons when sound is on."""
+    if _ui_url():
+        return   # render_dock() loads one file for everything
     on = "true" if st.session_state.get("sound_on", False) else "false"
     with st.container(key="orinnco_sound"):
         components.html(SOUND_HTML.replace("__ON__", on), height=0)
@@ -345,7 +369,12 @@ PLACE_JS = r"""
 
 def render_dock():
     """macOS Dock-style magnification for the top bar, Menu drawer and footer buttons."""
+    url = _ui_url()
     with st.container(key="orinnco_dock"):
+        if url:  # COST: the browser takes the scripts from orinnco.com once and keeps them; the server sends one line
+            on = "true" if st.session_state.get("sound_on", False) else "false"
+            components.html(f'<script>window.__ornSound={on}</script><script src="{url}"></script>', height=0)
+            return
         components.html(DOCK_HTML + LOADER_JS + PLACE_JS, height=0)
 
 

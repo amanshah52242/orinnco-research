@@ -23,6 +23,15 @@ def test_published_lab_pages_are_up_to_date():
     assert man["source"] == fingerprint()   # the server trusts this instead of building every page again
 
 
+def test_header_scripts_come_from_the_website():
+    from core import fx3d
+    from core.static_lab import digest
+    script = fx3d.ui_script()
+    path = os.path.join(os.path.dirname(MANIFEST), f"ui-{digest(script)}.js")
+    assert os.path.exists(path), "run: python tools/build_static_lab.py"
+    assert open(path, encoding="utf-8").read() == script and "script>" not in script and "__ON__" not in script
+
+
 def _node(code):
     import shutil
     import subprocess

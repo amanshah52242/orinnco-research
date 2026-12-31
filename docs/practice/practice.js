@@ -154,12 +154,13 @@
   TABS.forEach((x, i) => { $("t-" + x).addEventListener("click", () => tab(x)); $("t-" + x).addEventListener("keydown", e => { const m = { ArrowRight: 1, ArrowLeft: 2 }[e.key]; if (m) { const y = TABS[(i + m) % 3]; tab(y); $("t-" + y).focus(); } }); });
   function labels() { document.documentElement.lang = S.lang ? "hi" : "en"; document.querySelectorAll("[data-t]").forEach(e => { e.textContent = t(e.dataset.t); }); $("lang").textContent = S.lang ? "English" : "हिंदी"; }
   $("lang").addEventListener("click", () => { S.lang = S.lang ? 0 : 1; save(); labels(); tab(now(), true); });
-  addEventListener("hashchange", () => tab(location.hash.slice(1), true));
+  addEventListener("hashchange", () => { tab(location.hash.slice(1), true); scrollTo(0, 0); });
   let seen = dayNo();   // the installed app may stay open past midnight
   document.addEventListener("visibilitychange", () => { if (!document.hidden && seen !== dayNo()) { seen = dayNo(); tab(now(), true); } });
   function load() {
-    fetch("data.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { D = d; tab(location.hash.slice(1) || "today", true); })
+    fetch("data.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { D = d; tab(location.hash.slice(1) || "today", true); scrollTo(0, 0); })
       .catch(() => put("today", el("p", {}, t("fail")), el("div", { cls: "acts" }, btn("retry", load))));
   }
+  history.scrollRestoration = "manual"; addEventListener("load", () => scrollTo(0, 0));   // #cards is a tab, not a place to jump to
   labels(); tab(location.hash.slice(1) || "today", true); load();
 })();

@@ -92,6 +92,7 @@ ol.steps b{display:block}
  .nums b{font-size:25px}.nums{gap:10px}.price th,.price td{padding:8px 6px;font-size:13px}.end{flex-direction:column;align-items:flex-start}
 }
 @page{size:A4;margin:0}
+@media (max-width:380px){.price th,.price td{font-size:11.5px;padding:8px 3px}}
 @media print{body{background:#fff}.bar{display:none}.page{width:210mm;height:297mm;margin:0;box-shadow:none;break-after:page;overflow:hidden}
  .page:last-of-type{break-after:auto}.shots{flex:1;min-height:0}}
 """

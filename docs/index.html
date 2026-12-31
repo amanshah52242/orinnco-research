@@ -230,6 +230,12 @@ footer a:hover{color:var(--text)}
 footer nav{display:flex;flex-wrap:wrap;gap:16px}
 address{font-style:normal}
 
+@media (max-width:1240px){
+  .nav ul{gap:14px}
+  .nav ul a{font-size:14px;white-space:nowrap}
+  .nav .acct{flex:none}
+}
+@media (max-width:1100px){.nav ul{display:none}}
 @media (max-width:1000px){
   .tools{grid-template-columns:repeat(3,1fr)}
 }

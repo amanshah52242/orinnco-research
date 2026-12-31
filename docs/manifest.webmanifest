@@ -16,8 +16,8 @@
     {"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
   ],
   "shortcuts": [
-    {"name": "Today's challenge", "url": "/practice/#today"},
-    {"name": "Flashcards", "url": "/practice/#cards"},
-    {"name": "Body Lens", "url": "/body/"}
+    {"name": "Today's challenge", "url": "/practice/?from=app#today"},
+    {"name": "Flashcards", "url": "/practice/?from=app#cards"},
+    {"name": "All features", "url": "/practice/?from=app"}
   ]
 }

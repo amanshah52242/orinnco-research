@@ -1,13 +1,13 @@
 // ORINNCO offline helper. The internet copy is always used first, so nobody gets an old page;
 // the copy kept on the phone is only used when there is no internet.
-const CACHE = "orinnco-1", LIBS = "orinnco-libs-1";
+const CACHE = "orinnco-2", LIBS = "orinnco-libs-1";
 const CORE = ["/practice/", "/practice/practice.js", "/practice/practice.css", "/practice/data.json", "/pwa.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png", "/favicon.svg", "/lab/sim/microscope.html", "/lab/sim/pcr.html",
   "/lab/extra.js", "/lab/parts.js", "/lab/lang.js", "/lab/hi.js"];
 const THREE = "https://cdn.jsdelivr.net/npm/three@0.170.0/";   // the 3D library of the microscope and the PCR
 const CORE_LIBS = [THREE + "build/three.module.min.js", THREE + "examples/jsm/controls/OrbitControls.js"];
 // Kept when they are opened. Everything else (login, payment, the app itself) needs the internet and is never touched.
-const KEEP = /^\/(practice|body|icons|lab\/sim)\/|^\/lab\/(extra|parts|lang|hi)\.js$|^\/(pwa\.js|manifest\.webmanifest|favicon\.svg|site\.css)$/;
+const KEEP = /^\/(practice|body|icons|lab\/sim|machines)\/|^\/lab\/(extra|parts|lang|hi)\.js$|^\/(pwa\.js|manifest\.webmanifest|favicon\.svg|site\.css)$/;
 const LIB_HOSTS = ["cdn.jsdelivr.net", "cdnjs.cloudflare.com", "unpkg.com"];
 
 self.addEventListener("install", e => {

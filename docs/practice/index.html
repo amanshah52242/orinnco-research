@@ -19,22 +19,25 @@
 <link rel="stylesheet" href="practice.css">
 </head>
 <body>
-<header><a class="logo" href="/">ORINNCO</a><span></span><button class="chip" data-install hidden data-t="install">Install app</button><button class="chip" id="lang" aria-label="Language">हिंदी</button></header>
+<header><a class="logo" href="#home">ORINNCO</a><span></span><button class="chip" data-install hidden data-t="install">Install app</button><button class="chip" id="lang" aria-label="Language">हिंदी</button></header>
 <p class="tip" data-install-tip hidden data-t="iostip">On iPhone or iPad: press Share, then "Add to Home Screen".</p>
 <p class="tip" id="howinstall" hidden data-t="how">To install: press Install app above. If you do not see it, open the browser menu (⋮) and choose "Install app" or "Add to Home screen". On iPhone, use Share in Safari.</p>
-<nav role="tablist" aria-label="Practice">
-  <button role="tab" id="t-today" aria-controls="today" data-t="today">Today</button>
-  <button role="tab" id="t-cards" aria-controls="cards" data-t="cards">Flashcards</button>
-  <button role="tab" id="t-me" aria-controls="me" data-t="me">My progress</button>
-</nav>
+<p class="tip" id="offline" role="status" hidden data-t="off">No internet. Everything under "Works on this phone" still opens.</p>
 <main>
-  <section id="today" role="tabpanel" aria-labelledby="t-today"><p class="muted">Loading today's questions…</p></section>
+  <section id="home" role="tabpanel" aria-labelledby="t-home"><p class="muted">Loading ORINNCO…</p></section>
+  <section id="today" role="tabpanel" aria-labelledby="t-today" hidden></section>
   <section id="cards" role="tabpanel" aria-labelledby="t-cards" hidden></section>
+  <section id="tools" role="tabpanel" aria-labelledby="t-tools" hidden></section>
   <section id="me" role="tabpanel" aria-labelledby="t-me" hidden></section>
 </main>
-<footer>
-  <a href="/login/" data-t="open">Open ORINNCO</a><a href="/body/">Body Lens</a><a href="/lab/sim/microscope.html" data-t="mic">3D microscope</a><a href="/lab/sim/pcr.html" data-t="pcr">3D PCR</a><a href="/legal/#privacy" data-t="priv">Privacy</a>
-</footer>
+<nav role="tablist" aria-label="ORINNCO">
+  <button role="tab" id="t-home" aria-controls="home"><i aria-hidden="true">🏠</i><span data-t="home">Home</span></button>
+  <button role="tab" id="t-today" aria-controls="today"><i aria-hidden="true">🔥</i><span data-t="today">Challenge</span></button>
+  <button role="tab" id="t-cards" aria-controls="cards"><i aria-hidden="true">🧠</i><span data-t="cards">Cards</span></button>
+  <button role="tab" id="t-tools" aria-controls="tools"><i aria-hidden="true">🧮</i><span data-t="tools">Tools</span></button>
+  <button role="tab" id="t-me" aria-controls="me"><i aria-hidden="true">🏅</i><span data-t="me">Me</span></button>
+</nav>
+<div id="viewer" role="dialog" aria-modal="true" aria-label="3D practical" hidden><div class="vbar"><button type="button" class="chip" id="vback">← <span data-t="backb">Back</span></button><b id="vname"></b></div></div>
 <noscript><p style="padding:20px">This page needs JavaScript.</p></noscript>
 <script src="/pwa.js"></script>
 <script src="practice.js"></script>

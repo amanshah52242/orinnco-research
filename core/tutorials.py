@@ -266,8 +266,9 @@ GUIDES = {
         "English": [
             "On the phone, open orinnco.com/practice in Chrome (Android) or Safari (iPhone).",
             "Android: press Install app. iPhone: press Share, then Add to Home Screen.",
-            "Open ORINNCO from the new icon.",
-            "Without internet you can use the daily challenge, flashcards, the 3D microscope and the 3D PCR. "
+            "Open ORINNCO from the new icon. The menu at the bottom has Home, Challenge, Cards, Tools and Me.",
+            "Home also opens Body Lens, the 3D practicals, and your account pages such as the virtual lab and certificates.",
+            "Without internet you can use the daily challenge, flashcards, calculators, glossary, machine notes, the 3D microscope and the 3D PCR. "
             "Body Lens works for the parts you have already opened with internet.",
             "Signing in, the other lab machines, results and payments need internet.",
         ],

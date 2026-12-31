@@ -3,6 +3,7 @@
 Run after changing core/labdata, core/exam_prep.viva_questions or the notes in docs/body/info*.js:
     python tools/build_practice.py
 Everything is a static file: the page works on the student's phone and never asks the app server for anything."""
+import ast
 import json
 import pathlib
 import random
@@ -118,11 +119,20 @@ def machine_questions():
     return out
 
 
+def glossary():
+    """The Student Learning Hub's glossary, read from its source (that file is a page, so it cannot be imported)."""
+    found = {}
+    for node in ast.parse((ROOT / "student_hub.py").read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") in ("GLOSSARY", "GLOSSARY_EXAMPLES"):
+            found[node.targets[0].id] = ast.literal_eval(node.value)
+    return [[k, v, found["GLOSSARY_EXAMPLES"].get(k, "")] for k, v in sorted(found["GLOSSARY"].items(), key=lambda x: x[0].lower())]
+
+
 def data():
     body = body_cards()
     questions = machine_questions() + body_questions(body)
     random.Random(2027).shuffle(questions)   # neighbours in the list are asked on the same day
-    return {"cards": machine_cards() + body, "questions": questions}
+    return {"cards": machine_cards() + body, "questions": questions, "glossary": glossary()}
 
 
 def text():

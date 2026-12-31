@@ -108,3 +108,16 @@ def test_menu_has_the_new_features():
         assert "📲 Install ORINNCO on phone" in links
         keys = {b.key for b in at.button}
         assert "menu_certs" in keys and ("menu_report" in keys) is (role in ("admin", "owner"))   # students never see the report
+
+
+def test_installed_app_uses_the_same_servers_and_real_addresses():
+    js = (DOCS / "practice" / "practice.js").read_text(encoding="utf-8")
+    listed = re.findall(r'"(https://[^"]+)"', js.split("const APPS = [")[1].split("];")[0])
+    go = (DOCS / "go.js").read_text(encoding="utf-8").split("var APPS = [", 1)[1].split("];", 1)[0]
+    assert listed == re.findall(r'"(https://[^"]+)"', go)
+    app = (ROOT / "app.py").read_text(encoding="utf-8")
+    for path in re.findall(r'acc\([^\n]*"(/[^"]*)"\)', js):
+        name = path.strip("/").split("?")[0]
+        assert not name or f'url_path="{name}"' in app or (ROOT / f"{name}.py").exists() or (ROOT / "app_pages" / f"{name}.py").exists(), path
+    for path in re.findall(r'\], "(/[a-z]+/)', js):
+        assert (DOCS / path.strip("/") / "index.html").exists(), path

@@ -32,7 +32,8 @@ body.x-on #ui,body.x-on #res{visibility:hidden}body.x-on.sim #bench,body.x-on.si
 @media (prefers-reduced-motion:reduce){#xalert,canvas.xshake{animation:none}}
 @media (max-width:640px){#xbar,body.sim #xbar{top:auto;bottom:calc(27% + 25px);left:6px;right:6px}body.sim #xbar{bottom:calc(30% + 25px)}#xbar button,#xbar select{padding:9px 11px}
  #hint{display:none!important}#view{bottom:calc(30% + 72px)!important}body.sim #ui{max-height:36%}#res{top:auto!important;bottom:calc(27% + 70px)!important;max-height:58%!important;z-index:8!important}
- #bench{padding:14px 14px 52vh!important}#benchbtn{top:auto!important;bottom:calc(30% + 72px)}
+ #bench{padding:14px 14px 130px!important}#bench .chip{padding:9px 12px;font-size:14px}#bench .card{padding:10px 12px}#bench button{padding:11px 14px;font-size:14px}
+ body.sim:has(#bench:not([style*="none"])) #xbar,body.sim:has(#bench:not([style*="none"])) #tutor>*:not(#tfb){display:none!important}#benchbtn{top:auto!important;bottom:calc(30% + 72px)}
  #xp,#xp.wide{left:6px;right:6px;width:auto;top:auto;bottom:8px;max-height:52%}body.x-on #tutor,body.x-on #xbar{visibility:hidden}#xjob{top:auto;bottom:calc(30% + 72px);width:88%;box-sizing:border-box}
  body.x-on #xjob{display:none}#xalert{top:12px;width:80%;text-align:center}}
 `;
@@ -71,7 +72,7 @@ export function start(L) {
   const info = sim ? machine('sim:' + sim) : machine(CFG.id, CFG.kind, CFG.mode); if (!info) return;
   const cv = renderer.domElement, el = (t, id, html = '') => { const e = document.createElement(t); if (id) e.id = id; e.innerHTML = html; return e; };
   wrap.append(el('style', '', CSS)); if (sim) document.body.classList.add('sim');
-  if (window.top === window) { wrap.style.height = '100vh'; window.dispatchEvent(new Event('resize')); }
+  if (window.top === window || /[?&]app=1/.test(location.search)) { wrap.style.height = '100vh'; window.dispatchEvent(new Event('resize')); }
   const bar = el('div', 'xbar'), xp = el('div', 'xp'), alertBox = el('div', 'xalert'); wrap.append(bar, xp, alertBox);
 
   // ---------- language ----------

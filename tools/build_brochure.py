@@ -113,6 +113,7 @@ def html():
 <meta property="og:image" content="https://orinnco.com/img/og-image.jpg">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>{CSS}</style>
+<script defer src="/pwa.js"></script>
 </head>
 <body>
 <div class="bar"><b><a href="/">ORINNCO</a></b><a class="btn line" href="{PDF}" download>Download PDF</a><a class="btn" href="/institutional/">Apply now</a></div>

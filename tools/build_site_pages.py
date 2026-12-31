@@ -56,6 +56,7 @@ def page(title, description, path, body, canonical=True, jsonld=None, active="")
 <meta property="og:image" content="{SITE}/img/og-image.jpg">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
+<script defer src="/pwa.js"></script>
 <link rel="stylesheet" href="/site.css">{ld}
 </head>
 <body>

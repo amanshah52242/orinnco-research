@@ -436,6 +436,7 @@ def _render_dashboard_preview():
             {"Student": "Priya Verma", "Last active": "Yesterday", "Tests run (7 days)": 2, "Machines practised": 2},
         ]), hide_index=True, width="stretch")
         st.caption("The live dashboard tracks real student activity, practicals, tests and submissions.")
+        st.markdown("**📄 Every month:** a report as PDF, and day-by-day practical attendance for Excel.")
     with t_admins:
         st.markdown("**Two college administrator roles**")
         st.markdown("- **Dean / Primary Admin:** manages the college workspace, students and academic tasks.\n- **HOD / Lab Instructor:** supports student management, practical assignments and submission review.")

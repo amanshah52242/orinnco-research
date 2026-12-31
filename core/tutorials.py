@@ -36,6 +36,7 @@ TOOL_LOCATION = {
     "Biological Database Explorer": "section:Biological Database Explorer",
     "Research Project Workspace": "app_pages/Research_Project_Workspace.py",
     "ORINNCO phone app (premium)": "https://orinnco.com/practice/",
+    "Stay signed in & use two accounts": "profile_page.py",
     "Share a certificate": "pricing.py",
     "College report & attendance": "institutional.py",
 }
@@ -259,6 +260,23 @@ GUIDES = {
             "Install app दबाएँ। iPhone पर Safari में Share, फिर Add to Home Screen।",
             "ऐप कोड माँगे तो ORINNCO में दिखा कोड लिखें। यह 3 फ़ोन या ब्राउज़र तक चलता है।",
             "हफ़्ते में एक बार इंटरनेट चालू करें, ताकि ऐप आपका प्लान जाँच सके।",
+        ],
+    },
+    "Stay signed in & use two accounts": {
+        "what": {"English": "Sign in once and stay signed in. You can also open a different account in each tab.",
+                 "हिन्दी (Hindi)": "एक बार साइन इन करें और साइन इन रहें। हर टैब में अलग अकाउंट भी खोल सकते हैं।"},
+        "English": [
+            "When you sign in, leave Keep me logged in on this device ticked. Untick it on a shared or cyber cafe computer.",
+            "You stay signed in after a refresh or a restart. It ends if you log out, change your password, or do not visit for 60 days.",
+            "For a second account, open a new tab, press your round profile button and choose 👥 Use another account in this tab.",
+            "Sign in with the other account. Each tab keeps its own account, also after a refresh.",
+            "Log out ends the account of that tab. Another account in another tab stays signed in.",
+        ],
+        "हिन्दी (Hindi)": [
+            "साइन इन करते समय Keep me logged in पर टिक रहने दें। साझा कंप्यूटर पर टिक हटा दें।",
+            "रिफ्रेश के बाद भी आप साइन इन रहते हैं। लॉग आउट, पासवर्ड बदलने या 60 दिन न आने पर यह खत्म होता है।",
+            "दूसरे अकाउंट के लिए नया टैब खोलें, गोल प्रोफ़ाइल बटन दबाएँ और 👥 Use another account in this tab चुनें।",
+            "दूसरे अकाउंट से साइन इन करें। हर टैब अपना अकाउंट याद रखता है।",
         ],
     },
     "Share a certificate": {

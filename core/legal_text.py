@@ -10,6 +10,7 @@ SITE_URL = "https://orinnco.com"
 CONTACT_EMAIL = "hello@orinnco.com"   # support / contact email shown on the policy pages
 GRIEVANCE_OFFICER = "Aman Shah"  # <-- required for Indian websites
 LAST_UPDATED = "17 December 2026"
+COOKIES_UPDATED = "31 December 2026"
 
 DOCS = ["Privacy Policy", "Terms & Conditions", "Disclaimer", "Cookie Policy",
         "Acceptable Use", "Contact & Grievance"]
@@ -124,7 +125,7 @@ DISCLAIMER = f"""
 """
 
 COOKIES = f"""
-**Last updated:** {LAST_UPDATED}
+**Last updated:** {COOKIES_UPDATED}
 
 #### What we use
 - **Essential cookies / session storage:** needed to keep you logged in and to run the website. These are set by Streamlit and Supabase.

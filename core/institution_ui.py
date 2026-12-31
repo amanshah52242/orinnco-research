@@ -214,9 +214,10 @@ def render_page():
     st.markdown("#### What your institution receives")
     left, right = st.columns(2)
     left.markdown("- Student accounts for every licensed seat\n- Virtual laboratory with tests and practicals\n"
-                  "- Research and bioinformatics tools\n- Certificates for students")
+                  "- Research and bioinformatics tools\n- Certificates for students, with WhatsApp and LinkedIn sharing\n"
+                  "- ORINNCO phone app: daily challenge, flashcards and 3D practicals, also without internet")
     right.markdown("- College dashboard with a Dean and an HOD or lab instructor\n- Homework, classwork, grades and feedback\n"
-                   "- Student activity reports\n- Separate dashboards for every campus\n- Partner certificate, receipts and renewal reminders")
+                   "- Monthly report (PDF) and practical attendance (Excel)\n- Separate dashboards for every campus\n- Partner certificate, receipts and renewal reminders")
     with st.expander("👀 See a sample college dashboard"):
         CU.render_preview()
     if who is None:

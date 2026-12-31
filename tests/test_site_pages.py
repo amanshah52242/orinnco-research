@@ -45,3 +45,12 @@ def test_brochure_matches_app_prices():
     built = (DOCS / "brochure" / "index.html").read_text(encoding="utf-8")
     assert text(built) == text(B.html()), "run: python tools/build_brochure.py"
     assert (DOCS / "brochure" / B.PDF).read_bytes().startswith(b"%PDF")
+
+
+def test_published_policies_are_the_same_as_in_the_app(monkeypatch):
+    from tools import build_site_pages as B
+    made = {}
+    monkeypatch.setattr(B, "write", lambda path, text: made.update({path: text}))
+    B.build_legal()
+    for path, text in made.items():
+        assert (DOCS / path.strip("/") / "index.html").read_text(encoding="utf-8") == text, "run: python tools/build_site_pages.py"

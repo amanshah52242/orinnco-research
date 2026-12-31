@@ -1,0 +1,29 @@
+"""Opens the live app in a real browser and fails if the page stays empty (a plain request answers even when the app hangs)."""
+import sys
+import time
+
+from playwright.sync_api import sync_playwright
+
+BASE = "https://orinnco-research.streamlit.app/~/+/"
+PAGES = {"": "ORINNCO", "institutional": "What your institution receives"}
+
+bad = 0
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    for path, text in PAGES.items():
+        page = browser.new_page()
+        page.on("websocket", lambda ws: print("  websocket", ws.url.split("?")[0], flush=True))
+        start = time.time()
+        try:
+            page.goto(BASE + path, timeout=60000)
+            page.get_by_text(text).first.wait_for(timeout=90000)
+            page.wait_for_timeout(5000)
+            body = page.inner_text("body")
+            print(f"OK   /{path} {time.time() - start:.0f}s, {len(body)} characters, phone app: {'ORINNCO phone app' in body}, "
+                  f"monthly report: {'Monthly report (PDF)' in body}")
+        except Exception as error:
+            bad += 1
+            print(f"DOWN /{path} after {time.time() - start:.0f}s: {str(error).splitlines()[0]}")
+            print("  page text:", page.inner_text("body")[:300].replace("\n", " | "))
+        page.close()
+sys.exit(bool(bad))

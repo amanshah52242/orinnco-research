@@ -154,3 +154,20 @@ def test_a_broken_session_is_replaced_but_not_forever(env):
     remember.forget()
     auth.clear_local_session()                           # a log out stays a log out
     assert env.state[remember.TRIED_KEY] and not remember.restore()
+
+
+def test_two_tabs_can_hold_two_accounts(env):
+    env.state.update(sb_user={"id": "u1", "email": "u1@x.in"}, sb_access_token="t", sb_refresh_token="r")
+    remember.remember("u1")
+    first = env.state["_keep_code"]
+    remember.another_account()                          # second tab: only the login form, nothing is logged out
+    assert "sb_user" not in env.state and len(env.rows) == 1 and remember._hash(first) in env.shared
+    assert env.state[remember.JOB_KEY]["kind"] == "out" and not env.state[remember.JOB_KEY]["old"]
+    env.state["sb_user"] = {"id": "u2", "email": "u2@x.in"}
+    remember.remember("u2")
+    second = env.state["_keep_code"]
+    remember.forget()                                   # log out of the second account
+    assert [r["user_id"] for r in env.rows] == ["u1"] and env.state[remember.JOB_KEY]["old"] == second
+    env.cookies["c"] = first
+    new_visit(env)
+    assert remember.restore() and env.state["sb_user"]["id"] == "u1"

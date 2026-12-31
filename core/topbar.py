@@ -483,6 +483,11 @@ def _profile_menu(user, is_admin):
             open_target(("page", "pricing.py"))
         if is_admin and st.button("🛠️ Admin panel", key="pm_admin", width="stretch"):
             open_target(("page", "admin.py"))
+        if st.button("👥 Use another account in this tab", key="pm_another", width="stretch",
+                     help="Your present account stays signed in in the other tabs"):
+            from core.remember import another_account
+            another_account()
+            st.switch_page(HOME)
         if st.button("🚪 Log out", key="pm_logout", width="stretch"):
             sign_out()
             st.switch_page(HOME)

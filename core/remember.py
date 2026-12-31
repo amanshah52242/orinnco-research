@@ -4,7 +4,8 @@ again, so whoever comes back within that time never signs in again. Passwords an
 the browser. Log out, a password change and "Sign out of all devices" make the code useless.
 
 The code is read by a small invisible component (core/components/keep_login): Streamlit Community Cloud removes cookies
-before they reach the app. Where cookies do arrive (own server), the first run already has the code."""
+before they reach the app. Every tab keeps its own code, so two tabs can be signed in to two accounts; a new tab opens
+with the account that signed in last."""
 import datetime as dt
 import hashlib
 import logging
@@ -16,7 +17,6 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
-COOKIE = "orinnco_keep"
 DAYS = 60
 MAX_DEVICES = 10
 TABLE = "remembered_logins"
@@ -49,20 +49,16 @@ def _answer():
 
 
 def _browser_code():
-    """The code this browser has, or ''."""
-    try:
-        code = str(st.context.cookies.get(COOKIE) or "")
-    except Exception:
-        code = ""
-    if not CODE_RE.match(code):
-        code = (st.session_state.get(JOB_KEY) or {}).get("code") or _answer() or ""
+    """The code of this tab, or ''."""
+    job = st.session_state.get(JOB_KEY)
+    code = job["code"] if job else _answer() or ""
     return code if CODE_RE.match(code) else ""
 
 
-def _save_in_browser(code):
-    """'' deletes it."""
+def _tell_browser(kind, code="", old=""):
+    """kind: "login" (this tab and new tabs), "seen" (this tab) or "out" (this tab; old = the code that ended)."""
     n = (st.session_state.get(JOB_KEY) or {}).get("n", 0) + 1
-    st.session_state[JOB_KEY] = {"n": n, "code": code, "age": DAYS * 86400}
+    st.session_state[JOB_KEY] = {"n": n, "kind": kind, "code": code, "old": old}
 
 
 def waiting():
@@ -153,7 +149,7 @@ def remember(user_id):
         log.warning("ORINNCO keep-login not saved: %s", type(exc).__name__)
         return False
     st.session_state["_keep_code"] = code
-    _save_in_browser(code)
+    _tell_browser("login", code)
     share()
     return True
 
@@ -171,7 +167,7 @@ def _renew(db, row, code):
             db.table(TABLE).update({"expires_at": (_now() + dt.timedelta(days=DAYS)).isoformat()}).eq("token_hash", _hash(code)).execute()
     except Exception as exc:
         log.warning("ORINNCO keep-login not renewed: %s", type(exc).__name__)
-    _save_in_browser(code)
+    _tell_browser("seen", code)
 
 
 def restore():
@@ -187,7 +183,7 @@ def restore():
         rows = (db.table(TABLE).select("user_id,expires_at").eq("token_hash", _hash(code))
                 .gt("expires_at", _now().isoformat()).limit(1).execute().data or [])
         if not rows:
-            _save_in_browser("")
+            _tell_browser("out", old=code)
             return False
         uid = rows[0]["user_id"]
         from core import prefetch
@@ -224,23 +220,33 @@ def restore():
 
 
 def forget():
-    """Log out on this browser."""
-    codes = {st.session_state.pop("_keep_code", ""), _browser_code()} - {""}
+    """Log out in this tab. An account that is open in another tab stays signed in there."""
+    code = st.session_state.pop("_keep_code", "")
     st.session_state[TRIED_KEY] = True
-    _save_in_browser("")
-    for code in codes:
-        _sessions().pop(_hash(code), None)
-        try:
-            _db().table(TABLE).delete().eq("token_hash", _hash(code)).execute()
-        except Exception as exc:
-            log.warning("ORINNCO keep-login not removed: %s", type(exc).__name__)
+    _tell_browser("out", old=code)
+    if not code:
+        return
+    _sessions().pop(_hash(code), None)
+    try:
+        _db().table(TABLE).delete().eq("token_hash", _hash(code)).execute()
+    except Exception as exc:
+        log.warning("ORINNCO keep-login not removed: %s", type(exc).__name__)
+
+
+def another_account():
+    """Show the login form in this tab only. Nothing is logged out: other tabs and new tabs keep the present account."""
+    from core.auth import clear_local_session
+    st.session_state.pop("_keep_code", None)
+    st.session_state[TRIED_KEY] = True
+    _tell_browser("out")
+    clear_local_session()
 
 
 def forget_all(user_id):
     """Every remembered browser of this user (password change, sign out of all devices)."""
-    st.session_state.pop("_keep_code", None)
+    code = st.session_state.pop("_keep_code", "")
     st.session_state[TRIED_KEY] = True
-    _save_in_browser("")
+    _tell_browser("out", old=code)
     if user_id:
         for key in [k for k, v in list(_sessions().items()) if v["user"].get("id") == user_id]:
             _sessions().pop(key, None)

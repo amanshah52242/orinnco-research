@@ -5,20 +5,24 @@
 (function () {
   var KEY = "orinnco_keep", asked = 0, done = 0;
   function send(type, extra) { window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, extra || {}), "*"); }
-  function cookie(value, age) { document.cookie = KEY + "=" + value + "; Max-Age=" + age + "; Path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); }
+  function get(box) { try { return window[box].getItem(KEY) || ""; } catch (e) { return ""; } }
+  function put(box, v) { try { v ? window[box].setItem(KEY, v) : window[box].removeItem(KEY); } catch (e) {} }
+  // sessionStorage = this tab's own account, localStorage = the account a new tab opens with. So tabs can hold different accounts.
   function read() {
-    var v = ""; try { v = localStorage.getItem(KEY) || ""; } catch (e) {}
-    if (!v) { var m = document.cookie.match(/(?:^|; )orinnco_keep=([A-Za-z0-9_-]{43})/); v = m ? m[1] : ""; }   // saved by the older version
-    return v;
+    var tab = get("sessionStorage");
+    if (tab) return tab === "out" ? "" : tab;      // "out": logged out or another account wanted in this tab
+    var m = document.cookie.match(/(?:^|; )orinnco_keep=([A-Za-z0-9_-]{43})/);   // saved by the older version
+    return get("localStorage") || (m ? m[1] : "");
+  }
+  function work(j) {
+    if (j.kind === "out") { put("sessionStorage", "out"); if (j.old && get("localStorage") === j.old) put("localStorage", ""); }
+    else { put("sessionStorage", j.code); if (j.kind === "login" || !get("localStorage")) put("localStorage", j.code); }
+    document.cookie = KEY + "=; Max-Age=0; Path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
   }
   window.addEventListener("message", function (e) {
     if (e.source !== window.parent || !e.data || e.data.type !== "streamlit:render") return;
     var a = e.data.args || {};
-    if (a.job && a.job.n !== done) {
-      done = a.job.n;
-      try { a.job.code ? localStorage.setItem(KEY, a.job.code) : localStorage.removeItem(KEY); } catch (x) {}
-      cookie(a.job.code || "", a.job.code ? a.job.age : 0);
-    }
+    if (a.job && a.job.n !== done) { done = a.job.n; work(a.job); }
     if (a.ask && !asked) { asked = 1; send("streamlit:setComponentValue", { value: { code: read() } }); }
   });
   send("streamlit:componentReady", { apiVersion: 1 });

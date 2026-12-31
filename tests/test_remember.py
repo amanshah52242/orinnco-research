@@ -171,3 +171,9 @@ def test_two_tabs_can_hold_two_accounts(env):
     env.cookies["c"] = first
     new_visit(env)
     assert remember.restore() and env.state["sb_user"]["id"] == "u1"
+
+
+def test_the_browser_is_asked_only_after_the_page_is_known():
+    from pathlib import Path
+    app = (Path(__file__).resolve().parent.parent / "app.py").read_text(encoding="utf-8")
+    assert app.rindex("st.navigation(") < app.index("remember.render_browser()") < app.index("if remember.waiting()")

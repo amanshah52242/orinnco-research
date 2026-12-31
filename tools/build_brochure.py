@@ -131,15 +131,15 @@ def html():
   <table class="fields">
   <tr><td>Laboratory Tools</td><td>{n} machines and instruments with tests, results and a 3D practical</td></tr>
   <tr><td>Body Lens</td><td>Bones, organs and living processes in 3D, and a live camera skeleton</td></tr>
-  <tr><td>Daily Challenge &amp; Flashcards</td><td>5 new questions a day, cards for machines, bones and organs, a streak and badges</td></tr>
+  <tr><td>Daily Challenge &amp; Flashcards</td><td>5 new questions a day, study cards, a streak and badges</td></tr>
   <tr><td>Exam Prep &amp; Courses</td><td>Viva, timed exam, lab record and {len(COURSES)} certificate courses</td></tr>
   <tr><td>Education Hub</td><td>Subjects year by year, entrance exams, career paths and a 3D lab for each field</td></tr>
   <tr><td>Student Learning Hub</td><td>Glossary, practice sequences, quiz and lab calculators</td></tr>
-  <tr><td>Research tools</td><td>Researcher / College Student plan: papers, library, databases, DNA, RNA and protein analysis, BLAST and 3D structures</td></tr>
+  <tr><td>Research tools</td><td>Papers, databases, DNA, RNA and protein analysis, BLAST and 3D structures (Researcher / College Student plan)</td></tr>
   <tr><td>AI Research Assistant</td><td>Included in Researcher / College Student plan; ask scientific questions from any page</td></tr>
-  <tr><td>College dashboard</td><td>Students, homework, grades, activity, leaderboard, monthly report and practical attendance</td></tr>
+  <tr><td>College dashboard</td><td>Homework, grades, activity, monthly report and attendance</td></tr>
   <tr><td>Profile, support, ideas</td><td>Your certificates and data, help tickets, and a form to send your own idea</td></tr></table>
-  <h3 style="margin:24px 0 10px">Start in three steps</h3>
+  <h3 style="margin:14px 0 6px">Start in three steps</h3>
   <ol class="steps"><li><b>Create a free account</b>Sign up with email. Body Lens opens even without an account.</li><li><b>Pick what you need</b>Use the round buttons under the header, the menu, or the search box at the top.</li><li><b>Practise and save</b>Results, certificates and papers stay in your account.</li></ol>
 </section>
 

@@ -4,6 +4,7 @@ Run after changing core/labdata, core/exam_prep.viva_questions or the notes in d
     python tools/build_practice.py
 Everything is a static file: the page works on the student's phone and never asks the app server for anything."""
 import ast
+import hashlib
 import json
 import pathlib
 import random
@@ -139,6 +140,13 @@ def text():
     return json.dumps(data(), ensure_ascii=False, separators=(",", ":"))
 
 
+def stamped(html):
+    """The page asks for its files by version, so a phone never mixes an old page with new code."""
+    here = DOCS / "practice"
+    ver = hashlib.sha256(b"".join((here / n).read_bytes() for n in ("practice.js", "practice.css", "data.json")) + (DOCS / "pwa.js").read_bytes()).hexdigest()[:10]
+    return re.sub(r'((?:src|href)="(?:practice\.(?:js|css)|/pwa\.js))(?:\?v=\w+)?"', rf'\1?v={ver}"', html)
+
+
 def icons():
     from PIL import Image
     globe = Image.open(DOCS / "img" / "orinnco-globe.png").convert("RGBA")
@@ -153,6 +161,8 @@ def icons():
 if __name__ == "__main__":
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(text(), encoding="utf-8")
+    page = DOCS / "practice" / "index.html"
+    page.write_text(stamped(page.read_text(encoding="utf-8")), encoding="utf-8")
     if "--icons" in sys.argv:
         icons()
     d = json.loads(OUT.read_text(encoding="utf-8"))

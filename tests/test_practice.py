@@ -13,6 +13,8 @@ DOCS = ROOT / "docs"
 def test_published_questions_match_the_code():
     import build_practice as P
     assert P.OUT.read_text(encoding="utf-8") == P.text(), "run: python tools/build_practice.py"
+    page = (DOCS / "practice" / "index.html").read_text(encoding="utf-8")
+    assert page == P.stamped(page) and page.count("?v=") == 3, "run: python tools/build_practice.py"
 
 
 def test_questions_and_cards_are_complete():

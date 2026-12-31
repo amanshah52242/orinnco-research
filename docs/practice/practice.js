@@ -1,6 +1,7 @@
 // ORINNCO daily challenge and flashcards. Runs on the student's phone; progress is saved only in this browser.
 (function () {
   "use strict";
+  const VER = (document.currentScript.src.match(/\?v=\w+/) || [""])[0];   // page, code and questions always belong together
   const KEY = "orinnco-practice", PER_DAY = 5, GAPS = [0, 1, 3, 7, 16, 35], ROUND = 15;
   const EPOCH = Date.UTC(2027, 0, 1) / 864e5;
   const $ = id => document.getElementById(id);
@@ -262,7 +263,7 @@
   const net = () => { $("offline").hidden = navigator.onLine !== false; document.body.classList.toggle("nonet", navigator.onLine === false); };
   addEventListener("online", net); addEventListener("offline", net); net();
   function load() {
-    fetch("data.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { D = d; tab(now(), true); follow(); scrollTo(0, 0); })
+    fetch("data.json" + VER).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { D = d; tab(now(), true); follow(); scrollTo(0, 0); })
       .catch(() => put(now(), el("p", {}, t("fail")), el("div", { cls: "acts" }, btn("retry", load))));
   }
   const params = new URLSearchParams(location.search);

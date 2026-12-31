@@ -1,6 +1,6 @@
 // ORINNCO offline helper. The internet copy is always used first, so nobody gets an old page;
 // the copy kept on the phone is only used when there is no internet.
-const CACHE = "orinnco-2", LIBS = "orinnco-libs-1";
+const CACHE = "orinnco-3", LIBS = "orinnco-libs-1";
 const CORE = ["/practice/", "/practice/practice.js", "/practice/practice.css", "/practice/data.json", "/pwa.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png", "/favicon.svg", "/lab/sim/microscope.html", "/lab/sim/pcr.html",
   "/lab/extra.js", "/lab/parts.js", "/lab/lang.js", "/lab/hi.js"];
@@ -22,7 +22,7 @@ self.addEventListener("activate", e => {
 async function netFirst(req) {
   const c = await caches.open(CACHE), key = new URL(req.url).origin + new URL(req.url).pathname;
   try {
-    const r = await fetch(req);
+    const r = await fetch(req, { cache: "no-cache" });   // ask the website if it changed: an old page with new code would break
     if (r.status === 200) c.put(key, r.clone()).catch(() => {});
     return r;
   } catch (err) {

@@ -83,7 +83,7 @@ ol.steps{list-style:none;padding:0;margin:0;counter-reset:s}
 ol.steps li{counter-increment:s;padding-left:46px;position:relative;margin-bottom:16px}
 ol.steps li:before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;display:grid;place-items:center}
 ol.steps b{display:block}
-.fields td{padding:7px 12px;font-size:15px;vertical-align:top}.fields td:first-child{font-weight:700;width:36%}
+.fields td{padding:7px 12px;font-size:15px;vertical-align:top}.fields td:first-child{font-weight:700;width:36%}.tight td{padding:4px 12px}
 .end{background:var(--navy);color:#fff;border-radius:12px;padding:22px 24px;display:flex;gap:22px;align-items:center;margin-top:24px}
 .end img{width:118px;border-radius:8px}.end a{color:var(--sky)}.end p{margin:4px 0 0}
 @media (max-width:700px){
@@ -128,17 +128,17 @@ def html():
 <section class="page">
   <h2>Everything in one app</h2>
   <p class="lead">Open orinnco.com in the browser of any phone or laptop. Nothing to install.</p>
-  <table class="fields">
+  <table class="fields tight">
   <tr><td>Laboratory Tools</td><td>{n} machines and instruments with tests, results and a 3D practical</td></tr>
   <tr><td>Body Lens</td><td>Bones, organs and living processes in 3D, and a live camera skeleton</td></tr>
   <tr><td>Daily Challenge &amp; Flashcards</td><td>5 new questions a day, study cards, a streak and badges</td></tr>
   <tr><td>Exam Prep &amp; Courses</td><td>Viva, timed exam, lab record and {len(COURSES)} certificate courses</td></tr>
-  <tr><td>Education Hub</td><td>Subjects year by year, entrance exams, career paths and a 3D lab for each field</td></tr>
+  <tr><td>Education Hub</td><td>Subjects by year, entrance exams, careers and a 3D lab for each field</td></tr>
   <tr><td>Student Learning Hub</td><td>Glossary, practice sequences, quiz and lab calculators</td></tr>
   <tr><td>Research tools</td><td>Papers, databases, DNA, RNA and protein analysis, BLAST and 3D structures (Researcher / College Student plan)</td></tr>
   <tr><td>AI Research Assistant</td><td>Included in Researcher / College Student plan; ask scientific questions from any page</td></tr>
   <tr><td>College dashboard</td><td>Homework, grades, activity, monthly report and attendance</td></tr>
-  <tr><td>Profile, support, ideas</td><td>Your certificates and data, help tickets, and a form to send your own idea</td></tr></table>
+  <tr><td>Profile, support, ideas</td><td>Certificates, your data, help tickets and your own idea</td></tr></table>
   <h3 style="margin:14px 0 6px">Start in three steps</h3>
   <ol class="steps"><li><b>Create a free account</b>Sign up with email. Body Lens opens even without an account.</li><li><b>Pick what you need</b>Use the round buttons under the header, the menu, or the search box at the top.</li><li><b>Practise and save</b>Results, certificates and papers stay in your account.</li></ol>
 </section>
@@ -172,7 +172,7 @@ def html():
   <div class="panel"><h3>Student Learning Hub</h3><p style="margin:0">Glossary, practice sequences, quizzes, and calculators for dilution, molarity and primer Tm.</p></div>
   <div class="panel"><h3>Daily Challenge</h3><p style="margin:0">Free at <a href="/practice/">orinnco.com/practice</a>, with flashcards. Install it on the phone and it works without internet too.</p></div></div>
   <h2 style="margin-top:24px">Plans for one person</h2>
-  <table class="fields"><tr><td>Free</td><td>Body Lens, daily challenge and flashcards, literature search and library, DNA, RNA and basic protein tools, 3D microscope, calculators, and some lab credits every month (1 credit is 1 test or 1 practical)</td></tr>
+  <table class="fields tight"><tr><td>Free</td><td>Body Lens, daily challenge and flashcards, literature search and library, DNA, RNA and basic protein tools, 3D microscope, calculators, and some lab credits every month (1 credit is 1 test or 1 practical)</td></tr>
   <tr><td>Student, {rs(billing.PLANS["student_year"]["price"])} a year</td><td>All {n} machines without limits, guided 3D labs, Education Hub, Student Learning Hub, Body Lens and certificates. Advanced research tools and AI Research Assistant are exclusive to Researcher / College Student.</td></tr>
   <tr><td>Researcher / College Student, {rs(billing.PLANS["researcher_year"]["price"])} a year</td><td>Everything in Student plus Literature Search, Research Library, DNA/RNA and protein analysis, BLAST, databases, project workspace and AI Research Assistant.</td></tr></table>
 </section>

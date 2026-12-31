@@ -47,7 +47,7 @@ TOOL_GROUPS = [
          ("page", "education_hub.py"), True),
         ("bodylens", "🦴", "Body Lens", "Every bone and organ in 3D, live heart and hormones, and a camera that shows the skeleton.",
          ("action", "bodylens"), False),
-        ("practice", "🔥", "Daily Challenge & Flashcards", "5 new questions a day, flashcards, a streak and badges. Works without internet too.",
+        ("practice", "📲", "ORINNCO Phone App", "Premium: daily challenge, flashcards, 3D practicals and calculators on your phone, also without internet.",
          ("action", "practice"), False),
         ("student", "🎓", "Student Learning Hub", "Glossary, practice sequences, quizzes and calculators.",
          ("page", "student_hub.py"), False),

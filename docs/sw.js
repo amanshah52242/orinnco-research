@@ -1,6 +1,6 @@
 // ORINNCO offline helper. The internet copy is always used first, so nobody gets an old page;
 // the copy kept on the phone is only used when there is no internet.
-const CACHE = "orinnco-3", LIBS = "orinnco-libs-1";
+const CACHE = "orinnco-4", LIBS = "orinnco-libs-1";
 const CORE = ["/practice/", "/practice/practice.js", "/practice/practice.css", "/practice/data.json", "/pwa.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png", "/favicon.svg", "/lab/sim/microscope.html", "/lab/sim/pcr.html",
   "/lab/extra.js", "/lab/parts.js", "/lab/lang.js", "/lab/hi.js"];

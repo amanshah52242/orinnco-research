@@ -129,6 +129,7 @@ COOKIES = f"""
 #### What we use
 - **Essential cookies / session storage:** needed to keep you logged in and to run the website. These are set by Streamlit and Supabase.
 - **Keep me logged in (optional):** if you tick this box when you sign in, one cookie with a random code keeps you logged in on that device for 5 days. It does not contain your password. Log out to remove it.
+- **ORINNCO phone app (premium):** your app code, a random number for that phone and your practice progress are kept on the phone. The random number (as a hash) and the last time it was used are kept with your account, so one code works on at most 3 devices.
 - **No advertising cookies.** We do not use tracking or ad cookies.
 
 #### Hosting provider

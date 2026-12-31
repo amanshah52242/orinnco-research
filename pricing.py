@@ -156,6 +156,7 @@ with tab_plans:
         st.markdown("- **All 182 lab machines without limits**: tests and hands-on practicals\n"
                     "- Every 3D lab with the guided tutor\n- Education Hub, Student Learning Hub, Body Lens and Exam Prep\n"
                     "- **Completion certificates (PDF)** with a verify ID\n"
+                    "- 📲 **ORINNCO phone app**: daily challenge, flashcards and 3D practicals, also without internet\n"
                     "- Advanced research and bioinformatics tools and AI Research Assistant are exclusive to Researcher / College Student")
     with cards[2].container(border=True):
         st.subheader("Researcher / College Student 🔬")
@@ -164,7 +165,7 @@ with tab_plans:
                     "- Literature Search, Research Library, Scientific Fields and Scientific Explorer\n"
                     "- DNA & RNA Analyzer, Protein Sequence, Amino Acid and all protein structure tools\n"
                     "- BLAST Explorer, Biological Database Explorer and Research Project Workspace\n"
-                    "- **AI Research Assistant included**")
+                    "- **AI Research Assistant included**\n- 📲 **ORINNCO phone app** included")
 
     with st.container(border=True):
         a, b = st.columns([3, 1], vertical_alignment="center")

@@ -35,8 +35,7 @@ TOOL_LOCATION = {
     "Literature Search": "section:Literature Search",
     "Biological Database Explorer": "section:Biological Database Explorer",
     "Research Project Workspace": "app_pages/Research_Project_Workspace.py",
-    "Daily Challenge & Flashcards": "https://orinnco.com/practice/",
-    "Install ORINNCO on your phone": "https://orinnco.com/practice/",
+    "ORINNCO phone app (premium)": "https://orinnco.com/practice/",
     "Share a certificate": "pricing.py",
     "College report & attendance": "institutional.py",
 }
@@ -242,42 +241,24 @@ GUIDES = {
             "Title और content के साथ research notes जोड़ें। सभी notes कभी भी CSV में डाउनलोड करें।",
         ],
     },
-    "Daily Challenge & Flashcards": {
-        "what": {"English": "Five new questions a day and flashcards for lab machines, bones and organs.",
-                 "हिन्दी (Hindi)": "हर दिन 5 नए सवाल, और लैब मशीनों, हड्डियों और अंगों के फ्लैशकार्ड।"},
+    "ORINNCO phone app (premium)": {
+        "what": {"English": "ORINNCO on your home screen: daily challenge, flashcards, 3D practicals, calculators and more. For premium members.",
+                 "हिन्दी (Hindi)": "होम स्क्रीन पर ORINNCO: दैनिक चैलेंज, फ्लैशकार्ड, 3D प्रैक्टिकल, कैलकुलेटर। प्रीमियम सदस्यों के लिए।"},
         "English": [
-            "Open orinnco.com/practice, or press 🔥 Daily challenge at the bottom of any page.",
-            "Press Start and answer the 5 questions. The right answer is shown after each one.",
-            "Come back every day to keep your 🔥 streak and earn badges.",
-            "In Flashcards, choose a set and tap a card to see the answer. Press I know it, or Not yet to see it again soon.",
-            "Progress is saved in that browser only. Clearing the browser removes it.",
+            "Sign in to ORINNCO with your premium or college account and open ☰ Menu → 📲 ORINNCO phone app.",
+            "On your phone, press Open the app on this phone. On a computer, scan the picture with your phone.",
+            "Press Install app. On iPhone, use Safari: Share, then Add to Home Screen.",
+            "If the app asks for a code, type the one shown in ORINNCO. It works on up to 3 phones or browsers.",
+            "The challenge, flashcards, calculators, glossary, 3D microscope and 3D PCR also work without internet. "
+            "Go online at least once a week so the app can check your plan.",
+            "Progress is saved on that phone only. When your plan ends, the app closes; renew to open it again.",
         ],
         "हिन्दी (Hindi)": [
-            "orinnco.com/practice खोलें, या किसी भी पेज के नीचे 🔥 Daily challenge दबाएँ।",
-            "Start दबाकर 5 सवालों के जवाब दें। हर सवाल के बाद सही जवाब दिखता है।",
-            "🔥 स्ट्रीक और बैज के लिए रोज़ आएँ।",
-            "Flashcards में सेट चुनें और जवाब देखने के लिए कार्ड पर टैप करें।",
-            "प्रगति सिर्फ़ उसी ब्राउज़र में रहती है।",
-        ],
-    },
-    "Install ORINNCO on your phone": {
-        "what": {"English": "Puts an ORINNCO icon on your home screen. Practice pages then open without internet too.",
-                 "हिन्दी (Hindi)": "होम स्क्रीन पर ORINNCO का आइकन लगाता है। प्रैक्टिस पेज बिना इंटरनेट भी खुलते हैं।"},
-        "English": [
-            "On the phone, open orinnco.com/practice in Chrome (Android) or Safari (iPhone).",
-            "Android: press Install app. iPhone: press Share, then Add to Home Screen.",
-            "Open ORINNCO from the new icon. The menu at the bottom has Home, Challenge, Cards, Tools and Me.",
-            "Home also opens Body Lens, the 3D practicals, and your account pages such as the virtual lab and certificates.",
-            "Without internet you can use the daily challenge, flashcards, calculators, glossary, machine notes, the 3D microscope and the 3D PCR. "
-            "Body Lens works for the parts you have already opened with internet.",
-            "Signing in, the other lab machines, results and payments need internet.",
-        ],
-        "हिन्दी (Hindi)": [
-            "फ़ोन पर Chrome (Android) या Safari (iPhone) में orinnco.com/practice खोलें।",
-            "Android: Install app दबाएँ। iPhone: Share, फिर Add to Home Screen दबाएँ।",
-            "नए आइकन से ORINNCO खोलें।",
-            "बिना इंटरनेट: दैनिक चैलेंज, फ्लैशकार्ड, 3D माइक्रोस्कोप और 3D PCR।",
-            "लॉगिन, बाकी मशीनें, रिज़ल्ट और पेमेंट के लिए इंटरनेट चाहिए।",
+            "प्रीमियम या कॉलेज अकाउंट से साइन इन करें और ☰ Menu → 📲 ORINNCO phone app खोलें।",
+            "फ़ोन पर Open the app on this phone दबाएँ। कंप्यूटर पर हों तो फ़ोन से चित्र स्कैन करें।",
+            "Install app दबाएँ। iPhone पर Safari में Share, फिर Add to Home Screen।",
+            "ऐप कोड माँगे तो ORINNCO में दिखा कोड लिखें। यह 3 फ़ोन या ब्राउज़र तक चलता है।",
+            "हफ़्ते में एक बार इंटरनेट चालू करें, ताकि ऐप आपका प्लान जाँच सके।",
         ],
     },
     "Share a certificate": {

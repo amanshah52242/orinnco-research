@@ -3,20 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Daily lab challenge and flashcards, free | ORINNCO</title>
-<meta name="description" content="Five new lab and anatomy questions every day, and free flashcards for 182 lab machines, bones and organs. Keep a streak, earn badges, and use it without internet.">
+<title>ORINNCO phone app for premium members</title>
+<meta name="description" content="The ORINNCO phone app: daily lab challenge, flashcards, 3D practicals, calculators and Body Lens. For premium and college members.">
 <link rel="canonical" href="https://orinnco.com/practice/">
 <meta name="theme-color" content="#0b1022">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ORINNCO">
-<meta property="og:title" content="ORINNCO daily lab challenge">
-<meta property="og:description" content="Five questions a day on lab machines and the human body. Free, no sign-up.">
+<meta property="og:title" content="ORINNCO phone app">
+<meta property="og:description" content="Daily challenge, flashcards and 3D practicals on your phone. For premium members.">
 <meta property="og:url" content="https://orinnco.com/practice/">
 <meta property="og:image" content="https://orinnco.com/img/og-image.jpg">
-<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icons/apple-180.png">
-<link rel="stylesheet" href="practice.css?v=65e4663bcc">
+<link rel="stylesheet" href="practice.css?v=cafa3efe7a">
 </head>
 <body>
 <header><a class="logo" href="#home">ORINNCO</a><span></span><button class="chip" data-install hidden data-t="install">Install app</button><button class="chip" id="lang" aria-label="Language">हिंदी</button></header>
@@ -24,13 +23,22 @@
 <p class="tip" id="howinstall" hidden data-t="how">To install: press Install app above. If you do not see it, open the browser menu (⋮) and choose "Install app" or "Add to Home screen". On iPhone, use Share in Safari.</p>
 <p class="tip" id="offline" role="status" hidden data-t="off">No internet. Everything under "Works on this phone" still opens.</p>
 <main>
+  <section id="lock" hidden>
+    <h1 data-t="lockT">The ORINNCO app is for premium members</h1>
+    <p id="lockwhy" class="no" role="alert" hidden></p>
+    <p data-t="lockX">It comes with every paid plan and with college plans.</p>
+    <form class="box" id="codeform"><label><span data-t="codeL">Your app code</span><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX"></label><button class="btn" data-t="codeB">Open the app</button></form>
+    <h2 data-t="getT">Where is my code?</h2>
+    <p data-t="getX">Sign in to ORINNCO, open the ☰ menu and press "ORINNCO phone app". Your code is there.</p>
+    <div class="acts"><a class="btn line" id="getcode" href="/login/" data-t="getB">Sign in and get my code</a><a class="btn line" href="/plans/" data-t="buyB">See the plans</a></div>
+  </section>
   <section id="home" role="tabpanel" aria-labelledby="t-home"><p class="muted">Loading ORINNCO…</p></section>
   <section id="today" role="tabpanel" aria-labelledby="t-today" hidden></section>
   <section id="cards" role="tabpanel" aria-labelledby="t-cards" hidden></section>
   <section id="tools" role="tabpanel" aria-labelledby="t-tools" hidden></section>
   <section id="me" role="tabpanel" aria-labelledby="t-me" hidden></section>
 </main>
-<nav role="tablist" aria-label="ORINNCO">
+<nav role="tablist" hidden aria-label="ORINNCO">
   <button role="tab" id="t-home" aria-controls="home"><i aria-hidden="true">🏠</i><span data-t="home">Home</span></button>
   <button role="tab" id="t-today" aria-controls="today"><i aria-hidden="true">🔥</i><span data-t="today">Challenge</span></button>
   <button role="tab" id="t-cards" aria-controls="cards"><i aria-hidden="true">🧠</i><span data-t="cards">Cards</span></button>
@@ -39,7 +47,7 @@
 </nav>
 <div id="viewer" role="dialog" aria-modal="true" aria-label="3D practical" hidden><div class="vbar"><button type="button" class="chip" id="vback">← <span data-t="backb">Back</span></button><b id="vname"></b></div></div>
 <noscript><p style="padding:20px">This page needs JavaScript.</p></noscript>
-<script src="/pwa.js?v=65e4663bcc"></script>
-<script src="practice.js?v=65e4663bcc"></script>
+<script src="/pwa.js?v=cafa3efe7a"></script>
+<script src="practice.js?v=cafa3efe7a"></script>
 </body>
 </html>

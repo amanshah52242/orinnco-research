@@ -105,11 +105,8 @@ def test_menu_has_the_new_features():
         at.session_state["role"] = role
         at.run()
         assert not at.exception
-        links = {e.proto.label: e.proto.url for e in at.get("link_button")}
-        assert links["🔥 Daily challenge"] == "https://orinnco.com/practice/#today" and "🧠 Flashcards" in links
-        assert "📲 Install ORINNCO on phone" in links
         keys = {b.key for b in at.button}
-        assert "menu_certs" in keys and ("menu_report" in keys) is (role in ("admin", "owner"))   # students never see the report
+        assert "menu_app" in keys and "menu_certs" in keys and ("menu_report" in keys) is (role in ("admin", "owner"))   # students never see the report
 
 
 def test_installed_app_uses_the_same_servers_and_real_addresses():
@@ -123,3 +120,46 @@ def test_installed_app_uses_the_same_servers_and_real_addresses():
         assert not name or f'url_path="{name}"' in app or (ROOT / f"{name}.py").exists() or (ROOT / "app_pages" / f"{name}.py").exists(), path
     for path in re.findall(r'\], "(/[a-z]+/)', js):
         assert (DOCS / path.strip("/") / "index.html").exists(), path
+
+
+def test_app_code_is_for_premium_members_only(monkeypatch):
+    import pytest
+    import streamlit as st
+    from core import billing, practice_link as A
+    saved, removed = {}, []
+
+    class Table:
+        def __init__(self, name): self.name, self.op = name, None
+        def select(self, *_a): self.op = "select"; return self
+        def upsert(self, row, **_k): saved.update(row); return self
+        def delete(self): removed.append(self.name); return self
+        def eq(self, *_a): return self
+        def limit(self, _n): return self
+        def execute(self):
+            rows = [{k: saved[k] for k in ("version", "code_hash", "staff")}] if self.op == "select" and saved else []
+            return type("R", (), {"data": rows})()
+    monkeypatch.setattr(billing, "service_client", lambda: type("C", (), {"table": staticmethod(Table)})())
+    monkeypatch.setattr(billing, "_secret", lambda *_a: "server-secret")
+    monkeypatch.setattr(billing, "has_college_access", lambda: False)
+    monkeypatch.setattr(billing, "_is_admin_user", lambda: False)
+    monkeypatch.setattr(st, "session_state", {"sb_user": {"id": "u1"}})
+    monkeypatch.setattr(billing, "has_paid_plan", lambda row=None: False)
+    with pytest.raises(PermissionError):
+        A.my_code()
+    assert not saved
+    monkeypatch.setattr(billing, "has_paid_plan", lambda row=None: True)
+    code = A.my_code()
+    assert re.fullmatch(r"[A-HJ-NP-Z2-9]{12}", code) and A.my_code() == code and saved["code_hash"] == A.code_hash(code)
+    assert code not in str(saved) and not removed            # only the hash is stored
+    assert A.my_code(new=True) != code and removed == ["app_devices"]
+    assert A.make_code("server-secret", "u2", 1) != code
+
+
+def test_only_members_can_install_and_nothing_says_free():
+    for f in ("index.html", "body/index.html", "about/index.html", "practice/index.html"):
+        assert 'rel="manifest"' not in (DOCS / f).read_text(encoding="utf-8"), f
+    page = (DOCS / "practice" / "index.html").read_text(encoding="utf-8")
+    assert '<section id="lock" hidden>' in page and "free" not in page.lower()
+    js = (DOCS / "practice" / "practice.js").read_text(encoding="utf-8")
+    assert "orinnco_app_open" in js and "service_role" not in js and "sb_secret" not in js
+    assert "orinnco-pass" in (DOCS / "pwa.js").read_text(encoding="utf-8")

@@ -132,7 +132,7 @@ def html():
   <table class="fields tight">
   <tr><td>Laboratory Tools</td><td>{n} machines and instruments with tests, results and a 3D practical</td></tr>
   <tr><td>Body Lens</td><td>Bones, organs and living processes in 3D, and a live camera skeleton</td></tr>
-  <tr><td>Daily Challenge &amp; Flashcards</td><td>5 new questions a day, study cards, a streak and badges</td></tr>
+  <tr><td>Phone app</td><td>For premium members: daily challenge, study cards and 3D practicals</td></tr>
   <tr><td>Exam Prep &amp; Courses</td><td>Viva, timed exam, lab record and {len(COURSES)} certificate courses</td></tr>
   <tr><td>Education Hub</td><td>Subjects by year, entrance exams, careers and a 3D lab for each field</td></tr>
   <tr><td>Student Learning Hub</td><td>Glossary, practice sequences, quiz and lab calculators</td></tr>
@@ -171,10 +171,10 @@ def html():
   <div><h3>Certificates</h3><ul><li>Skill certificate from 80% in the exam</li><li>{len(COURSES)} certificate courses, including one for every machine</li><li>PDF with a QR code and an ID</li><li>Check any ID on <a href="/verify/">orinnco.com/verify</a></li><li>Share on WhatsApp or LinkedIn</li></ul></div></div>
   <div class="three" style="margin-top:18px"><div class="panel"><h3>Education Hub</h3><p style="margin:0">Subjects by year, entrance exams, free resources and a virtual lab for your field.</p></div>
   <div class="panel"><h3>Student Learning Hub</h3><p style="margin:0">Glossary, practice sequences, quizzes and lab calculators.</p></div>
-  <div class="panel"><h3>Daily Challenge</h3><p style="margin:0">Free at <a href="/practice/">orinnco.com/practice</a>, with flashcards. Install it to use it without internet.</p></div></div>
+  <div class="panel"><h3>Phone app</h3><p style="margin:0">For premium and college members. Daily challenge, flashcards and 3D practicals, also without internet.</p></div></div>
   <h2 style="margin-top:14px">Plans for one person</h2>
-  <table class="fields tight"><tr><td>Free</td><td>Body Lens, daily challenge and flashcards, literature search and library, DNA, RNA and basic protein tools, 3D microscope, calculators, and some lab credits every month (1 credit is 1 test or 1 practical)</td></tr>
-  <tr><td>Student, {rs(billing.PLANS["student_year"]["price"])} a year</td><td>All {n} machines without limits, guided 3D labs, Education Hub, Student Learning Hub, Body Lens and certificates. Advanced research tools and AI Research Assistant are exclusive to Researcher / College Student.</td></tr>
+  <table class="fields tight"><tr><td>Free</td><td>Body Lens, literature search and library, DNA, RNA and basic protein tools, 3D microscope, calculators, and some lab credits every month (1 credit is 1 test or 1 practical)</td></tr>
+  <tr><td>Student, {rs(billing.PLANS["student_year"]["price"])} a year</td><td>All {n} machines without limits, guided 3D labs, Education Hub, Student Learning Hub, Body Lens, phone app and certificates. Advanced research tools and AI Research Assistant are exclusive to Researcher / College Student.</td></tr>
   <tr><td>Researcher / College Student, {rs(billing.PLANS["researcher_year"]["price"])} a year</td><td>Everything in Student plus Literature Search, Research Library, DNA/RNA and protein analysis, BLAST, databases, project workspace and AI Research Assistant.</td></tr></table>
 </section>
 

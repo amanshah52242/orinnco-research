@@ -39,7 +39,7 @@ def render_footer(legal_page):
             if st.button(doc, key=f"footer_legal_{i}", type="tertiary"):
                 st.session_state["legal_doc"] = doc
                 st.switch_page(legal_page)
-        st.link_button("🔥 Daily challenge", "https://orinnco.com/practice/", type="tertiary")
+        st.link_button("📲 Phone app", "https://orinnco.com/practice/", type="tertiary")
         st.link_button("📘 Brochure", "https://orinnco.com/brochure/", type="tertiary")
 
 
@@ -49,8 +49,6 @@ FEATURE_SHORTCUT_CSS = """
 .st-key-orinnco_login_anatomy { margin: 10px 0 14px; padding: 0; }
 .st-key-orinnco_login_anatomy [data-testid="stHorizontalBlock"] { justify-content: center !important; }
 .st-key-orinnco_login_anatomy [data-testid="column"] { max-width: 280px !important; flex: 0 1 280px !important; }
-.st-key-orinnco_login_anatomy [data-testid="stLinkButton"] a { min-height: 42px !important; border-radius: 999px !important;
-    background: linear-gradient(100deg, #c2410c, #a21caf) !important; color: #fff !important; border: 1px solid rgba(253,186,116,.5) !important; }
 .st-key-orinnco_header_tools [data-testid="stHorizontalBlock"] { gap: 12px !important; align-items: center !important; }
 .st-key-orinnco_header_tools [data-testid="column"] { min-width: 0 !important; }
 .st-key-orinnco_header_tools button {
@@ -88,9 +86,7 @@ def render_feature_shortcuts(logged_in=True):
                 render_exam_prep_button()
         else:
             with st.container(key="orinnco_login_anatomy"):
-                _, left, right, _ = st.columns([1, 2, 2, 1])
-                with left:
+                _, center, _ = st.columns([1, 1, 1])
+                with center:
                     from core.body_lens import render_button as render_body_lens_button
                     render_body_lens_button()
-                right.link_button("🔥 Daily Challenge & Flashcards", "https://orinnco.com/practice/", width="stretch",
-                                  help="5 new questions every day and flashcards. Free, no sign-up")

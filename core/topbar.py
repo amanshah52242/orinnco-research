@@ -412,13 +412,11 @@ def menu_panel(is_admin, college_role=None):
         if st.button("🧰 All tools (Dashboard)", key="menu_home", width="stretch", type="primary"):
             open_target(("page", HOME))
 
-        from core.practice_link import URL as PRACTICE
-        st.caption("🔥 DAILY PRACTICE")
-        for label, part, text in (("🔥 Daily challenge", "#today", "5 new questions every day. Keep your streak."),
-                                  ("🧠 Flashcards", "#cards", "Lab machines, bones and organs"),
-                                  ("🏅 My streak & badges", "#me", "Your progress in this browser"),
-                                  ("📲 Install ORINNCO on phone", "?install=1#today", "Puts ORINNCO on your home screen")):
-            st.link_button(label, PRACTICE + part, width="stretch", help=text)
+        from core.practice_link import is_member
+        st.caption("📲 PHONE APP & CERTIFICATES")
+        if st.button("📲 ORINNCO phone app" + ("" if is_member() else " 🔒"), key="menu_app", width="stretch",
+                     help="For premium members: daily challenge, flashcards, 3D practicals, calculators"):
+            open_target(("action", "practice"))
         if st.button("💬 My certificates & share", key="menu_certs", width="stretch", help="Download, or share on WhatsApp and LinkedIn"):
             open_target(("address", ("pricing.py", {"tab": "mine"})))
         if college_role in ("owner", "admin"):

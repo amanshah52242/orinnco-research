@@ -1,6 +1,7 @@
 // Makes orinnco.com installable. Buttons with data-install appear only where installing is possible.
 (function () {
-  if ("serviceWorker" in navigator && location.protocol === "https:" || location.hostname === "localhost")
+  var member = false; try { member = !!localStorage.getItem("orinnco-pass"); } catch (e) {}   // the app is for premium members
+  if (member && "serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost"))
     addEventListener("load", function () { navigator.serviceWorker && navigator.serviceWorker.register("/sw.js").catch(function () {}); });
   var ask = null, ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;

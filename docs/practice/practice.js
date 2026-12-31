@@ -8,6 +8,11 @@
   const T = {
     install: ["Install app", "ऐप इंस्टॉल करें"], iostip: ['On iPhone or iPad: press Share, then "Add to Home Screen".', 'iPhone या iPad पर: Share दबाएँ, फिर "Add to Home Screen" चुनें।'],
     how: ['To install: press Install app above. If you do not see it, open the browser menu (⋮) and choose "Install app" or "Add to Home screen". On iPhone, use Share in Safari.', 'इंस्टॉल के लिए ऊपर "ऐप इंस्टॉल करें" दबाएँ। न दिखे तो ब्राउज़र का मेनू (⋮) खोलकर "Install app" या "Add to Home screen" चुनें। iPhone पर Safari में Share दबाएँ।'],
+    lockT: ["The ORINNCO app is for premium members", "ORINNCO ऐप प्रीमियम सदस्यों के लिए है"], lockX: ["It comes with every paid plan and with college plans.", "यह हर पेड प्लान और कॉलेज प्लान के साथ मिलता है।"],
+    codeL: ["Your app code", "आपका ऐप कोड"], codeB: ["Open the app", "ऐप खोलें"], getT: ["Where is my code?", "मेरा कोड कहाँ है?"], getX: ['Sign in to ORINNCO, open the ☰ menu and press "ORINNCO phone app". Your code is there.', 'ORINNCO में साइन इन करें, ☰ मेनू खोलें और "ORINNCO phone app" दबाएँ। कोड वहीं है।'],
+    getB: ["Sign in and get my code", "साइन इन करके कोड लें"], buyB: ["See the plans", "प्लान देखें"], wait: ["Checking your code…", "कोड जाँच रहे हैं…"],
+    no_code: ["This code is not right. Check it in ORINNCO and try again.", "यह कोड सही नहीं है। ORINNCO में देखकर फिर लिखें।"], no_plan: ["Your premium plan has ended. Renew it to open the app again.", "आपका प्रीमियम प्लान खत्म हो गया है। ऐप खोलने के लिए रिन्यू करें।"],
+    no_devices: ['This code is already used on 3 devices. In ORINNCO, press "New code" to start again.', 'यह कोड 3 डिवाइस पर चल रहा है। ORINNCO में "New code" दबाएँ।'], no_net: ["Could not check your plan. Turn on the internet and try again.", "प्लान की जाँच नहीं हो पाई। इंटरनेट चालू करके फिर कोशिश करें।"],
     home: ["Home", "होम"], today: ["Challenge", "चैलेंज"], cards: ["Cards", "कार्ड"], tools: ["Tools", "टूल"], me: ["Me", "मैं"], mine: ["My progress", "मेरी प्रगति"], backb: ["Back", "वापस"],
     off: ['No internet. Everything under "Works on this phone" still opens.', 'इंटरनेट नहीं है। "इसी फ़ोन पर चलता है" वाली चीज़ें फिर भी खुलेंगी।'],
     hPhone: ["Works on this phone", "इसी फ़ोन पर चलता है"], hAcc: ["With your ORINNCO account", "आपके ORINNCO अकाउंट के साथ"], hAccT: ["These need internet. Sign in once and they open directly.", "इनके लिए इंटरनेट चाहिए। एक बार साइन इन करें।"],
@@ -256,10 +261,9 @@
   const now = () => TABS.find(x => !$(x).hidden) || "home";
   TABS.forEach((x, i) => { $("t-" + x).addEventListener("click", () => tab(x)); $("t-" + x).addEventListener("keydown", e => { const m = { ArrowRight: 1, ArrowLeft: TABS.length - 1 }[e.key]; if (m) { const y = TABS[(i + m) % TABS.length]; tab(y); $("t-" + y).focus(); } }); });
   function labels() { document.documentElement.lang = S.lang ? "hi" : "en"; document.querySelectorAll("[data-t]").forEach(e => { e.textContent = t(e.dataset.t); }); $("lang").textContent = S.lang ? "English" : "हिंदी"; }
-  $("lang").addEventListener("click", () => { S.lang = S.lang ? 0 : 1; save(); labels(); tab(now(), true); });
-  addEventListener("popstate", follow);
+  $("lang").addEventListener("click", () => { S.lang = S.lang ? 0 : 1; save(); labels(); if (opened) tab(now(), true); else if ($("lockwhy").dataset.why) $("lockwhy").textContent = t("no_" + $("lockwhy").dataset.why); });
   let seen = dayNo();   // the installed app may stay open past midnight
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && seen !== dayNo()) { seen = dayNo(); tab(now(), true); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && seen !== dayNo()) { seen = dayNo(); if (opened) tab(now(), true); } });
   const net = () => { $("offline").hidden = navigator.onLine !== false; document.body.classList.toggle("nonet", navigator.onLine === false); };
   addEventListener("online", net); addEventListener("offline", net); net();
   function load() {
@@ -268,7 +272,51 @@
   }
   const params = new URLSearchParams(location.search);
   if (params.has("from")) try { sessionStorage.setItem("orn-app-mode", "1"); } catch (e) {}
-  if (params.has("install") && !matchMedia("(display-mode: standalone)").matches) $("howinstall").hidden = false;
+
+  // ---- premium members only. The phone asks the database at most once a day; without internet it may wait a week.
+  const ASK = "https://mhwfwbvxkydnxeipzvpb.supabase.co/rest/v1/rpc/orinnco_app_open", PUBLIC_KEY = "sb_publishable_UEQbOVaoUZTXWG9RGzc-hw_Th1pHPWz";
+  const PASS = "orinnco-pass", DAY = 864e5;
+  let pass = null, opened = false;
+  try { pass = JSON.parse(localStorage.getItem(PASS)); } catch (e) {}
+  const keep = p => { pass = p; try { p ? localStorage.setItem(PASS, JSON.stringify(p)) : localStorage.removeItem(PASS); } catch (e) {} };
+  const good = (p, days) => !!p && Date.now() - p.seen < days * DAY && Date.now() > p.seen - DAY && (!p.until || Date.parse(p.until) > Date.now());
+  const device = () => { let d = ""; try { d = localStorage.getItem("orinnco-device") || ""; } catch (e) {} if (!d) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join(""); try { localStorage.setItem("orinnco-device", d); } catch (e) {} } return d; };
+  async function ask(code) {
+    const r = await fetch(ASK, { method: "POST", headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_code: code, p_device: device() }) });
+    if (!r.ok) throw 0;
+    return r.json();
+  }
+  function lock(why) {
+    opened = false; showView(); $("lock").hidden = false; document.querySelector("nav").hidden = true; $("howinstall").hidden = true; TABS.forEach(x => { $(x).hidden = true; });
+    $("lockwhy").hidden = !why; $("lockwhy").textContent = why ? t("no_" + why) : ""; $("lockwhy").dataset.why = why || "";
+  }
+  function open() {
+    if (opened) return; opened = true;
+    $("lock").hidden = true; document.querySelector("nav").hidden = false;
+    if (!document.querySelector("link[rel=manifest]")) document.head.append(el("link", { rel: "manifest", href: "/manifest.webmanifest" }));   // only a member can install it
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if (params.has("install") && !matchMedia("(display-mode: standalone)").matches) $("howinstall").hidden = false;
+    tab(location.hash.slice(1), true); load(); pickServer();
+  }
+  async function enter(code) {
+    code = code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code.length !== 12) return lock("code");
+    $("lockwhy").hidden = false; $("lockwhy").textContent = t("wait");
+    try { const a = await ask(code); if (!a.ok) { keep(null); return lock(a.why); } keep({ code, seen: Date.now(), until: a.until }); open(); }
+    catch (e) { lock("net"); }
+  }
+  async function recheck() {   // while the app is open: close it when the plan has ended, stay open when there is no internet
+    try { const a = await ask(pass.code); if (a.ok) keep({ code: pass.code, seen: Date.now(), until: a.until }); else { keep(null); lock(a.why); } } catch (e) {}
+  }
+  $("codeform").addEventListener("submit", e => { e.preventDefault(); enter($("code").value); });
+  addEventListener("popstate", () => { if (opened) follow(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden || !opened || good(pass, 1)) return; if (good(pass, 7)) recheck(); else { lock(); enter(pass.code); } });
   history.scrollRestoration = "manual"; addEventListener("load", () => scrollTo(0, 0));   // #cards is a tab, not a place to jump to
-  labels(); tab(location.hash.slice(1), true); load(); pickServer();
+  labels();
+  const given = (location.hash.match(/^#code=([\w-]+)/) || [])[1];
+  if (given) { history.replaceState(null, "", location.pathname + location.search); lock(); enter(given); }
+  else if (good(pass, 1)) open();
+  else if (good(pass, 7)) { open(); recheck(); }
+  else if (pass) { lock(); enter(pass.code); }
+  else lock();
 })();

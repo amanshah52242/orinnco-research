@@ -55,7 +55,6 @@ def page(title, description, path, body, canonical=True, jsonld=None, active="")
 <meta property="og:url" content="{SITE + path}">
 <meta property="og:image" content="{SITE}/img/og-image.jpg">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="manifest" href="/manifest.webmanifest">
 <script defer src="/pwa.js"></script>
 <link rel="stylesheet" href="/site.css">{ld}
 </head>
@@ -63,7 +62,7 @@ def page(title, description, path, body, canonical=True, jsonld=None, active="")
 <header>
   <div class="wrap nav">
     <a class="logo" href="/" aria-label="ORINNCO home">ORINNCO</a>
-    <nav aria-label="Main">{nav("/machines/", "Lab machines")}{nav("/courses/", "Certificate courses")}{nav("/practice/", "Daily challenge")}{nav("/verify/", "Verify a certificate")}{nav("/about/", "About")}</nav>
+    <nav aria-label="Main">{nav("/machines/", "Lab machines")}{nav("/courses/", "Certificate courses")}{nav("/practice/", "Phone app")}{nav("/verify/", "Verify a certificate")}{nav("/about/", "About")}</nav>
     <a class="btn sm ghost" href="/login/">Log in</a><a class="btn sm" href="/signup/">Sign up free</a>
   </div>
 </header>
@@ -76,7 +75,7 @@ def page(title, description, path, body, canonical=True, jsonld=None, active="")
   <div class="wrap">
     <div><strong style="color:var(--text);letter-spacing:.2em">ORINNCO</strong><br>Gorakhpur, Uttar Pradesh, India<br>
       <a href="mailto:{L.CONTACT_EMAIL}">{L.CONTACT_EMAIL}</a></div>
-    <div><a href="/machines/">All {N_MACHINES} lab machines</a><a href="/courses/">Certificate courses</a><a href="/practice/">Daily challenge</a><br>
+    <div><a href="/machines/">All {N_MACHINES} lab machines</a><a href="/courses/">Certificate courses</a><a href="/practice/">Phone app</a><br>
       <a href="/about/">About ORINNCO</a><a href="/legal/#privacy">Privacy</a><a href="/legal/#terms">Terms</a><a href="/legal/#refund">Refunds</a><a href="/brochure/">Brochure</a><a href="/legal/#contact">Contact</a></div>
     <div>&copy; {dt.date.today().year} ORINNCO</div>
   </div>
@@ -305,8 +304,8 @@ def build_about():
     body = f"""<h1>About ORINNCO</h1>
 <p>ORINNCO is an online 3D virtual lab for life-science students. It has <a href="/machines/">{N_MACHINES} lab machines,
 instruments and glassware</a>, a hands-on practical for every machine with a tutor that checks each step, and
-<a href="/courses/">{n_courses} certificate courses</a>, and a free
-<a href="/practice/">daily challenge with flashcards</a>. Colleges can use it as a portal for their students. It runs in any
+<a href="/courses/">{n_courses} certificate courses</a>, and a
+<a href="/practice/">phone app</a> for premium members. Colleges can use it as a portal for their students. It runs in any
 browser, on a phone or a laptop, with no download. ORINNCO was started on {FOUNDED[1]}.</p>
 <h2 id="founder">Founder</h2>
 <div class="card founder"><img src="{FOUNDER_PHOTO}" alt="{FOUNDER}, founder of ORINNCO" width="160" height="160">
@@ -370,7 +369,7 @@ entrance exams, free official resources, practice questions, FAQs and careers.</
 def build_sitemap(paths):
     today = dt.date.today().isoformat()
     rows = [("/", "weekly", "1.0")] + ([("/body/", "monthly", "0.9")] if (DOCS / "body").exists() else []) \
-        + ([("/practice/", "daily", "0.9")] if (DOCS / "practice").exists() else []) \
+        + ([("/practice/", "monthly", "0.7")] if (DOCS / "practice").exists() else []) \
         + [(p, "monthly", "0.8" if p.count("/") <= 2 else "0.6") for p in paths]
     urls = "\n".join(f"  <url>\n    <loc>{SITE}{p}</loc>\n    <lastmod>{today}</lastmod>\n"
                      f"    <changefreq>{f}</changefreq>\n    <priority>{pr}</priority>\n  </url>" for p, f, pr in rows)

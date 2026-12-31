@@ -60,6 +60,6 @@ def test_things_drawn_only_sometimes_do_not_move_the_page():
     """The login cookie is drawn on the first run only. Outside a container it moved the login form: typed passwords were lost."""
     from pathlib import Path
     lines = (Path(__file__).parents[1] / "app.py").read_text(encoding="utf-8").splitlines()
-    for name in ("clear_legacy_login_cookie()", "remember.render_cookie()", "show_auth_flash()", "render_password_recovery()", "render_notices()"):
+    for name in ("clear_legacy_login_cookie()", "remember.render_browser()", "show_auth_flash()", "render_password_recovery()", "render_notices()"):
         assert [ln for ln in lines if ln.strip() == name and ln.startswith("    ")], name
         assert name not in lines, name

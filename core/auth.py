@@ -80,6 +80,8 @@ def _save_session(session):
         return False
     st.session_state["sb_access_token"] = session.access_token
     st.session_state["sb_refresh_token"] = session.refresh_token
+    from core import remember
+    remember.share()   # the other tabs and the next refresh of this browser use the new tokens
     return True
 
 
@@ -138,6 +140,8 @@ def verify_email_link(token_hash, link_type):
 
 def clear_local_session():
     """Clear authentication tokens from the current Streamlit session."""
+    from core import remember
+    remember.lost()   # does nothing after a log out
     st.session_state.pop("sb_access_token", None)
     st.session_state.pop("sb_refresh_token", None)
     st.session_state.pop("sb_user", None)
@@ -323,6 +327,10 @@ def sign_out():
 
 def get_authenticated_supabase_client():
     """Return a Supabase client attached to the current user's session."""
+    cached = st.session_state.get(CLIENT_KEY)
+    if not cached or time.time() >= cached["exp"] - TOKEN_MARGIN:
+        from core import remember
+        remember.adopt()
     user = st.session_state.get("sb_user")
     access_token = st.session_state.get("sb_access_token")
     refresh_token = st.session_state.get("sb_refresh_token")
@@ -337,7 +345,7 @@ def get_authenticated_supabase_client():
 
     # First call in this session, or the token is about to expire: check it with Supabase
     # (set_session refreshes it when it has expired) and keep the client for the next calls.
-    if cached and time.time() >= cached["exp"] - TOKEN_MARGIN:
+    if cached and cached["token"] == access_token and time.time() >= cached["exp"] - TOKEN_MARGIN:
         try:
             response = cached["client"].auth.refresh_session(refresh_token)
             if response.session is not None and response.session.user.id == user["id"]:

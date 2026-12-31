@@ -216,7 +216,7 @@ def render_auth_forms(prefix="auth"):
                                   autocomplete="email")
             password = st.text_input("Password", type="password", key=f"{prefix}_login_password",
                                      autocomplete="current-password")
-            keep = st.checkbox("Keep me logged in on this device (5 days)", value=True, key=f"{prefix}_login_keep",
+            keep = st.checkbox("Keep me logged in on this device", value=True, key=f"{prefix}_login_keep",
                                help="Untick this on a shared, college or cyber cafe computer.")
             submitted = st.form_submit_button("Sign in", key=f"{prefix}_login_submit", type="primary", width="stretch")
         if submitted:

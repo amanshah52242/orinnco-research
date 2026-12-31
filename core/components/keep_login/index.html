@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body><script>
+// "Keep me logged in": keeps one random code in this browser and hands it to the app when the app asks for it.
+// Streamlit Community Cloud does not pass cookies on to the app, so a cookie alone never worked there.
+(function () {
+  var KEY = "orinnco_keep", asked = 0, done = 0;
+  function send(type, extra) { window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, extra || {}), "*"); }
+  function cookie(value, age) { document.cookie = KEY + "=" + value + "; Max-Age=" + age + "; Path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : ""); }
+  function read() {
+    var v = ""; try { v = localStorage.getItem(KEY) || ""; } catch (e) {}
+    if (!v) { var m = document.cookie.match(/(?:^|; )orinnco_keep=([A-Za-z0-9_-]{43})/); v = m ? m[1] : ""; }   // saved by the older version
+    return v;
+  }
+  window.addEventListener("message", function (e) {
+    if (e.source !== window.parent || !e.data || e.data.type !== "streamlit:render") return;
+    var a = e.data.args || {};
+    if (a.job && a.job.n !== done) {
+      done = a.job.n;
+      try { a.job.code ? localStorage.setItem(KEY, a.job.code) : localStorage.removeItem(KEY); } catch (x) {}
+      cookie(a.job.code || "", a.job.code ? a.job.age : 0);
+    }
+    if (a.ask && !asked) { asked = 1; send("streamlit:setComponentValue", { value: { code: read() } }); }
+  });
+  send("streamlit:componentReady", { apiVersion: 1 });
+  send("streamlit:setFrameHeight", { height: 0 });
+})();
+</script></body></html>

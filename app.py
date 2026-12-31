@@ -31,8 +31,9 @@ _complete_pending_college_join()
 # FIXED_PLACES: things that are drawn only sometimes get a container of their own. Without it everything below moves up
 # or down one place on the next click, and the browser builds the page again (a half-typed password was lost that way).
 with st.container():
+    remember.render_browser()
+with st.container():
     clear_legacy_login_cookie()
-    remember.render_cookie()
 
 home = st.Page("home.py", title="Dashboard", icon=":material/home:", default=True)
 
@@ -89,6 +90,10 @@ else:
     locked = other_pages + [student_hub, idea_page, education, feedback_page, profile_page, lab_page, machine_page, admin_page]
     pg = st.navigation([home, legal_page, pricing_page, institutional_page, college_page]
                        + [st.Page(_login_first, title="Sign in", url_path=p.url_path) for p in locked], position="hidden")
+
+if remember.waiting():   # a new visit: ask the browser first, so nobody who stays signed in sees the login form.
+    remember.render_wait()   # After st.navigation: before it, the address of the page would be lost.
+    st.stop()
 
 render_topbar()
 

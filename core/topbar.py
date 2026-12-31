@@ -134,12 +134,13 @@ header[data-testid="stHeader"] * { pointer-events: none; }
 }
 [role="dialog"]:has(.st-key-orinnco_menu_panel) h2 { color: #7dd3fc !important; letter-spacing: 2px; }
 .st-key-orinnco_menu_panel [data-testid="stCaptionContainer"] { color: #7dd3fc !important; letter-spacing: 2px; font-weight: 700; }
-.st-key-orinnco_menu_panel button {
+.st-key-orinnco_menu_panel button, .st-key-orinnco_menu_panel [data-testid="stLinkButton"] a {
     justify-content: flex-start !important; padding: 8px 14px !important; border-radius: 12px !important;
     background: rgba(255,255,255,0.04) !important; border: 1px solid #2b3550 !important; color: #e2e8ff !important;
 }
-.st-key-orinnco_menu_panel button > div, .st-key-orinnco_menu_panel button p { justify-content: flex-start !important; text-align: left !important; width: 100%; }
-.st-key-orinnco_menu_panel button:hover { border-color: #7dd3fc !important; background: rgba(56,189,248,0.08) !important; }
+.st-key-orinnco_menu_panel button > div, .st-key-orinnco_menu_panel button p,
+.st-key-orinnco_menu_panel [data-testid="stLinkButton"] a > div, .st-key-orinnco_menu_panel [data-testid="stLinkButton"] a p { justify-content: flex-start !important; text-align: left !important; width: 100%; }
+.st-key-orinnco_menu_panel button:hover, .st-key-orinnco_menu_panel [data-testid="stLinkButton"] a:hover { border-color: #7dd3fc !important; background: rgba(56,189,248,0.08) !important; }
 .st-key-menu_home button, .st-key-menu_upgrade button {
     background: linear-gradient(90deg, #1769aa, #7045b5) !important; border: none !important; color: #fff !important; }
 .st-key-menu_upgrade button { background: linear-gradient(135deg, #fde68a, #f59e0b) !important; }
@@ -236,6 +237,9 @@ def _go_to_target(target, remember=True):
         st.session_state["_lab_machine"] = value
         st.session_state["_orinnco_current_page"] = "machine_page.py"
         st.switch_page("machine_page.py", query_params={"machine": value})
+    if kind == "address":  # a page with one of its sections already open: (page, {"section": "activity"})
+        st.session_state["_orinnco_current_page"] = value[0]
+        st.switch_page(value[0], query_params=value[1])
     if value == HOME:
         st.session_state["home_section"] = "Dashboard"
         st.session_state["_orinnco_current_page"] = HOME
@@ -401,12 +405,27 @@ def feedback_dialog():
 
 
 @st.dialog("ORINNCO")
-def menu_panel(is_admin):
+def menu_panel(is_admin, college_role=None):
     """Left drawer: Premium features and the account. All tools are on the Dashboard."""
     from core import billing
     with st.container(key="orinnco_menu_panel"):
         if st.button("🧰 All tools (Dashboard)", key="menu_home", width="stretch", type="primary"):
             open_target(("page", HOME))
+
+        from core.practice_link import URL as PRACTICE
+        st.caption("🔥 DAILY PRACTICE")
+        for label, part, text in (("🔥 Daily challenge", "#today", "5 new questions every day. Keep your streak."),
+                                  ("🧠 Flashcards", "#cards", "Lab machines, bones and organs"),
+                                  ("🏅 My streak & badges", "#me", "Your progress in this browser"),
+                                  ("📲 Install ORINNCO on phone", "?install=1#today", "Puts ORINNCO on your home screen")):
+            st.link_button(label, PRACTICE + part, width="stretch", help=text)
+        if st.button("💬 My certificates & share", key="menu_certs", width="stretch", help="Download, or share on WhatsApp and LinkedIn"):
+            open_target(("address", ("pricing.py", {"tab": "mine"})))
+        if college_role in ("owner", "admin"):
+            st.caption("🏫 COLLEGE")
+            if st.button("📄 Monthly report & attendance", key="menu_report", width="stretch",
+                         help="Choose a college first" if college_role == "owner" else "PDF report and attendance for Excel"):
+                open_target(("address", ("institutional.py", {"section": "activity"})))
 
         st.caption("⭐ PLAN & PREMIUM FEATURES")
         name, label = billing.plan_name(), billing.plan_label()
@@ -517,7 +536,7 @@ def render_topbar():
         if st.session_state.get("_orinnco_nav_stack") and st.button("←", key="topbar_back", help="Go to the previous page"):
             go_back()
         if user and st.button("☰", key="topbar_menu", help="Menu: Premium features and your account"):
-            menu_panel(is_admin)
+            menu_panel(is_admin, college_role)
         if st.button("ORINNCO", key="topbar_brand", help="Go to the Dashboard"):
             open_target(("page", HOME))
 

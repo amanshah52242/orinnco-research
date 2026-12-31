@@ -82,3 +82,29 @@ def test_report_reads_every_page_of_rows(monkeypatch):
     monkeypatch.setattr(R.C, "_rows", lambda q: [{}] * (R.PAGE if len(asked) < 3 else 7))
     rows, complete = R.month_activity("c1", dt.date(2026, 12, 1))
     assert len(rows) == 2 * R.PAGE + 7 and complete and asked == [(0, 999), (1000, 1999), (2000, 2999)]
+
+
+MENU = '''
+import streamlit as st
+from core import billing, topbar
+billing.get_subscription = lambda *a, **k: None
+billing.has_paid_plan = lambda row=None: False
+billing.has_college_access = lambda: False
+billing._is_admin_user = lambda: False
+topbar.open_target = lambda t: st.session_state.update(went=t)
+topbar.menu_panel(False, st.session_state["role"])
+'''
+
+
+def test_menu_has_the_new_features():
+    from streamlit.testing.v1 import AppTest
+    for role in (None, "student", "admin", "owner"):
+        at = AppTest.from_string(MENU, default_timeout=60)
+        at.session_state["role"] = role
+        at.run()
+        assert not at.exception
+        links = {e.proto.label: e.proto.url for e in at.get("link_button")}
+        assert links["🔥 Daily challenge"] == "https://orinnco.com/practice/#today" and "🧠 Flashcards" in links
+        assert "📲 Install ORINNCO on phone" in links
+        keys = {b.key for b in at.button}
+        assert "menu_certs" in keys and ("menu_report" in keys) is (role in ("admin", "owner"))   # students never see the report

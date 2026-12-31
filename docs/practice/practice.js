@@ -6,6 +6,7 @@
   const $ = id => document.getElementById(id);
   const T = {
     install: ["Install app", "ऐप इंस्टॉल करें"], iostip: ['On iPhone or iPad: press Share, then "Add to Home Screen".', 'iPhone या iPad पर: Share दबाएँ, फिर "Add to Home Screen" चुनें।'],
+    how: ['To install: press Install app above. If you do not see it, open the browser menu (⋮) and choose "Install app" or "Add to Home screen". On iPhone, use Share in Safari.', 'इंस्टॉल के लिए ऊपर "ऐप इंस्टॉल करें" दबाएँ। न दिखे तो ब्राउज़र का मेनू (⋮) खोलकर "Install app" या "Add to Home screen" चुनें। iPhone पर Safari में Share दबाएँ।'],
     today: ["Today", "आज"], cards: ["Flashcards", "फ्लैशकार्ड"], me: ["My progress", "मेरी प्रगति"], open: ["Open ORINNCO", "ORINNCO खोलें"],
     mic: ["3D microscope", "3D माइक्रोस्कोप"], pcr: ["3D PCR", "3D PCR"], priv: ["Privacy", "प्राइवेसी"],
     title: ["Today's challenge", "आज का चैलेंज"], intro: ["5 questions on lab machines and the human body. New ones every day.", "लैब मशीनों और शरीर पर 5 सवाल। हर दिन नए।"],
@@ -161,6 +162,7 @@
     fetch("data.json").then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => { D = d; tab(location.hash.slice(1) || "today", true); scrollTo(0, 0); })
       .catch(() => put("today", el("p", {}, t("fail")), el("div", { cls: "acts" }, btn("retry", load))));
   }
+  if (new URLSearchParams(location.search).has("install") && !matchMedia("(display-mode: standalone)").matches) $("howinstall").hidden = false;
   history.scrollRestoration = "manual"; addEventListener("load", () => scrollTo(0, 0));   // #cards is a tab, not a place to jump to
   labels(); tab(location.hash.slice(1) || "today", true); load();
 })();

@@ -128,10 +128,10 @@ if billing.payments_ready() and billing.is_test_mode():
                "Switch to live keys after your Razorpay account is activated.")
 
 # orinnco.com/verify/ with no ID opens straight on the Verify tab
-_open_verify = st.query_params.get("tab") == "verify"
+_open_tab = {"verify": "Verify certificate", "mine": "My plan & certificates"}.get(st.query_params.get("tab"))
 tab_plans, tab_mine, tab_college, tab_verify, tab_policy = st.tabs(
     ["Plans", "My plan & certificates", "College", "Verify certificate", "Refund & policies"],
-    default="Verify certificate" if _open_verify else None)
+    default=_open_tab)
 
 # ---------------- Plans ----------------
 with tab_plans:

@@ -390,7 +390,9 @@ def _open_dashboard(c, who):
     if not user:
         st.info(f"One step left: sign in, or create an account, with **{c['admin_email']}**. Your dashboard then opens on this page.")
         if st.button("Sign in to open the dashboard", type="primary", width="stretch", key="inst_signin"):
+            from core.auth_ui import INSTITUTION
             from core.topbar import login_dialog
+            st.session_state["dialog_who"] = INSTITUTION
             login_dialog()
     elif user.get("email", "").lower() == c["admin_email"]:
         from core import college as C

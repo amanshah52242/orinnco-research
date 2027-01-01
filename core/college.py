@@ -845,15 +845,20 @@ def assignments_for_member(member, college_id, status="open"):
             if not a.get("class_name") or a["class_name"].strip().lower() == cls]
 
 
+def tasks_of(member, college_id, status="open"):
+    """[(assignment, this student's submission or None), ...]"""
+    tasks = assignments_for_member(member, college_id, status)
+    subs = {s["assignment_id"]: s for s in _rows(_db().table("assignment_submissions").select("*")
+                                                 .eq("user_id", member["user_id"]).eq("college_id", college_id))}
+    return [(a, subs.get(a["id"])) for a in tasks]
+
+
 def my_tasks(status="open"):
     """(college, [(assignment, my submission or None), ...]) for the signed-in student."""
     mem = my_membership()
     if not is_student_member(mem):
         return None, []
-    tasks = assignments_for_member(mem["member"], mem["college"]["id"], status)
-    subs = {s["assignment_id"]: s for s in _rows(_db().table("assignment_submissions").select("*")
-                                                 .eq("user_id", mem["member"]["user_id"]).eq("college_id", mem["college"]["id"]))}
-    return mem["college"], [(a, subs.get(a["id"])) for a in tasks]
+    return mem["college"], tasks_of(mem["member"], mem["college"]["id"], status)
 
 
 def pending_count():

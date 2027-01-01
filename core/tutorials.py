@@ -38,6 +38,7 @@ TOOL_LOCATION = {
     "ORINNCO phone app (premium)": "https://orinnco.com/practice/",
     "Stay signed in & use two accounts": "profile_page.py",
     "Share a certificate": "pricing.py",
+    "Institution admin login": "institutional.py",
     "College report & attendance": "institutional.py",
 }
 
@@ -293,6 +294,24 @@ GUIDES = {
             "💬 Share on WhatsApp दबाएँ और व्यक्ति या ग्रुप चुनें।",
             "💼 Add to LinkedIn दबाएँ, फिर LinkedIn पर सेव करें।",
             "लिंक खोलने वाले को आपका नाम, कोर्स और स्कोर दिखता है।",
+        ],
+    },
+    "Institution admin login": {
+        "what": {"English": "A separate login for the Dean, HOD and lab instructors. It opens the College Dashboard at once.",
+                 "हिन्दी (Hindi)": "Dean, HOD और लैब शिक्षक के लिए अलग लॉगिन। इससे सीधे College Dashboard खुलता है।"},
+        "English": [
+            "On the login page choose 🏛️ Institution admin and sign in with the admin email from your ORINNCO agreement. Short link: orinnco.com/college-login",
+            "The gold line 🏛️ COLLEGE DASHBOARD shows that you are in the right place. Students see a green line 🎓 STUDENT DASHBOARD.",
+            "Press 👩‍🎓 Students and click a student in the list, or type a roll number. That student's dashboard opens, read only.",
+            "← Back to College Dashboard brings you back.",
+            "Students sign in with 🎓 Student / Researcher and start on their own dashboard. They can never open the College Dashboard.",
+        ],
+        "हिन्दी (Hindi)": [
+            "लॉगिन पेज पर 🏛️ Institution admin चुनें और ORINNCO एग्रीमेंट वाले एडमिन ईमेल से साइन इन करें। छोटा लिंक: orinnco.com/college-login",
+            "सुनहरी पट्टी 🏛️ COLLEGE DASHBOARD दिखे तो आप सही जगह हैं। छात्रों को हरी पट्टी 🎓 STUDENT DASHBOARD दिखती है।",
+            "👩‍🎓 Students दबाएँ और सूची में छात्र पर क्लिक करें, या रोल नंबर लिखें। उस छात्र का डैशबोर्ड खुलता है, सिर्फ देखने के लिए।",
+            "← Back to College Dashboard से वापस आएँ।",
+            "छात्र 🎓 Student / Researcher से साइन इन करते हैं और सीधे अपने डैशबोर्ड पर आते हैं। वे College Dashboard कभी नहीं खोल सकते।",
         ],
     },
     "College report & attendance": {

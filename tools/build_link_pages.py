@@ -16,6 +16,7 @@ DOCS = Path(__file__).resolve().parent.parent / "docs"
 PAGES = {
     "app": ("/", "Opening ORINNCO"),
     "login": ("/?auth=login", "Opening ORINNCO log in"),
+    "college-login": ("/?auth=admin", "Opening the institution admin login"),
     "signup": ("/?auth=signup", "Opening ORINNCO sign up"),
     "plans": ("/pricing", "Opening ORINNCO plans"),
     "college": ("/institutional", "Opening ORINNCO for colleges"),

@@ -11,6 +11,11 @@ LINK_TYPES = {"signup", "email", "recovery", "magiclink", "invite", "email_chang
 
 AUTH_CSS = """
 <style>
+.st-key-home_who button, .st-key-dialog_who button { font-weight: 800 !important; }
+.orinnco-admin-head { border-radius: 16px; padding: 16px 18px; margin: 4px 0 10px; text-align: center; color: #fff7e0;
+    border: 1px solid rgba(251,191,36,.6); background: linear-gradient(120deg, #3b2506, #1c1a3a 75%); }
+.orinnco-admin-head b { display: block; font-size: 1.25rem; color: #fde68a; }
+.orinnco-admin-head small { color: #fef3c7; }
 .orinnco-auth-note { font-size: 0.85rem; color: #a9b9dd; margin: 4px 0 0 0; }
 .st-key-auth_card { max-width: 520px; margin: 0 auto; }
 .orinnco-hero { text-align: center; max-width: 860px; margin: 18px auto 22px auto; }
@@ -177,6 +182,88 @@ def render_login_cat(password_mode=False):
     )
 
 
+STUDENT, INSTITUTION = "🎓 Student / Researcher", "🏛️ Institution admin"
+NOT_ADMIN = ("This sign-in is only for the admins of an institution (Dean, HOD or lab instructor). "
+             f"Students: please choose **{STUDENT}** above. Admins: use the email that is written in your ORINNCO agreement.")
+
+
+def _sign_in(prefix, email, password, keep, admin=False):
+    """Check the fields, sign in and restart the app. admin=True lets only the admins of an institution in."""
+    if not email.strip() or not password:
+        st.warning("Please enter your email address and password.")
+        return
+    if not valid_email(email):
+        st.warning("This email address does not look right. Please check it.")
+        return
+    try:
+        with st.spinner("Signing you in..."):
+            signed_in = sign_in(email, password)
+            if admin:
+                from core import college as C, landing
+                from core.auth import sign_out
+                from core.college_ui import role
+                C.my_membership(force=True)
+                if role() not in ("admin", "owner"):   # a student, or a person without an institution
+                    try:
+                        sign_out()
+                    except Exception:   # the session of this page is cleared anyway
+                        pass
+                    st.warning(NOT_ADMIN)
+                    return
+                st.session_state[landing.FORCE] = True
+            from core import remember
+            if not (keep and remember.remember(signed_in["id"])):
+                remember.forget()  # else a refresh would open the account remembered here before
+        _complete_pending_college_join()
+        if not st.session_state.get("auth_flash"):
+            st.session_state["auth_flash"] = ("success", "👋 Welcome back!")
+    except Exception as exc:
+        message = friendly_error(exc)
+        st.session_state[f"{prefix}_unconfirmed"] = "confirm your email" in message.lower()
+        st.error(message)
+        return
+    st.rerun()
+
+
+def _reset_form(prefix):
+    with st.form(f"{prefix}_reset_form"):
+        email = st.text_input("Email address of your account", key=f"{prefix}_reset_email",
+                              placeholder="you@example.com", autocomplete="email")
+        submitted = st.form_submit_button("Send reset link", width="stretch")
+    if submitted:
+        if not valid_email(email):
+            st.warning("Please enter the email address you signed up with.")
+        else:
+            try:
+                send_password_reset(email)
+                st.success("If an account exists for this email, a reset link is on its way. "
+                           "Open it in this same browser to choose a new password.")
+            except Exception as exc:
+                st.error(friendly_error(exc, "send the reset email"))
+
+
+def _render_institution_login(prefix):
+    st.markdown('<div class="orinnco-admin-head"><b>🏛️ Institution Admin Login</b>'
+                '<small>For the Dean, HOD and lab instructors. Opens your College Dashboard.</small></div>', unsafe_allow_html=True)
+    with st.form(f"{prefix}_admin_form", border=False):
+        email = st.text_input("Official admin email", key=f"{prefix}_admin_email", placeholder="dean@college.edu", autocomplete="email")
+        password = st.text_input("Password", type="password", key=f"{prefix}_admin_password", autocomplete="current-password")
+        keep = st.checkbox("Keep me logged in on this device", value=True, key=f"{prefix}_admin_keep",
+                           help="Untick this on a shared or office computer.")
+        submitted = st.form_submit_button("🏛️ Open College Dashboard", key=f"{prefix}_admin_submit", type="primary", width="stretch")
+    if submitted:
+        _sign_in(prefix, email, password, keep, admin=True)
+    if st.session_state.get(f"{prefix}_unconfirmed"):
+        _resend_box(prefix, email)
+    with st.expander("First time here, or forgot your password?"):
+        st.markdown(f"**First time:** choose **{STUDENT}** above, press **Create free account** and use the admin email from your "
+                    "ORINNCO agreement. Then sign in here.")
+        st.markdown("**Forgot password:**")
+        _reset_form(f"{prefix}_admin")
+    if st.button("🏛️ New institution? See prices and apply", key=f"{prefix}_admin_apply", width="stretch"):
+        st.switch_page("institutional.py")
+
+
 def _complete_pending_college_join():
     """Link a newly registered student to their college after account confirmation/sign-in."""
     pending = st.session_state.get("pending_college_join")
@@ -185,14 +272,14 @@ def _complete_pending_college_join():
     try:
         from core import college as C
         college = C.join_with_code(pending.get("code", ""), pending.get("roll_no", ""))
-        st.session_state["auth_flash"] = (
-            "success", f"🎓 Your account is linked to {college['name']}. Open My college to see your assignments."
-        )
+        from core import landing
+        landing.again()
+        st.session_state["auth_flash"] = ("success", f"🎓 You joined {college['name']}. This is your Student Dashboard.")
         st.session_state.pop("pending_college_join", None)
     except Exception as exc:
         st.session_state["auth_flash"] = (
             "warning", f"Your ORINNCO account is ready, but college joining could not be completed: {exc} "
-                       "Open Institutions at the top and use Join your college."
+                       "Ask your teacher for the joining link and open it while you are signed in."
         )
         st.session_state.pop("pending_college_join", None)
 
@@ -200,6 +287,13 @@ def _complete_pending_college_join():
 def render_auth_forms(prefix="auth"):
     """Sign in / Create account / Forgot password tabs. Returns nothing; reruns the app after a login."""
     st.markdown(AUTH_CSS, unsafe_allow_html=True)
+    who_key = f"{prefix}_who"
+    if who_key not in st.session_state:   # orinnco.com/college-login opens ?auth=admin
+        st.session_state[who_key] = INSTITUTION if str(st.query_params.get("auth", "")).lower() == "admin" else STUDENT
+    who = st.segmented_control("Who is signing in?", [STUDENT, INSTITUTION], key=who_key, label_visibility="collapsed", width="stretch")
+    if who == INSTITUTION:
+        _render_institution_login(prefix)
+        return
     # Links from orinnco.com open the right form at once: ?auth=signup or ?auth=login
     tab_names = ["Sign in", "Create free account", "Forgot password", "Join your college"]
     wanted = {"signup": "Create free account", "login": "Sign in", "join": "Join your college"}.get(str(st.query_params.get("auth", "")).lower())
@@ -220,25 +314,7 @@ def render_auth_forms(prefix="auth"):
                                help="Untick this on a shared, college or cyber cafe computer.")
             submitted = st.form_submit_button("Sign in", key=f"{prefix}_login_submit", type="primary", width="stretch")
         if submitted:
-            if not email.strip() or not password:
-                st.warning("Please enter your email address and password.")
-            elif not valid_email(email):
-                st.warning("This email address does not look right. Please check it.")
-            else:
-                try:
-                    with st.spinner("Signing you in..."):
-                        signed_in = sign_in(email, password)
-                        from core import remember
-                        if not (keep and remember.remember(signed_in["id"])):
-                            remember.forget()  # else a refresh would open the account remembered here before
-                    _complete_pending_college_join()
-                    if not st.session_state.get("auth_flash"):
-                        st.session_state["auth_flash"] = ("success", "👋 Welcome back!")
-                    st.rerun()
-                except Exception as exc:
-                    message = friendly_error(exc)
-                    st.session_state[f"{prefix}_unconfirmed"] = "confirm your email" in message.lower()
-                    st.error(message)
+            _sign_in(prefix, email, password, keep)
             if st.session_state.get(f"{prefix}_unconfirmed"):
                 _resend_box(prefix, email)
 
@@ -252,7 +328,7 @@ def render_auth_forms(prefix="auth"):
                                      help="At least 8 characters, with letters and numbers.", autocomplete="new-password")
             confirm = st.text_input("Confirm password", type="password", key=f"{prefix}_signup_confirm",
                                     autocomplete="new-password")
-            st.caption("Joining a college? Use the separate **Join your college** tab after signing in.")
+            st.caption("Joining a college? Fill in the **Join your college** tab first.")
             agree = st.checkbox("I agree to the Terms & Conditions and Privacy Policy", key=f"{prefix}_signup_agree")
             submitted = st.form_submit_button("Create free account", type="primary", width="stretch")
         if submitted:
@@ -295,28 +371,22 @@ def render_auth_forms(prefix="auth"):
     with join_tab:
         st.subheader("🎓 Join your college")
         st.caption("Connect your ORINNCO account to your college using the joining details shared by your institution.")
-        if not st.session_state.get("sb_user"):
-            st.info("Please sign in to your ORINNCO account first. Then return here to join your college.")
-        else:
-            with st.form(f"{prefix}_college_join_form"):
-                college_code = st.text_input("College joining code", key=f"{prefix}_college_join_code",
-                                             value=(st.query_params.get("join") or "")[:12],
-                                             placeholder="Enter the code shared by your college", max_chars=12)
-                roll_no = st.text_input("College roll number", key=f"{prefix}_college_join_roll",
-                                        placeholder="e.g. 21BMLT045", max_chars=40)
-                join_submitted = st.form_submit_button("Join your college", type="primary", width="stretch")
-            if join_submitted:
-                if not college_code.strip() or not roll_no.strip():
-                    st.warning("Please enter both your college joining code and roll number.")
-                else:
-                    try:
-                        from core import college as C
-                        with st.spinner("Connecting your college account..."):
-                            college = C.join_with_code(college_code.strip(), roll_no.strip())
-                        st.success(f"🎓 Your account is now linked to {college['name']}. Open My college to continue.")
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(friendly_error(exc, "join your college"))
+        # Shown only before signing in: the code waits here and is used right after the login or the new account.
+        with st.form(f"{prefix}_college_join_form"):
+            college_code = st.text_input("College joining code", key=f"{prefix}_college_join_code",
+                                         value=(st.query_params.get("join") or "")[:12],
+                                         placeholder="Enter the code shared by your college", max_chars=12)
+            roll_no = st.text_input("College roll number", key=f"{prefix}_college_join_roll",
+                                    placeholder="e.g. 21BMLT045", max_chars=40)
+            join_submitted = st.form_submit_button("Save and continue", type="primary", width="stretch")
+        if join_submitted:
+            if not college_code.strip() or not roll_no.strip():
+                st.warning("Please enter both your college joining code and roll number.")
+            else:
+                st.session_state["pending_college_join"] = {"code": college_code.strip(), "roll_no": roll_no.strip()}
+        if st.session_state.get("pending_college_join"):
+            st.success("Saved. Now press **Sign in** or **Create free account** above, in this same tab. "
+                       "You then join your college and your Student Dashboard opens.")
         st.divider()
         st.markdown("**🏫 College / Institution portal**")
         st.write("Colleges and institutions can explore ORINNCO's institutional workspace, manage student access and use academic features through a Premium institutional plan.")
@@ -325,20 +395,7 @@ def render_auth_forms(prefix="auth"):
             st.switch_page("institutional.py")
 
     with reset_tab:
-        with st.form(f"{prefix}_reset_form"):
-            email = st.text_input("Email address of your account", key=f"{prefix}_reset_email",
-                                  placeholder="you@example.com", autocomplete="email")
-            submitted = st.form_submit_button("Send reset link", width="stretch")
-        if submitted:
-            if not valid_email(email):
-                st.warning("Please enter the email address you signed up with.")
-            else:
-                try:
-                    send_password_reset(email)
-                    st.success("If an account exists for this email, a reset link is on its way. "
-                               "Open it in this same browser to choose a new password.")
-                except Exception as exc:
-                    st.error(friendly_error(exc, "send the reset email"))
+        _reset_form(prefix)
 
 
 def render_landing_hero(tool_count):

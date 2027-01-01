@@ -109,29 +109,6 @@ CSS = """
 .cp-logo { pointer-events: none; flex: 0 0 auto; width: 96px; height: 96px; object-fit: contain; background: #fff; border-radius: 16px; padding: 8px; }
 .ce-hero > .cp-logo + div { flex: 1 1 320px; min-width: 0; }
 
-def _notifications_panel(user_id):
-    if not user_id:
-        return
-    notices = C.list_notifications(user_id, limit=25)
-    unread = [n for n in notices if not n.get("read_at")]
-    with st.expander(f"🔔 Notifications · {len(unread)} unread", expanded=bool(unread)):
-        if not notices:
-            st.caption("You're all caught up. New college updates will appear here.")
-            return
-        if unread and st.button("Mark all as read", key=f"ce_notif_all_{user_id}"):
-            C.mark_all_notifications_read(user_id)
-            st.rerun()
-        for item in notices:
-            marker = "🔵" if not item.get("read_at") else "✓"
-            st.markdown(f"**{marker} {_esc(item.get('title') or 'Notification')}**")
-            st.caption(item.get("message") or "")
-            st.caption(C.ist(item.get("created_at")))
-            if not item.get("read_at"):
-                if st.button("Mark as read", key=f"ce_notif_read_{item['id']}"):
-                    C.mark_notification_read(item["id"], user_id)
-                    st.rerun()
-
-
 /* ---------- Teacher and student workspace refinement ---------- */
 .ce-workspace-head { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap;
     padding:4px 0 13px; margin:8px 0 14px; border-bottom:1px solid rgba(125,211,252,.18); }
@@ -221,6 +198,20 @@ div[data-testid="stPlotlyChart"], div[data-testid="stVegaLiteChart"] {
     .stTabs [data-baseweb="tab"] { white-space: nowrap; padding: 8px 10px; }
 }
 
+
+/* Who is where: gold = College Dashboard (admins), green = Student Dashboard */
+.who-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; border-radius:14px; padding:11px 18px; margin:2px 0 12px;
+    font-weight:900; letter-spacing:2px; font-size:17px; }
+.who-bar small { margin-left:auto; font-weight:600; letter-spacing:0; font-size:12.5px; }
+.who-bar.admin { color:#fde68a; border:1px solid #f59e0b; border-left:8px solid #f59e0b; background:linear-gradient(90deg,#3b2506,#1c1a3a); }
+.who-bar.student { color:#a7f3d0; border:1px solid #10b981; border-left:8px solid #10b981; background:linear-gradient(90deg,#053b2c,#0f1f3d); }
+.who-bar.admin small { color:#fef3c7; } .who-bar.student small { color:#d1fae5; }
+.ce-hero.admin { border-color:rgba(245,158,11,.6);
+    background:radial-gradient(ellipse at 88% 15%, rgba(245,158,11,.26), transparent 42%), linear-gradient(118deg,#1b1408,#15193c 55%,#2b1a06); }
+.ce-hero.admin .ce-kicker { color:#fcd34d; }
+.ce-hero.student { border-color:rgba(16,185,129,.55);
+    background:radial-gradient(ellipse at 88% 15%, rgba(16,185,129,.26), transparent 42%), linear-gradient(118deg,#04231c,#0d1f3d 55%,#06302a); }
+.ce-hero.student .ce-kicker { color:#6ee7b7; }
 
 /* Compact corner menu for college workspace sections */
 .ce-menu-note { color:#94a3b8; font-size:12px; }
@@ -321,13 +312,27 @@ def header_label():
         if who == "owner":
             return "🏫 Colleges", "All colleges and agreements"
         if who == "admin":
-            return "🏫 My College", "Your college dashboard"
+            return "🏛️ College Dashboard", "Your college: students, homework, results and reports"
         if who == "student":
             n = C.pending_count()
-            return f"🏫 My College · {n}" if n else "🏫 My College", f"{n} tasks to do" if n else "Your college"
+            return f"🎓 Student Dashboard · {n}" if n else "🎓 Student Dashboard", f"{n} tasks to do" if n else "Your tasks, points and progress"
     except Exception:
         pass
     return None
+
+
+def _who_bar(kind, right=""):
+    """The first line of both dashboards: nobody should have to guess which one this is."""
+    name = "🏛️ COLLEGE DASHBOARD" if kind == "admin" else "🎓 STUDENT DASHBOARD"
+    st.markdown(f'<div class="who-bar {kind}">{name}<small>{_esc(right)}</small></div>', unsafe_allow_html=True)
+
+
+def _tab_title(kind):
+    try:   # also in the browser tab
+        st.set_page_config(page_title=("College" if kind == "admin" else "Student") + " Dashboard | ORINNCO",
+                           page_icon="🏛️" if kind == "admin" else "🎓")
+    except Exception:
+        pass
 
 
 def render_dashboard(who, owner_section="🏫 All colleges"):
@@ -344,6 +349,7 @@ def render_dashboard(who, owner_section="🏫 All colleges"):
                 st.session_state.pop(key, None)
         _student_view(mem)
     elif C.college_active(mem["college"]):
+        _tab_title("admin")
         _dashboard(mem["college"], actor=mem["member"], owner=False)
     else:
         st.subheader(f"🔒 {mem['college']['name']}")
@@ -377,7 +383,7 @@ def render_join(code=""):
         if st.form_submit_button("Join my college", type="primary", width="stretch"):
             try:
                 joined = C.join_with_code(code, roll)
-                st.session_state["auth_flash"] = ("success", f"🎓 You joined {joined['name']}.")
+                st.session_state["auth_flash"] = ("success", f"🎓 You joined {joined['name']}. This is your Student Dashboard.")
                 st.query_params.clear()
                 st.rerun()
             except CollegeError as exc:
@@ -846,7 +852,23 @@ def _dashboard(college, actor, owner):
     who = f"{ROLE_LABELS[actor['role']]} · {_name(actor)}" if actor else "ORINNCO owner view"
     seats = len(students)
     menu_key = f"cp_section_{college['id']}"
-    st.caption(f"Signed in as {_me().get('email', '')} · {ROLE_LABELS[actor['role']] if actor else 'ORINNCO owner'}")
+    _who_bar("admin", f"{_me().get('email', '')} · {ROLE_LABELS[actor['role']] if actor else 'ORINNCO owner'}")
+
+    # STUDENT_OPENED: an admin clicked a student. Only students of this very college can be opened, and nothing can be changed.
+    open_key = f"cp_open_student_{college['id']}"
+    by_id = {str(m["id"]): m for m in students}
+    keep_place.bind("student", open_key, list(by_id), None)
+    opened = by_id.get(str(st.session_state.get(open_key)))
+    keep_place.save("student", open_key, None)
+    if opened:
+        if st.button("← Back to College Dashboard", key=f"cp_student_back_{college['id']}"):
+            st.session_state[open_key] = None
+            st.rerun()
+        # The list was further down the page: show the student from the top.
+        st.html(f"<script>/* {_esc(opened['id'])} */ const m = document.querySelector('[data-testid=\"stMain\"]'); if (m) m.scrollTo(0, 0);</script>",
+                unsafe_allow_javascript=True)
+        _student_for_admin(college, opened, eng)
+        return
     names = ["📊 Overview", "🏆 Leaderboard", "👩‍🎓 Students", "📝 Homework & classwork",
              "📥 Submissions", "📈 Activity", "👥 Admins"]
     first = "📊 Overview" if students else "👩‍🎓 Students"
@@ -901,7 +923,7 @@ def _dashboard(college, actor, owner):
 
     pct = min(100, round(100 * seats / max(1, college["seat_limit"])))
     st.markdown(
-        f'<div class="ce-hero">{B.logo_html(B.get_brand(college["id"]), college["name"])}<div><div class="ce-kicker">College dashboard · {_esc(who)}</div>'
+        f'<div class="ce-hero admin">{B.logo_html(B.get_brand(college["id"]), college["name"])}<div><div class="ce-kicker">College dashboard · {_esc(who)}</div>'
         f'<div class="ce-hello">{_esc(college["name"])}</div>'
         f'<div class="ce-sub">{seats} / {college["seat_limit"]} student seats · valid until {C.ist(college["valid_until"], "%d %b %Y")}</div>'
         f'<div class="ce-xp"><div style="width:{pct}%"></div></div>'
@@ -1283,15 +1305,16 @@ def _add_students(college, students, by):
 
 
 def _students_tab(college, students, stats, by):
-    if not C.college_active(college):
-        st.warning("Student enrollment is available only while the college plan is active. Complete or renew the college purchase to enable these options.")
-    else:
-        _add_students(college, students, by)
     if not students:
         st.caption("No students yet.")
+        _enrol(college, students, by)
         return
     students = sorted(students, key=_roll_key)
-    st.dataframe(pd.DataFrame([{
+    open_key = f"cp_open_student_{college['id']}"
+    st.markdown("**👆 Click a student to open their dashboard**")
+    found = st.selectbox("Find a student", range(len(students)), index=None, key=f"cp_find_{college['id']}", label_visibility="collapsed",
+                         format_func=lambda n: f"{_who(students[n])} · {students[n]['email']}", placeholder="🔍 Type a roll number, name or email")
+    picked = st.dataframe(pd.DataFrame([{
         "Roll no": m.get("roll_no") or "", "Name": m.get("full_name") or "", "Email": m["email"], "Class": m.get("class_name") or "",
         "Joined": "Yes" if m.get("user_id") else "Invited",
         "Last active": C.ist(stats.get(m.get("user_id"), {}).get("last")) if stats.get(m.get("user_id"), {}).get("last") else "-",
@@ -1299,7 +1322,12 @@ def _students_tab(college, students, stats, by):
         "Machines (7 days)": len(stats.get(m.get("user_id"), {}).get("machines", ())),
         "Saved results": stats.get(m.get("user_id"), {}).get("saved", 0),
         "Submissions": stats.get(m.get("user_id"), {}).get("subs", 0),
-    } for m in students]), hide_index=True, width="stretch")
+    } for m in students]), hide_index=True, width="stretch", key=f"cp_list_{college['id']}", on_select="rerun", selection_mode="single-cell")
+    cells = picked.selection.cells
+    row = found if found is not None else cells[0][0] if cells else None
+    if row is not None and row < len(students):
+        st.session_state[open_key] = str(students[row]["id"])
+        st.rerun()
     with st.expander("✏️ Change a student's roll number or class, or remove a student"):
         labels = [f"{_who(m)} · {m['email']}" for m in students]
         i = st.selectbox("Student", range(len(students)), format_func=labels.__getitem__, key=f"cp_stu_{college['id']}")
@@ -1319,6 +1347,15 @@ def _students_tab(college, students, stats, by):
             C.remove_member(college, m["id"])
             st.success("Removed. Their Premium through the college has ended.")
             st.rerun()
+    st.divider()
+    _enrol(college, students, by)
+
+
+def _enrol(college, students, by):
+    if not C.college_active(college):
+        st.warning("Student enrollment is available only while the college plan is active. Complete or renew the college purchase to enable these options.")
+    else:
+        _add_students(college, students, by)
 
 
 def _class_names(students):
@@ -1356,7 +1393,7 @@ def _tasks_tab(college, students, tasks, subs, by):
                     m = machines[mi - 1] if mi else None
                     C.create_assignment(college, kind, title, instr, m and m["id"], m and m["name"], cls,
                                         dt.datetime.combine(due_d, due_t), by=by)
-                    st.success("Task given. Students see it under My college"
+                    st.success("Task given. Students see it on their Student Dashboard"
                                + (" and under the result of that machine." if m else "."))
                     st.rerun()
                 except CollegeError as exc:
@@ -1449,7 +1486,7 @@ def _submissions_tab(college, members, students, tasks, subs):
             fb = g2.text_input("Feedback", placeholder="Shown to the student")
             if st.form_submit_button("Save"):
                 C.review_submission(college, these[j]["id"], grade, fb)
-                st.success("Saved. The student sees it under My college.")
+                st.success("Saved. The student sees it on the Student Dashboard.")
                 st.rerun()
     missing = [m for m in expected if m["user_id"] not in {s["user_id"] for s in these}]
     if missing:
@@ -1512,12 +1549,27 @@ def _open_machine(mid):
     open_machine(mid)
 
 
-def _student_view(mem):
+def _student_for_admin(college, member, eng):
+    """What a Dean, HOD, lab instructor or the ORINNCO owner sees after clicking a student."""
+    cells = [("Roll no", member.get("roll_no")), ("Email", member["email"]), ("Class", member.get("class_name"))]
+    st.markdown(f'<div class="ce-card"><div class="ce-kicker">👁️ You are viewing a student · read only</div><h4>{_esc(_name(member))}</h4>'
+                f'<div class="m">{" · ".join(f"{k}: <b>{_esc(v)}</b>" for k, v in cells if v)}</div></div>', unsafe_allow_html=True)
+    if not member.get("user_id"):
+        st.info("This student is invited but has not signed up yet. The dashboard fills up after the first sign-in.")
+        return
+    _student_view({"college": college, "member": member}, admin=True, eng=eng)
+
+
+def _student_view(mem, admin=False, eng=None):
+    """A student's own dashboard. admin=True: the same page for the college's admin, without any button that does something."""
     college, member = mem["college"], mem["member"]
     uid = member["user_id"]
-    if not C.college_active(college):
+    if not admin:
+        _tab_title("student")
+        _who_bar("student", f"{_me().get('email', '')} · {college['name']}")
+    if not C.college_active(college) and not admin:
         st.warning("Your college's ORINNCO plan is not active right now. Please tell your teacher.")
-    eng = _engagement(college)
+    eng = eng or _engagement(college)
     tasks_by_id, machine_ids = eng["tasks_by_id"], eng["machine_ids"]
     mine_all = C.college_activity(college["id"], days=365, limit=5000, user_id=uid)
     my_subs = [x for x in eng["subs"] if x.get("user_id") == uid]
@@ -1536,23 +1588,22 @@ def _student_view(mem):
     week_tests = sum(1 for a in mine_all if a["kind"] == "test_run" and (C.parse_time(a["created_at"]) or eng["week"]) >= eng["week"])
     goal_pct = min(100, round(100 * week_tests / E.WEEKLY_GOAL))
     xp_pct = 100 if nxt is None else round(100 * (total - floor) / (nxt - floor))
-    first = (member.get("full_name") or (_me().get("user_metadata") or {}).get("full_name") or "").split()
+    first = (member.get("full_name") or ({} if admin else _me().get("user_metadata") or {}).get("full_name") or "").split()
     hello = first[0].title() if first else "Scientist"
-    _college, open_tasks = C.my_tasks("open")
+    open_tasks = C.tasks_of(member, college["id"], "open") if admin else C.my_tasks("open")[1]
     todo = [(a, s) for a, s in open_tasks if not s]
     # Student sees only the college's photo; this is a plain image, never a profile link/button.
-    st.caption(f"Signed in as {_me().get('email', '')} · Student")
     college_photo = college.get("profile_photo_url") or ""
     brand = B.get_brand(college["id"])
     logo = B.logo_html(brand, college["name"])
     if not logo and college_photo.startswith(("https://", "http://")):
         logo = f'<img class="cp-logo" alt="" src="{_esc(college_photo)}">'
     st.markdown(
-        f'<div class="ce-hero">{logo}<div><div class="ce-kicker">MY COLLEGE · {_esc(college["name"])}'
+        f'<div class="ce-hero student">{logo}<div><div class="ce-kicker">{"STUDENT" if admin else "MY COLLEGE"} · {_esc(college["name"])}'
         + (f' · {_esc(brand["department"])}' if brand and brand.get("department") else "")
         + (f' · Roll {_esc(member["roll_no"])}' if member.get("roll_no") else "")
         + (f' · {_esc(member["class_name"])}' if member.get("class_name") else "")
-        + f'</div><div class="ce-hello">Hi {_esc(hello)} 👋</div>'
+        + f'</div><div class="ce-hello">{_esc(_name(member)) if admin else f"Hi {_esc(hello)} 👋"}</div>'
         f'<div class="ce-sub">Level {n} · {licon} {lname}</div>'
         f'<div class="ce-xp"><div style="width:{xp_pct}%"></div></div>'
         f'<div class="ce-xp-text">{total} points'
@@ -1560,7 +1611,7 @@ def _student_view(mem):
         + f'</div></div><div class="ce-ring" style="--p:{goal_pct}"><div><b>{min(week_tests, E.WEEKLY_GOAL)}/{E.WEEKLY_GOAL}</b>'
         f'<small>{"GOAL DONE ✓" if week_tests >= E.WEEKLY_GOAL else "WEEKLY GOAL"}</small></div></div></div>', unsafe_allow_html=True)
     about = [_esc(college[k]) for k in ("city", "profile_website", "profile_email") if college.get(k)]
-    if about or college.get("profile_description"):  # plain text only: nothing here can be clicked or changed
+    if not admin and (about or college.get("profile_description")):  # plain text only: nothing here can be clicked or changed
         st.markdown(f'<div class="ce-card"><div class="ce-kicker">About my college</div><div class="m">{" · ".join(about)}</div>'
                     f'<div class="m">{_esc(college.get("profile_description") or "")}</div></div>', unsafe_allow_html=True)
     tiles = [("🔥", f"{streak} day{'s' if streak != 1 else ''}", "Streak", "fire"),
@@ -1585,7 +1636,7 @@ def _student_view(mem):
                     f'<span class="ce-pill">+{E.CHALLENGE_BONUS} bonus</span></div>'
                     + ('<div class="m" style="margin-top:6px">✅ Done! Come back tomorrow for a new machine.</div>' if done_today else "")
                     + '</div>', unsafe_allow_html=True)
-        if ch and not done_today and st.button("🚀 Start today's challenge", key="ce_challenge", type="primary", width="stretch"):
+        if ch and not done_today and not admin and st.button("🚀 Start today's challenge", key="ce_challenge", type="primary", width="stretch"):
             _open_machine(ch)
     with c2:
         nxt_task = sorted(todo, key=lambda x: x[0].get("due_at") or "9999")[:1]
@@ -1593,7 +1644,7 @@ def _student_view(mem):
             a = nxt_task[0][0]
             st.markdown(f'<div class="ce-card"><div class="ce-kicker">⏰ Next deadline</div><h4>{_esc(a["title"])}</h4>'
                         f'<div class="m">{_countdown(a)} {_esc(_due_text(a))}</div></div>', unsafe_allow_html=True)
-            if a.get("machine_id") and st.button(f"📤 Do it now · {a.get('machine_name') or _machine_name(a['machine_id'])}",
+            if a.get("machine_id") and not admin and st.button(f"📤 Do it now · {a.get('machine_name') or _machine_name(a['machine_id'])}",
                                                  key="ce_next_task", width="stretch"):
                 _open_machine(a["machine_id"])
         else:
@@ -1602,15 +1653,19 @@ def _student_view(mem):
                         unsafe_allow_html=True)
 
     st.markdown(
-        '<div class="ce-workspace-head"><div><h3>My learning workspace</h3>'
+        '<div class="ce-workspace-head"><div><h3>' + ("Learning record" if admin else "My learning workspace") + '</h3>'
         '<p>Track assignments, practical learning, achievements and academic progress.</p></div>'
         f'<span class="ce-workspace-tag">📚 {len(todo)} pending tasks</span></div>',
         unsafe_allow_html=True)
-    st.markdown('<div class="ce-student-intro">Your personal academic space · Your submissions and feedback stay linked to your college account.</div>', unsafe_allow_html=True)
+    if not admin:
+        st.markdown('<div class="ce-student-intro">Your personal academic space · Your submissions and feedback stay linked to your college account.</div>', unsafe_allow_html=True)
     t_tasks, t_board, t_badges, t_progress = st.tabs(
-        [f"📝 Assignments ({len(todo)})", "🏆 Leaderboard", "🎖️ Achievements", "📈 Progress"], key="ce_student_tabs")
+        ["📝 Assignments" if admin else f"📝 Assignments ({len(todo)})", "🏆 Leaderboard", "🎖️ Achievements", "📈 Progress"], key="ce_student_tabs")
     with t_tasks:
-        _student_tasks(open_tasks, college, uid)
+        if admin:
+            _student_work(open_tasks + C.tasks_of(member, college["id"], "closed"))
+        else:
+            _student_tasks(open_tasks, college, uid)
     with t_board:
         period = st.radio("Period", ["This week", "Last 30 days"], horizontal=True, key="ce_board_period")
         rows = eng["board_week"] if period == "This week" else eng["board_month"]
@@ -1625,7 +1680,7 @@ def _student_view(mem):
             unsafe_allow_html=True)
     with t_progress:
         per_day = Counter(E.ist_day(a["created_at"]) for a in mine_all)
-        st.markdown("**🗓️ Your last 6 weeks** (one square a day, brighter = more practice)")
+        st.markdown(f"**🗓️ {'Last' if admin else 'Your last'} 6 weeks** (one square a day, brighter = more practice)")
         st.markdown(E.heatmap_html(per_day), unsafe_allow_html=True)
         st.caption(f"Best streak: {best} day{'s' if best != 1 else ''} · Active days in the last 30 days: "
                    f"{sum(1 for d in days if d >= E.today() - dt.timedelta(days=29))}")
@@ -1637,13 +1692,46 @@ def _student_view(mem):
         tried = {a.get("machine_id") for a in mine_all if a.get("machine_id")}
         popular = Counter(a["machine_id"] for a in eng["activity"] if a.get("machine_id") and a["machine_id"] not in tried)
         ideas = [mid for mid, _n in popular.most_common(3)]
-        if ideas:
+        if admin:
+            _activity_table(mine_all[:200])
+        elif ideas:
             st.markdown("**💡 Your classmates are practising these, try them next**")
             for i, mid in enumerate(ideas):
                 if st.button(f"🔬 {_machine_name(mid)}", key=f"ce_try_{i}", width="stretch"):
                     _open_machine(mid)
-    st.caption("Your college's admins can see your activity and submissions on ORINNCO. "
+    if not admin:
+        st.caption("Your college's admins can see your activity and submissions on ORINNCO. "
                "Classmates see only your first name, last initial and points.")
+
+
+def _activity_table(rows):
+    if rows:
+        st.markdown("**🕘 Latest activity**")
+        st.dataframe(pd.DataFrame([{"Time": C.ist(a["created_at"]), "What": ACTIVITY_LABELS.get(a["kind"], a["kind"]),
+                                    "Machine": _machine_name(a.get("machine_id")), "Detail": a.get("detail") or ""} for a in rows]),
+                     hide_index=True, width="stretch")
+
+
+def _student_work(tasks):
+    """A student's homework and classwork for the admin: what was given, sent in and graded."""
+    if not tasks:
+        st.info("No homework or classwork has been given to this student yet.")
+        return
+    for a, s in tasks:
+        with st.container(border=True):
+            st.markdown(_kind_badge(a["kind"]) + f"<b>{_esc(a['title'])}</b> "
+                        + ('<span class="ce-pill green">Submitted</span>' if s else _countdown(a) if a["status"] == "open"
+                           else '<span class="ce-pill red">Not submitted</span>')
+                        + (' <span class="cp-badge late">Late</span>' if s and _is_late(a, s) else ""), unsafe_allow_html=True)
+            if s:
+                st.caption(f"Submitted {C.ist(s['submitted_at'])}" + (f" · Result: {s['headline']}" if s.get("headline") else "")
+                           + (f" · File: {s['attachment_name']}" if s.get("attachment_name") else ""))
+                if s.get("note"):
+                    st.text(s["note"])
+                st.caption(f"Grade: {s.get('grade') or '-'} · Feedback: {s.get('feedback') or '-'}" if s.get("reviewed_at")
+                           else "Waiting for review. Grade it in 📥 Submissions.")
+            else:
+                st.caption(_due_text(a))
 
 
 def _student_tasks(tasks, college, uid):

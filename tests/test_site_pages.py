@@ -53,4 +53,6 @@ def test_published_policies_are_the_same_as_in_the_app(monkeypatch):
     monkeypatch.setattr(B, "write", lambda path, text: made.update({path: text}))
     B.build_legal()
     for path, text in made.items():
-        assert (DOCS / path.strip("/") / "index.html").read_text(encoding="utf-8") == text, "run: python tools/build_site_pages.py"
+        now = (DOCS / path.strip("/") / "index.html").read_text(encoding="utf-8")
+        year = lambda s: re.sub(r"&copy; \d{4}", "", s)   # a new year alone must not stop anything
+        assert year(now) == year(text), "run: python tools/build_site_pages.py"

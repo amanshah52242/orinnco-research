@@ -250,7 +250,7 @@ def html():
     <li><b>ORINNCO checks the application</b>We may write to you if something is not clear.</li>
     <li><b>You receive a private link by email</b>Read the agreement there and download it as a PDF for your office.</li>
     <li><b>Your authorised person accepts and pays</b>Type the name and designation, tick the box and continue to payment.</li>
-    <li><b>The dashboard switches on</b>The admin signs in with the email from the form, adds students, or shares one joining link.</li>
+    <li><b>The dashboard switches on</b>The admin signs in at orinnco.com/college-login with the email from the form, and adds students or shares one joining link.</li>
   </ol><img class="shot" src="form.webp" alt="The partnership application form"></div>
   <div class="two" style="margin-top:22px"><div><h3>Keep these ready</h3><ul><li>Number of students and departments</li><li>Official email of the institution</li><li>Name and email of the dashboard admin</li></ul></div>
   <div><h3>Only want a pilot?</h3><p>Press "Try a free pilot first" instead, and fill in the same short form. No payment is asked.</p></div></div>

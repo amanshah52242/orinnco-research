@@ -243,7 +243,8 @@ def _go_to_target(target, remember=True):
     if value == HOME:
         st.session_state["home_section"] = "Dashboard"
         st.session_state["_orinnco_current_page"] = HOME
-        st.switch_page(HOME, query_params={})
+        # The section in the address tells app.py that the person wants this page, also after a refresh (core/landing.py).
+        st.switch_page(HOME, query_params={"orinnco": "home|Dashboard"})
     st.session_state["_orinnco_current_page"] = value
     st.switch_page(value, query_params={})
 
@@ -558,6 +559,11 @@ def render_topbar():
             # Students get only their own workspace; no public directory is exposed.
             from core.college_ui import header_label
             label, tip = header_label()
+            if college_role in ("admin", "student"):   # the same colours as the dashboard it opens
+                look = "#b45309, #f59e0b" if college_role == "admin" else "#047857, #10b981"
+                st.html(f"<style>.st-key-topbar_institutional button {{ background: linear-gradient(100deg, {look}) !important; }}"
+                        + ("@media (max-width: 760px) { .st-key-topbar_institutional button p::before { content: '🎓' !important; } }"
+                           if college_role == "student" else "") + "</style>")
             if label and st.button(label, key="topbar_institutional", help=tip):
                 open_target(("page", "institutional.py"))
 

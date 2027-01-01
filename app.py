@@ -10,7 +10,7 @@ from core.topbar import render_topbar
 from core.fx3d import render_dock, render_sound
 from core.footer import render_footer, render_feature_shortcuts
 from core.admin_tools import looks_like_admin
-from core import billing, prefetch, remember
+from core import billing, landing, prefetch, remember
 from core.notices import render_notices
 
 st.set_page_config(
@@ -98,6 +98,18 @@ with keep_place:
 if remember.waiting():   # a new visit: ask the browser first, so nobody who stays signed in sees the login form.
     remember.render_wait()   # After st.navigation: before it, the address of the page would be lost.
     st.stop()
+
+# LANDING: people of a college start on their own dashboard after signing in (core/landing.py).
+if logged_in:
+    try:
+        from core.college_ui import role as _landing_role
+        _college_role = _landing_role()
+    except Exception:
+        _college_role = None
+else:
+    _college_role = None
+if landing.wanted(pg.url_path == home.url_path, _college_role) and pg.url_path != institutional_page.url_path:
+    st.switch_page(institutional_page)
 
 render_topbar()
 

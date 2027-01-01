@@ -226,7 +226,7 @@ const Tutor = (() => {
   const secs = () => ex.t0 ? Math.round((performance.now() - ex.t0) / 1000) : 0;
   const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const kindOf = t => /protocol says/i.test(t) ? 'wrong_setting'
-    : /^Not yet\. First: /.test(t) ? (/safety gear|\bPPE\b|lab coat|gloves|goggles/i.test(t) ? 'safety_violation' : 'wrong_order')
+    : /^Not yet\. First: /.test(t) ? (/safety gear|\bPPE\b|lab coat|(?<!heat )gloves|goggles/i.test(t) ? 'safety_violation' : 'wrong_order')
     : /never|danger|unsafe|dangerous|scalding|high voltage|crash|unbalanced|imbalance|safety|lid stays locked|touch the rotor|touch(ing)? wires|stop the run before|while (it|the [\w -]+) (is )?(running|spinning|moving|on)|without (gloves|goggles|a lab coat|ppe)|hot\b/i.test(t) ? 'safety_violation'
     : /protocol says|setting|\bspeed\b|\brpm\b|wavelength|temperature|°c|\bpsi\b|volume|µl|too (long|short|high|low|fast|slow)|ran too long|\bzero\b|blank|annealing|flow rate|mobile phase/i.test(t) ? 'wrong_setting' : 'wrong_order';
   const escH = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -255,8 +255,9 @@ const Tutor = (() => {
       + (ex.log.length ? '<b>Error log</b><table><tr><th>Time</th><th>Step</th><th>Type</th><th>What happened</th></tr>'
         + ex.log.map(e => `<tr><td>${mmss(e.s)}</td><td>${e.step + 1}</td><td class="t-${e.type}">${KIND[e.type]}</td><td>${escH(e.d)}</td></tr>`).join('') + '</table>' : '<div class="u">No mistakes recorded.</div>')
       + '<b>Correct order of steps</b><ol>' + steps.map((s, k) => `<li class="${k < i ? 'ok' : 'no'}">${escH(s.text)}${k < i ? '' : ' (missed)'}</li>`).join('') + '</ol>'
-      + '<button id="xagain">🔁 Take the exam again</button><button id="xprac">📘 Back to practice</button>';
-    box.style.display = 'block'; $('xagain').onclick = () => location.reload(); $('xprac').onclick = () => setMode(false);
+      + (window.__ASSESSMENT ? `<div class="vd ${pass ? 'good' : 'bad'}">${pass ? '⬇️ Now press 📤 Submit to my college, right under this window.' : '⬆️ Press ↻ Restart assessment, above this window, and try again.'}</div>`
+        : '<button id="xagain">🔁 Take the exam again</button><button id="xprac">📘 Back to practice</button>');
+    box.style.display = 'block'; if ($('xagain')) { $('xagain').onclick = () => location.reload(); $('xprac').onclick = () => setMode(false); }
     $('tclock').textContent = '⏱ ' + mmss(time); Sound.done();
     const res = {orinnco: 'exam-result', machine: name, accuracy: acc, seconds: time, safety, missed, steps: total,
                  wrong_order: n('wrong_order'), wrong_setting: n('wrong_setting'), log: ex.log.map(e => ({s: e.s, step: e.step + 1, type: e.type}))};
@@ -289,6 +290,7 @@ const Tutor = (() => {
     set(list, intro) {
       steps = list; i = 0; render();
       if (EXAM) { Object.assign(ex, {t0: 0, log: [], miss: {}, over: false}); const b = $('xexam'); if (b) b.style.display = 'none';
+        if (window.__ASSESSMENT) { fb('📝 Do the steps written above this window, in order. After the last one, 📤 Submit to my college appears under this window.', 'hint'); lastSaid = 'Do the steps in order.'; return; }
         fb('📝 Exam mode: no hints and no step list. Every mistake is recorded. Press 🏁 Submit exam when you finish.', 'hint'); lastSaid = 'Exam mode. No hints. Every mistake is recorded.'; return; }
       fb('👋 ' + intro, 'hint'); lastSaid = intro + ' Step 1. ' + steps[0].text; resetIdle();
     },

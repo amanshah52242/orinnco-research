@@ -6,6 +6,7 @@ why), details and specifications, and a buy / enquiry form (Laboratory Equipment
 """
 import hashlib
 import json
+import logging
 import time
 import uuid
 
@@ -18,6 +19,8 @@ from core import labtools_sim2, labtools_sim3  # noqa: F401  (register test kind
 from core.labdata import BY_ID, CATEGORIES, MACHINES, search
 from core.labtools_practical import conclusion, practical, record_text
 from core.labtools_tests import tests_for
+
+log = logging.getLogger("orinnco.lab")
 
 PAGE, MACHINE_PAGE = "lab_tools.py", "machine_page.py"
 PARAM = "machine"  # the open machine is in the address, so a refresh or a shared link opens the same one
@@ -60,6 +63,10 @@ CSS = """
 """
 
 
+TASK = "_lab_college_task"   # the college task the student pressed "Start" for
+STUDENT_HOME = "institutional.py"
+
+
 def render_button():
     """The 'Virtual Laboratory' button just below the header. It opens the page with every machine."""
     st.markdown(CSS, unsafe_allow_html=True)
@@ -69,9 +76,10 @@ def render_button():
             open_target(("page", PAGE))
 
 
-def open_machine(mid, back=PAGE):
-    """Go to one machine's own page. back: the page its back button returns to."""
+def open_machine(mid, back=PAGE, task=None):
+    """Go to one machine's own page. back: the page its back button returns to. task: the college task to do there."""
     from core.topbar import open_target
+    st.session_state[TASK] = {"mid": mid, "task": str(task)} if task else None
     st.session_state[BACK] = back
     st.session_state["_lab_seen"] = True
     st.session_state.pop(GROUP, None)  # back on the list, every group is closed again
@@ -182,7 +190,7 @@ def _settings_lines(params, values):
     return out
 
 
-def _show_result(m, rec_key, prefix, pr):
+def _show_result(m, rec_key, prefix, pr, submit=True):
     data = st.session_state.get(rec_key)
     if not data:
         st.info("Get ready (step 1), set up the test on the right and press **▶ Run test**. The observation, result and conclusion appear here, and you can save them.")
@@ -237,6 +245,8 @@ def _show_result(m, rec_key, prefix, pr):
                  key=f"{prefix}_csv_{m['id']}", container=c4, use_container_width=True)
     from core.bio_handoff import send_box
     send_box(m, prefix)
+    if not submit:
+        return
     try:  # a student with homework / classwork on this machine can submit this result to their college
         from core.college_ui import render_submit_box
         render_submit_box(m, data, prefix)
@@ -473,6 +483,23 @@ def _saved_tab(m, prefix):
                     st.error("Could not delete. Please try again.")
 
 
+def _safety_mistakes(mistake_events, steps):
+    """Working without protection, or a dangerous action. A step in the wrong order ("Not yet. First: ...") is an ordinary
+    mistake, also when the text of the right step happens to mention gloves."""
+    safety_words = (
+        "unsafe", "never ", "danger", "safety", "ppe", "lab coat", "gloves", "goggles",
+        "scald", "unbalanced", "high voltage", "hot ", "without gloves", "touch the rotor",
+        "touching wires", "while the centrifuge is spinning", "while it is running", "stop the run before"
+    )
+
+    def unsafe(e):
+        text, i = str(e.get("detail", "")).lower(), e.get("step_index")
+        if text.startswith("not yet."):
+            return isinstance(i, int) and 0 <= i < len(steps) and steps[i]["act"] == "ppe"
+        return any(word in text for word in safety_words)
+    return sum(1 for e in mistake_events if unsafe(e))
+
+
 def _verify_action_assessment(m, ti, events):
     """Validate the browser-reported action sequence against the server's machine protocol."""
     from core import labtools_hands, labtools_sim as sim
@@ -537,7 +564,9 @@ def _verify_action_assessment(m, ti, events):
     if invalid:
         return None, invalid
     if finish is None:
-        return {"progress": len(step_events), "total": len(steps)}, None
+        wrong = len({e.get("step_index") for e in mistake_events})
+        return {"progress": len(step_events), "total": len(steps), "mistakes": len(mistake_events),
+                "lost": bool(_safety_mistakes(mistake_events, steps)) or 100 * (len(steps) - wrong) / max(1, len(steps)) < 79.5}, None
     if len(step_events) != len(steps) or finish.get("steps") != len(steps):
         return None, "The practical is incomplete. Every machine action must be performed in sequence."
     if finish.get("mistakes") != len(mistake_events):
@@ -577,15 +606,7 @@ def _verify_action_assessment(m, ti, events):
             except (TypeError, ValueError):
                 return None, f"Could not verify the {param['label']} setting."
 
-    safety_words = (
-        "unsafe", "never ", "danger", "safety", "ppe", "lab coat", "gloves", "goggles",
-        "scald", "unbalanced", "high voltage", "hot ", "without gloves", "touch the rotor",
-        "touching wires", "while the centrifuge is spinning", "while it is running", "stop the run before"
-    )
-    safety_mistakes = sum(
-        1 for e in mistake_events
-        if any(word in str(e.get("detail", "")).lower() for word in safety_words)
-    )
+    safety_mistakes = _safety_mistakes(mistake_events, steps)
     if accuracy < 80 or safety_mistakes:
         return {"progress": len(steps), "total": len(steps), "accuracy": accuracy,
                 "mistakes": len(mistake_events), "safety_mistakes": safety_mistakes,
@@ -612,11 +633,15 @@ def _assigned_practical(m, prefix, tasks):
         f"{a.get('title') or 'Practical'} · {_due_text(a)}"
         for a, _submission in tasks
     ]
+    wanted = (st.session_state.get(TASK) or {}).get("task")
     chosen = st.selectbox("Assigned practical", range(len(tasks)), format_func=labels.__getitem__,
-                          key=f"{prefix}_assigned_task_{m['id']}")
+                          index=next((i for i, (a, _s) in enumerate(tasks) if str(a["id"]) == wanted), 0),
+                          key=f"{prefix}_assigned_task_{m['id']}") if len(tasks) > 1 else 0
     assignment = tasks[chosen][0]
     st.markdown(f"**Assigned by your college:** {assignment.get('title') or 'Machine practical'}")
-    st.caption("This is a controlled assessment. Demo Mode, Auto/Next-step and reset controls are disabled. The server checks the action order, protocol settings, mistakes and completion time.")
+    st.info("**How to submit:** 1. Press the action buttons in the machine window in the order written below, and set the machine as the protocol "
+            "card says. 2. When every step is done, **📤 Submit to my college** appears right under the machine window. 3. Press it.\n\n"
+            "To pass: at least 80% correct steps and no safety mistake. You can restart as often as you like.")
     nonce_key = f"{prefix}_assessment_nonce_{assignment['id']}"
     if nonce_key not in st.session_state:
         st.session_state[nonce_key] = 0
@@ -624,6 +649,10 @@ def _assigned_practical(m, prefix, tasks):
         st.session_state[nonce_key] += 1
         st.session_state.pop(f"labres_{m['id']}", None)
         st.rerun()
+    with st.expander("📖 Steps in the right order", expanded=True):
+        shown = int(st.session_state.get(f"{prefix}_{assignment['id']}_{st.session_state[nonce_key]}_hands_test_{m['id']}") or 0)
+        labels_of = labtools_hands.action_labels()
+        st.markdown("\n".join(f"{i}. **{labels_of.get(s['act'], s['act'])}**: {s['text']}" for i, s in enumerate(labtools_hands.hands_data(m["id"], shown)["steps"], 1)))
     attempt = labtools_hands.render(
         m, f"{prefix}_{assignment['id']}_{st.session_state[nonce_key]}",
         assessment=True
@@ -639,7 +668,10 @@ def _assigned_practical(m, prefix, tasks):
     if not verified or verified.get("progress") is not None:
         progress = verified.get("progress", 0) if verified else 0
         total = verified.get("total", 0) if verified else 0
-        st.info(f"Assessment in progress · {progress} of {total} machine actions verified by ORINNCO.")
+        st.progress(progress / total if total else 0, text=f"📤 Submit opens after the last step · {progress} of {total or '-'} steps done")
+        if verified and verified.get("lost"):
+            st.warning("There are too many mistakes, or a safety mistake, in this attempt, so it cannot be submitted. "
+                       "Press **↻ Restart assessment** above and try again.")
         return
 
     event_fingerprint = hashlib.sha256(
@@ -666,27 +698,56 @@ def _assigned_practical(m, prefix, tasks):
             }
         )
     st.success(f"Practical passed · {verified['accuracy']}% accuracy · {verified['steps_completed']} / {verified['steps_total']} actions · no safety violations.")
-    _show_result(m, rec_key, prefix, practical(verified["vm"], verified["setup"], verified["sample"]))
+    from core.college_ui import render_submit_box
+    if st.session_state.get("_lab_shown_submit") != event_fingerprint:   # once: bring the button into view
+        st.session_state["_lab_shown_submit"] = event_fingerprint
+        st.html(f"<script>/* {event_fingerprint[:12]} */ setTimeout(() => {{ const b = document.querySelector('[class*=\"_cp_submit_\"]'); "
+                "if (b) b.scrollIntoView({block: 'center', behavior: 'smooth'}); }, 600);</script>", unsafe_allow_javascript=True)
+    render_submit_box(m, st.session_state[rec_key], prefix)   # first thing under the machine, before the long result
+    _show_result(m, rec_key, prefix, practical(verified["vm"], verified["setup"], verified["sample"]), submit=False)
+
+
+def _task_notice(m, prefix, tasks):
+    """Above the ordinary machine page: homework on this machine that was sent in but is not graded yet."""
+    from core import college as C
+    if st.session_state.pop("_college_sent", None) == m["id"]:
+        st.success("🎉 Submitted. Your teacher can see this result now.")
+    for a, s in tasks:
+        with st.container(border=True):
+            st.markdown(f"✅ **{a['title']}** was submitted on {C.ist(s['submitted_at'])} and waits for your teacher. "
+                        "Tests you run below are for practice only.")
+            x, y = st.columns(2)
+            if x.button("🔁 Do it again and replace my submission", key=f"{prefix}_again_{a['id']}", width="stretch"):
+                st.session_state[TASK] = {"mid": m["id"], "task": str(a["id"])}
+                key = f"{prefix}_assessment_nonce_{a['id']}"
+                st.session_state[key] = st.session_state.get(key, 0) + 1
+                st.session_state.pop(f"labres_{m['id']}", None)
+                st.rerun()
+            if y.button("🎓 Back to Student Dashboard", key=f"{prefix}_home_{a['id']}", width="stretch"):
+                from core.topbar import open_target
+                open_target(("page", STUDENT_HOME))
 
 
 def _machine(mid, prefix):
     m = BY_ID[mid]
     # Students with an active college task are routed into the server-verified assessment.
     # The ordinary machine/demo tabs are not rendered for that assignment.
-    membership = None
+    tasks = []
     try:
         from core import college as C
-        membership = C.my_membership() if C.ready() else None
-        if C.is_student_member(membership):
-            _college, pending = C.open_tasks_for_machine(mid)
-            pending = [(a, s) for a, s in pending if not s]
-            if pending:
-                _assigned_practical(m, prefix, pending)
-                return
+        if C.is_student_member(C.my_membership() if C.ready() else None):
+            _college, tasks = C.open_tasks_for_machine(mid)
     except Exception:
         # If the college service is temporarily unavailable, keep the lab usable.
         # Submission remains protected by the server-side college checks.
-        pass
+        log.warning("college tasks of this machine not read", exc_info=True)
+    chosen = st.session_state.get(TASK) or {}
+    again = [(a, s) for a, s in tasks if s and chosen.get("mid") == mid and chosen.get("task") == str(a["id"])]
+    todo = again or [(a, s) for a, s in tasks if not s]
+    if todo:
+        _assigned_practical(m, prefix, todo)
+        return
+    _task_notice(m, prefix, tasks)
     st.markdown(_chips(m) + f'<span class="lab-chip">{m["category"]}</span>', unsafe_allow_html=True)
     # every machine has a hands-on simulation: a fully custom one (core/lab3d.py) or the generic one (core/labtools_hands.py)
     names = ["🧪 Use the machine", "🎮 Hands-on simulation", "🧑‍🏫 Tutorial", "📋 About & specs", "🛒 Buy / Enquiry", "💾 My saved results"]
@@ -719,7 +780,7 @@ def _machine(mid, prefix):
                 render_out_of_credits("this hands-on practical")
         else:
             with tabs["🎮 Hands-on simulation"]:
-                st.caption("Practice only — Demo Mode, Exam Mode and Next-step controls in this tab do not submit college assignments or award academic completion. A college practical submission requires a completed preparation checklist and a server-generated test result in the Use the machine tab.")
+                st.caption("Practice only — Demo Mode, Exam Mode and Next-step controls in this tab do not submit college assignments or award academic completion. When your teacher gives homework on this machine, this page opens the practical that can be submitted.")
                 if m.get("sim"):
                     from core.lab3d import render_machine
                     render_machine(m["sim"])
@@ -745,7 +806,7 @@ def render_machine_page():
     import html
     mid = st.query_params.get(PARAM)
     back = st.session_state.get(BACK) or PAGE
-    if st.button("← All machines" if back == PAGE else "← Back to the demonstration", key="lab_back_btn"):
+    if st.button({PAGE: "← All machines", STUDENT_HOME: "← Student Dashboard"}.get(back, "← Back to the demonstration"), key="lab_back_btn"):
         from core.topbar import open_target
         open_target(("page", back))
     if mid not in BY_ID:

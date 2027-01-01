@@ -1544,9 +1544,9 @@ def _activity_tab(members, activity):
 
 
 # ------------------------------------------------------------------ students
-def _open_machine(mid):
-    from core.labtools_ui import open_machine
-    open_machine(mid)
+def _open_machine(mid, task=None):
+    from core.labtools_ui import STUDENT_HOME, open_machine
+    open_machine(mid, back=STUDENT_HOME, task=task)
 
 
 def _student_for_admin(college, member, eng):
@@ -1646,7 +1646,7 @@ def _student_view(mem, admin=False, eng=None):
                         f'<div class="m">{_countdown(a)} {_esc(_due_text(a))}</div></div>', unsafe_allow_html=True)
             if a.get("machine_id") and not admin and st.button(f"📤 Do it now · {a.get('machine_name') or _machine_name(a['machine_id'])}",
                                                  key="ce_next_task", width="stretch"):
-                _open_machine(a["machine_id"])
+                _open_machine(a["machine_id"], a["id"])
         else:
             st.markdown('<div class="ce-card done"><div class="ce-kicker">⏰ Deadlines</div><h4>All caught up! 🎉</h4>'
                         '<div class="m">No pending homework or classwork. Try the challenge or explore a new machine.</div></div>',
@@ -1754,12 +1754,17 @@ def _student_tasks(tasks, college, uid):
                 if s.get("reviewed_at"):
                     st.info(f"Grade: **{s.get('grade') or '-'}** · Feedback: {s.get('feedback') or '-'}")
             if a.get("machine_id"):
-                st.caption("Open the machine, run its practical/test, then press **📤 Submit to my college** under the result.")
-                if st.button(f"📤 Start & submit · {a['machine_name'] or _machine_name(a['machine_id'])}", key=f"cp_go_{a['id']}",
-                             type="primary"):
-                    _open_machine(a["machine_id"])
-                if s:
-                    st.caption("Submitting again replaces your earlier submission.")
+                name = a["machine_name"] or _machine_name(a["machine_id"])
+                if s and s.get("reviewed_at"):
+                    st.caption("Your teacher has graded this, so it cannot be changed any more.")
+                    if st.button(f"🔬 Practise again · {name}", key=f"cp_go_{a['id']}"):
+                        _open_machine(a["machine_id"])
+                else:
+                    st.caption("Do every step of the practical in the right order. **📤 Submit to my college** then appears right under the machine."
+                               + (" Submitting again replaces your earlier submission." if s else ""))
+                    if st.button(f"🔁 Do it again & submit · {name}" if s else f"📤 Start & submit · {name}", key=f"cp_go_{a['id']}",
+                                 type="secondary" if s else "primary"):
+                        _open_machine(a["machine_id"], a["id"])
             else:
                 if s and s.get("attachment_name"):
                     st.caption(f"Previously submitted file: {s['attachment_name']}")
@@ -1843,8 +1848,7 @@ def render_submit_box(m, data, prefix):
         and int(action_assessment.get("missed_steps", 1)) == 0
     )
     if not verified_run:
-        st.info("College submission is locked. Complete the machine's action-based assessment first. Demo Mode / Next-step practice is not a submission.")
-        return
+        return   # a practice test; the notice above the machine explains how to submit
     with st.container(border=True):
         st.markdown(f"**📤 Submit this result to {college['name']}**")
         labels = [f"{KIND_LABELS[a['kind']]}: {a['title']} · {_due_text(a)}" + (" (already submitted, this replaces it)" if s else "")
@@ -1866,7 +1870,10 @@ def render_submit_box(m, data, prefix):
                         "prepared": data.get("prepared"),
                     },
                 )
-                st.success("Submitted. Your teacher can see this result now.")
+                from core.labtools_ui import TASK
+                st.session_state[TASK] = None
+                st.session_state["_college_sent"] = m["id"]
+                st.rerun()
             except CollegeError as exc:
                 st.warning(str(exc))
             except Exception:

@@ -333,9 +333,22 @@ function settingsOk(act) {
   return true;
 }
 const SAFETY = {open: 'open the lid or door', load: 'load or remove a sample', clean: 'clean it or switch it off', oil: 'touch the slide', close: 'handle the lid'};
+// Assessment: the server does not accept actions that come faster than anybody can work. So the page itself asks the
+// student to wait, instead of letting the whole practical fail at the end.
+const PACE = 2100; let lastStep = 0, checkedVals = null;
+function tooFast(act) {
+  if (!CFG.assessment || cur >= CFG.steps.length || act !== CFG.steps[cur].act) return false;
+  const now = performance.now(), last = cur === CFG.steps.length - 1;
+  const wait = Math.max(lastStep ? lastStep + PACE - now : 0, last ? t0 + Math.max(10, CFG.steps.length * 2) * 1000 + 600 - now : 0);
+  if (wait <= 0) return false;
+  const f = $('tfb');   // the tutor gives no hints in an assessment, so this line is written directly
+  if (f) { f.className = 'hint'; f.textContent = `⏳ Read the step first, then press “${LBL[act]}” again in ${Math.ceil(wait / 1000)} second${wait > 1000 ? 's' : ''}.`; }
+  return true;
+}
 function press(act) {
   if (window.__EXAMON && window.__EXAMFINISHED) return;
   if (!t0) t0 = performance.now();
+  if (tooFast(act)) return;
   const expected = cur < CFG.steps.length ? CFG.steps[cur].act : null;
   if (S.running > 0 && SAFETY[act] && act !== expected) { mistake(`Stop! Never ${SAFETY[act]} while the ${CFG.name} is running. Wait until the run finishes.`); return; }
   if (cur >= CFG.steps.length) { (A[act] || A.set)(); Tutor.tip('Practical finished. Press “Restart practical” to do it again, or try another sample.', true); return; }
@@ -345,12 +358,13 @@ function press(act) {
     mistake(`Not yet. First: ${st.text}`); return;
   }
   if (cur === H.check && !settingsOk(act)) return;
+  if (cur === H.check) checkedVals = Object.assign({}, vals);   // what the run was done with; a slider moved later changes nothing
   if (act === 'read' && S.running > 0) { Tutor.warn('The run is not finished yet. Wait for it to complete, then read the result.'); return; }
   if (act === 'read') { const r = shown = (XT.result && XT.result(smp.value, vals)) || H.results[smp.value]; CFG.result1 = r.line1; CFG.result2 = r.line2; }
   (A[act] || A.set)();
   if (act === 'start') { started = true; if (XT.onStart) XT.onStart(vals); }
   if (act === 'load') smp.disabled = true;
-  const completedIndex = cur;
+  const completedIndex = cur; lastStep = performance.now();
   done[cur] = true; cur++; wrongHere = 0; unhl();
   emitAssessment({kind: 'step', step_index: completedIndex, action: act, mistakes});
   const b = btn(act); if (b) { b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 900); }
@@ -370,7 +384,7 @@ function showResult() {
 }
 function finish() {
   const secs = Math.round((performance.now() - t0) / 1000), mm = Math.floor(secs / 60), ss = String(secs % 60).padStart(2, '0');
-  emitAssessment({kind: 'finish', steps: CFG.steps.length, mistakes, elapsed: secs});
+  emitAssessment({kind: 'finish', steps: CFG.steps.length, mistakes, elapsed: secs, settings: checkedVals || Object.assign({}, vals)});
   const off = XT.real && shown && shown !== H.results[smp.value];
   const grade = off ? '🔎 The steps were right, but a setting was not. Read the note above, correct it and repeat.' : mistakes === 0 ? '🏆 Excellent, no mistakes!' : mistakes <= 2 ? '👍 Good, a few mistakes.' : '🔁 Practise again to make fewer mistakes.';
   if (window.__EXAMON) { if (XT.onFinish) XT.onFinish(mistakes); S.power = false; return; }   // exam mode: the tutor shows the exam result
@@ -447,6 +461,12 @@ def config(m, ti=0, assessment=False):
                 assessment=bool(assessment))
 
 
+def action_labels():
+    """{'ppe': '🥼 Wear safety gear', ...}: the texts of the action buttons, read from the page's own code."""
+    import re
+    return dict(re.findall(r"(\w+): '([^']+)'", BODY[BODY.index("const LBL = {"):].split("};")[0]))
+
+
 def render(m, prefix, height=HEIGHT, assessment=False):
     """The '🎮 Hands-on simulation' tab for a machine without a custom simulation."""
     tests = tests_for(m)
@@ -455,8 +475,7 @@ def render(m, prefix, height=HEIGHT, assessment=False):
         ti = st.radio("Test", range(len(tests)), format_func=lambda i: tests[i][0], key=f"{prefix}_hands_test_{m['id']}",
                       horizontal=True, label_visibility="collapsed")
     st.caption(
-        "📝 ASSESSMENT MODE: Guided Demo / Next controls are disabled. The server records each correct machine action, "
-        "checks its order, records mistakes and validates the selected protocol settings."
+        "📝 This practical is checked while you work: the order of the steps, the settings, mistakes and time."
         if assessment else
         "🎮 Practice mode: choose the sample, press the machine's actions in order, set the protocol and read the result."
     )

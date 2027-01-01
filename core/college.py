@@ -887,9 +887,8 @@ def open_tasks_for_machine(machine_id):
     except Exception as exc:
         log.warning("tasks not read: %s", exc)
         return None, []
-    # Once a student has submitted, the assignment is no longer offered as an
-    # active machine assessment. This prevents replacing a reviewed attempt by replaying a demo.
-    return college, [(a, s) for a, s in tasks if a.get("machine_id") == machine_id and not s]
+    # A submission can be replaced until the teacher has graded it; a graded one stays as it is.
+    return college, [(a, s) for a, s in tasks if a.get("machine_id") == machine_id and not (s and s.get("reviewed_at"))]
 
 
 # ------------------------------------------------------------------ submissions
@@ -922,6 +921,10 @@ def submit_result(assignment, test_name, sample, values, res, note="", assessmen
                 or int(assessment.get("safety_mistakes", 1)) != 0
                 or int(assessment.get("missed_steps", 1)) != 0):
             raise CollegeError("The practical assessment did not meet the required pass criteria.")
+    old = _rows(_db().table("assignment_submissions").select("reviewed_at").eq("assignment_id", assignment["id"])
+                .eq("user_id", mem["member"]["user_id"]).limit(1))
+    if old and old[0].get("reviewed_at"):
+        raise CollegeError("Your teacher has already graded this task, so it cannot be changed any more.")
     used_key = f"college_assessment_used_{assignment['id']}"
     if st.session_state.get(used_key) == assessment.get("run_id"):
         raise CollegeError("This machine run has already been submitted for this assignment. Run the practical again.")

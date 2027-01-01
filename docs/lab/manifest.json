@@ -1,5 +1,5 @@
 {
- "engine": "6621433202a6",
+ "engine": "9fefd4324e70",
  "hands": {
   "airlift-bioreactor--0": "2fda241b29f1",
   "anaerobic-chamber--0": "3f9512307a5d",
@@ -230,16 +230,16 @@
   "western-blotting-system--2": "80b9273b3e5e"
  },
  "sim": {
-  "autoclave": "b75d9eaf7759",
-  "centrifuge": "18893779c214",
-  "ecg": "a0f2df02a972",
-  "gel": "ff9daa930ee0",
-  "micropipette": "02ad3a0f8340",
-  "microscope": "5956943f754b",
-  "pcr": "818eaaabc11c",
-  "spectrophotometer": "9ede5671e518",
-  "xray": "0a53c419ba2a"
+  "autoclave": "9a2b8f1ec721",
+  "centrifuge": "ee14ef4046de",
+  "ecg": "7df0050a38bd",
+  "gel": "d52fedaeccac",
+  "micropipette": "f70c06d6614a",
+  "microscope": "73db4b3ad79e",
+  "pcr": "3fcb62e76a93",
+  "spectrophotometer": "fe15db4886e4",
+  "xray": "4fb4baa17f59"
  },
- "source": "174dcf76d448e3f3",
- "view": "fddb8be932f6"
+ "source": "48722a4e0ef4a937",
+ "view": "b68561d81b64"
 }

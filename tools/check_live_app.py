@@ -5,7 +5,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 BASE = "https://orinnco-research.streamlit.app/"
-PAGES = {"": "ORINNCO", "?auth=admin": "Institution Admin Login", "pricing": "ORINNCO Plans", "institutional": "What your institution receives"}
+PAGES = {"": "Institution admin", "?auth=admin": "Institution Admin Login", "pricing": "ORINNCO Plans", "institutional": "What your institution receives"}
 
 bad = 0
 with sync_playwright() as p:

@@ -298,3 +298,17 @@ def test_a_short_agreement_is_not_reminded_on_its_first_day(env):
         row["paid_until"] = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=days)).isoformat()
         I.send_due_reminders()
         assert len(sent) == expected
+
+
+@pytest.mark.parametrize("months,text", [(12, "INR 1,11,100.00 once"), (60, "5 yearly payments of INR 1,11,100.00"),
+                                         (18, "1 yearly payment of INR 1,11,100.00, then INR 55,550.00")])
+def test_the_payment_line_of_the_agreement_fits_the_page(months, text):
+    from fpdf import FPDF
+
+    from core.institution_pdf import _payments_text
+    from core.invoices import _grouped
+    money = lambda x: _grouped(f"{x:,}", "INR")  # noqa: E731
+    assert _payments_text(I.quote(100, months, "annual", 1111), money) == text
+    pdf = FPDF(unit="mm")
+    pdf.set_font("Helvetica", "", 9.5)
+    assert pdf.get_string_width(_payments_text(I.quote(100000, 119, "annual", 1111), money)) < 128

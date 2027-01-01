@@ -64,7 +64,16 @@ def _money(amount_minor, currency):
     currency = (currency or "INR").upper()
     exponent = currency_exponent(currency)  # same exponents as checkout (CLP, ISK, JOD, TND ...)
     amount = int(amount_minor or 0) / (10 ** exponent)
-    return f"{currency} {amount:,.{exponent}f}"
+    return _grouped(f"{amount:,.{exponent}f}", currency)
+
+
+def _grouped(number, currency):
+    """'111,100.00' -> 'INR 1,11,100.00': rupees use the Indian commas, every other currency keeps its own."""
+    if currency == "INR":
+        whole, dot, rest = number.replace(",", "").partition(".")
+        head, tail = whole[:-3], whole[-3:]
+        number = (re.sub(r"(?<=\d)(?=(\d\d)+$)", ",", head) + "," if head else "") + tail + dot + rest
+    return f"{currency} {number}"
 
 
 _ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve",

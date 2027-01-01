@@ -4,7 +4,7 @@ import datetime as dt
 from fpdf import FPDF
 
 from core import billing, institution as I
-from core.invoices import CYAN, INK, LINE, MUTED, NAVY, SELLER, SOFT, WHITE, _globe, _parse, _plain, _text
+from core.invoices import CYAN, INK, LINE, MUTED, NAVY, SELLER, SOFT, WHITE, _globe, _grouped, _parse, _plain, _text
 
 ORINNCO_SIGNATORY = ("Aman Shah", "Founder, ORINNCO Research")
 
@@ -55,11 +55,21 @@ def terms(c, q, money):
     ]
 
 
+def _payments_text(q, money):
+    """One line that fits at any duration: '5 yearly payments of INR 1,11,100.00'."""
+    if q["payments"] == 1:
+        return f"{money(q['due'])} once"
+    if q["last"] == q["due"]:
+        return f"{q['payments']} yearly payments of {money(q['due'])}"
+    full = q["payments"] - 1
+    return f"{full} yearly payment{'s' if full > 1 else ''} of {money(q['due'])}, then {money(q['last'])}"
+
+
 def agreement_pdf(c, q):
     cur = c["currency"]
 
     def money(x):
-        return f"{cur} {x:,}"
+        return _grouped(f"{x:,}", cur)
     pdf = FPDF(unit="mm", format="A4")
     pdf.set_margins(16, 16, 16)
     pdf.set_auto_page_break(True, 18)
@@ -95,7 +105,7 @@ def agreement_pdf(c, q):
         rows.append(("Discount", f"{c['discount_percent']:g}% on every payment ({money(q['saved'])} in total)"))
     if q["tax"]:
         rows.append(("Tax", f"{c['tax_percent']:g}% ({money(q['tax_total'])} in total)"))
-    rows += [("Duration", I.term(c)), ("Payment", f"{money(q['due'])} once" if q["payments"] == 1 else f"{' + '.join(money(x) for x in q['dues'])} (yearly payments)"),
+    rows += [("Duration", I.term(c)), ("Payment", _payments_text(q, money)),
              ("Total agreement value", money(q["total"]))]
     for i, (k, v) in enumerate(rows):
         y = pdf.get_y()

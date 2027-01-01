@@ -77,3 +77,19 @@ def test_failed_email_is_tried_again(five, monkeypatch):
     assert I.send_due_reminders() == 0 and row["reminder_key"] is None and not bells
     monkeypatch.setattr(billing, "_deliver", lambda *a, **k: None)
     assert I.send_due_reminders() == 1 and len(bells) == 1
+
+
+def test_receipt_agreement_and_certificate_are_emailed_after_payment(five, monkeypatch):
+    db, rzp, row, _m, _b, due_in = five
+    sent = []
+    monkeypatch.setattr(billing, "_deliver", lambda to, subject, text, html=None, files=None: sent.append((to, files)))
+    due_in(5)
+    I.start_payment(row["id"])
+    link = db.tables["college_plan_orders"][-1]["payment_link_id"]
+    rzp.pay(link)
+    for _ in range(2):   # asking again sends nothing again
+        assert billing.confirm_college_payment_link(link) == "activated"
+    official = [f for to, f in sent if to == row["contact_email"] and f]
+    files = [x for f in official for x in (f if isinstance(f, list) else [f])]
+    assert [n.split("_")[1] for n, _ in files] == ["Receipt", "Agreement", "Partner"]
+    assert all(data.startswith(b"%PDF") for _, data in files)

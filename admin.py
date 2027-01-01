@@ -755,6 +755,8 @@ if admin_section == admin_sections[7]:
                 if st.button("Activate college & create admin access", key=f"activate_college_order_{order['id']}", type="primary"):
                     try:
                         college_id = billing.activate_college_order(order["id"], by="ORINNCO Admin")
+                        from core.institution import payment_received
+                        payment_received(order)   # the bell in the app, and the agreement and certificate by email
                         st.success(f"College activated successfully. College ID: {college_id}")
                         st.rerun()
                     except Exception as exc:

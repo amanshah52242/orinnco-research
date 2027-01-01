@@ -537,8 +537,8 @@ def year_receipts():
 
 
 # ------------------------------------------------------------------ email and renewal reminders
-def _mail(c, subject, title, intro, rows):
-    """Short branded email with the private link. True if it was sent."""
+def _mail(c, subject, title, intro, rows, files=None):
+    """Short branded email with the private link, and PDFs if given. True if it was sent."""
     if not billing.mail_ready():
         return False
     from html import escape
@@ -555,7 +555,7 @@ def _mail(c, subject, title, intro, rows):
             f"Questions: {escape(billing.support_email())}</p></div></div>")
     text = f"{title}\n\nDear {c['contact_name']},\n{intro}\n\n" + "\n".join(f"{k}: {v}" for k, v in rows) + f"\n\n{link}"
     try:
-        billing._deliver(c["contact_email"], subject, text, html)
+        billing._deliver(c["contact_email"], subject, text, html, files)
         return True
     except Exception:
         log.exception("Agreement email failed for %s", c.get("contract_no"))
@@ -641,14 +641,28 @@ def send_due_reminders():
     return sent
 
 
+def _send_documents(c, until):
+    """The accepted agreement and the partner certificate as PDFs, to the official email. The receipt goes in its own email."""
+    if not billing.mail_ready():
+        return False
+    from core.institution_pdf import agreement_pdf, partner_certificate_pdf
+    return _mail(c, f"Your ORINNCO agreement and partner certificate ({c['contract_no']})", "Your partnership is active",
+                 f"Thank you for your payment. Your accepted agreement and your partner certificate are attached as PDFs. The payment "
+                 f"receipt comes in a separate email. To open the dashboard, sign in with {c['admin_email']}.",
+                 [("Agreement", c["contract_no"]), ("Partner ID", c["partner_id"]), ("Access until", until)],
+                 [(f"ORINNCO_Agreement_{c['contract_no']}.pdf", agreement_pdf(c, contract_quote(c, signed=True))),
+                  (f"ORINNCO_Partner_{c['partner_id']}.pdf", partner_certificate_pdf(c))])
+
+
 def payment_received(order):
-    """After a yearly payment is confirmed: tell the admins that access is on. Never raises."""
+    """After a yearly payment is confirmed: tell the admins that access is on, and email the documents. Never raises."""
     try:
         c = get(order["contract_id"]) if order.get("contract_id") and not order.get("extra_seats") else None
         end = billing._parse_time(c.get("paid_until")) if c else None
         if end:
             _tell_admins(c, "Payment received, access is on",
                          f"Thank you. Your college has access until {end.astimezone(billing.IST):%d %b %Y}.")
+            _send_documents(c, f"{end.astimezone(billing.IST):%d %b %Y}")
     except Exception as exc:
         log.warning("payment notice skipped: %s", exc)
 

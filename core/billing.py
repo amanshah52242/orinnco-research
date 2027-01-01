@@ -738,11 +738,12 @@ def _sender():
 
 def _deliver(to, subject, text, html=None, attachment=None):
     """Send one email through the Zoho Mail API, or SMTP if only that is set up. Raises on failure.
-    attachment: (file name, bytes) of a PDF."""
+    attachment: (file name, bytes) of a PDF, or a list of them."""
     from core import zoho_mail
+    files = attachment if isinstance(attachment, list) else [attachment] if attachment else []
     if zoho_mail.configured():
         return zoho_mail.send(to, subject, html=html, text=None if html else text,
-                              attachments=[attachment] if attachment else ())
+                              attachments=files)
     if not _smtp_ready():
         raise RuntimeError("Email is not set up (connect the Zoho Mail API in the Admin page).")
     from email.message import EmailMessage
@@ -753,8 +754,8 @@ def _deliver(to, subject, text, html=None, attachment=None):
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
-    if attachment:
-        msg.add_attachment(attachment[1], maintype="application", subtype="pdf", filename=attachment[0])
+    for name, data in files:
+        msg.add_attachment(data, maintype="application", subtype="pdf", filename=name)
     _smtp_send(msg)
     return True
 
